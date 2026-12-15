@@ -25,8 +25,8 @@ azuki-games/
    └─ schema.sql           # Neon (PostgreSQL) のスキーマ
 ```
 
-- フロントエンド: Cloudflare Pages
-- API: Cloudflare Pages Functions
+- フロントエンド＋API: Cloudflare Workers（Static Assets + Worker）
+- 設定: ルートの `wrangler.jsonc` と `src/worker.ts`
 - DB: Neon（PostgreSQL）。ユーザー・スコア・ランキングを保存
 - 将来: 同じWebアプリを Capacitor で包んで iOS / Android アプリ化する想定
 
@@ -48,14 +48,14 @@ VS Code + Copilot で編集する場合は、このフォルダをワークス�
 npm run build
 ```
 
-API（Pages Functions）も含めてローカルで動かす場合は Wrangler を使う。
+API（Worker）も含めてローカルで動かす場合は Wrangler を使う。
 
 ```bash
-cd apps/web
-npx wrangler pages dev dist
+npm run build
+npx wrangler dev
 ```
 
-このとき `apps/web/.dev.vars` に以下を書く（コミットしない）。
+このときルートの `.dev.vars` に以下を書く（コミットしない）。
 
 ```text
 DATABASE_URL=postgresql://...
@@ -67,23 +67,24 @@ DATABASE_URL=postgresql://...
 2. SQL Editor で `db/schema.sql` を実行する。
 3. 接続文字列（`DATABASE_URL`）を控える。**GitHubにコミットしない。**
 
-## Cloudflare Pages のセットアップ
+## Cloudflare のセットアップ
 
-1. Cloudflare ダッシュボードの **Workers & Pages** から Pages プロジェクトを作成し、
-   GitHub リポジトリ `yoshinaga-app/azuki-games` を接続する。
-2. ビルド設定:
-   - Production branch: `main`
-   - Root directory: `apps/web`
+現在のCloudflareダッシュボードでは、新規Git連携アプリはWorkersとして作成される。
+このリポジトリはWorkers形式（Static Assets + API Worker）に対応済み。
+
+1. Cloudflare ダッシュボードの **Workers & Pages** → **Create application** →
+   **From Git repository** → **Continue with GitHub** から
+   `yoshinaga-app/azuki-games` を選ぶ。
+2. 設定:
+   - Project name: `azuki-games`
    - Build command: `npm run build`
-   - Build output directory: `dist`
-3. 環境変数に `DATABASE_URL` を Secret として登録する
-   （Production / Preview 両方。Preview は Neon のブランチDBを使うと安全）。
-4. デプロイ後、`https://<プロジェクト名>.pages.dev` で公開される。
+   - Deploy command: `npx wrangler deploy`
+   - Root directory の指定は不要（ルートの `wrangler.jsonc` が
+     `apps/web/dist` を静的アセットとして配信する）
+3. 環境変数（Secret）に `DATABASE_URL` を登録する
+   （Neonの接続文字列。リポジトリには入れない）。
+4. デプロイ後、`https://azuki-games.<アカウント>.workers.dev` で公開される。
    以後は `main` への push で自動デプロイされる。
-
-> 注意: `@azuki-games/game-sdk` は `file:../../packages/game-sdk` 参照に
-> してあるため、Root directory を `apps/web` にしても依存解決できる
-> （リポジトリ全体が取得される前提）。
 
 ## ゲームの追加方法
 
