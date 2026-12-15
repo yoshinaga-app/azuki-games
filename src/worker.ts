@@ -1,8 +1,19 @@
 import { neon } from '@neondatabase/serverless';
+import { ICON_180_BASE64 } from './icon180';
+import { ICON_512_BASE64 } from './icon512';
 
 interface Env {
   DATABASE_URL?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
+}
+
+function pngFromBase64(b64: string): Response {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Response(bytes, {
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
+  });
 }
 
 function json(body: unknown, status = 200): Response {
@@ -98,6 +109,12 @@ async function handleRanking(gameId: string, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/apple-touch-icon.png' || url.pathname === '/favicon.png') {
+      return pngFromBase64(ICON_180_BASE64);
+    }
+    if (url.pathname === '/icons/icon-512.png') {
+      return pngFromBase64(ICON_512_BASE64);
+    }
     if (url.pathname === '/api/scores' && request.method === 'POST') {
       return handleScores(request, env);
     }
