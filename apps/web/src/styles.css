@@ -1,0 +1,218 @@
+:root {
+  --bg: #fbf3ec;
+  --surface: #fffaf5;
+  --ink: #5b4036;
+  --muted: #96766a;
+  --accent: #d96f8e;
+  --accent-dark: #b94f6e;
+  --border: #eed9ce;
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP",
+    system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent-dark);
+}
+
+.page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.hero {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.hero-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: center 30%;
+}
+
+.hero-text {
+  padding: 16px 20px 20px;
+  text-align: center;
+}
+
+.hero-text h1 {
+  margin: 0 0 6px;
+  font-size: 2rem;
+  letter-spacing: 0.04em;
+}
+
+.hero-text p {
+  margin: 0;
+  color: var(--muted);
+}
+
+h2 {
+  margin: 28px 4px 12px;
+  font-size: 1.15rem;
+}
+
+.game-list {
+  display: grid;
+  gap: 14px;
+}
+
+.game-card {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.game-card-image {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.game-card-placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  background: #f6e3da;
+}
+
+.game-card-body h3 {
+  margin: 2px 0 6px;
+  font-size: 1.05rem;
+}
+
+.game-card-body p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.button {
+  display: inline-block;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.button:active {
+  background: var(--accent-dark);
+}
+
+.button-disabled {
+  background: #e8d5cb;
+  color: var(--muted);
+}
+
+.footer-nav {
+  margin-top: 32px;
+  text-align: center;
+}
+
+.play-page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.play-bar a {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.game-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.ranking-game-name {
+  color: var(--muted);
+  margin-top: -8px;
+}
+
+.notice {
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.ranking-list {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ranking-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ranking-rank {
+  font-weight: 800;
+  color: var(--accent-dark);
+  min-width: 1.6em;
+  text-align: right;
+}
+
+.ranking-nickname {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-score {
+  font-weight: 800;
+}
+
+.ranking-combo {
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
