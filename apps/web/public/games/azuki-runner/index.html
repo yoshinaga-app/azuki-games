@@ -1389,8 +1389,33 @@ function rankFor() {
   if (score >= 1000)  return "🌱 いたずら見習い";
   return "😇 いたずら初心者";
 }
+
+function submitScore() {
+  try {
+    let anonymousId = localStorage.getItem("azuki-anonymous-id");
+    if (!anonymousId) {
+      anonymousId = (crypto.randomUUID ? crypto.randomUUID() : "anon-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+      localStorage.setItem("azuki-anonymous-id", anonymousId);
+    }
+    const nickname = localStorage.getItem("azuki-nickname") || undefined;
+    fetch("/api/scores", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        gameId: "azuki-runner",
+        anonymousId,
+        nickname,
+        score,
+        maxCombo,
+        metadata: { brokenCount, feverCount, distance: Math.round(dist * 0.8) },
+      }),
+    }).catch(() => {});
+  } catch (e) { /* スコア送信失敗はゲーム進行に影響させない */ }
+}
+
 function finish() {
   mode = "over";
+  submitScore();
   if (feverOn) { feverOn = false; feverGauge = 0; room.classList.remove("fever"); }
   combo = 0;
   if (score > best) best = score;
