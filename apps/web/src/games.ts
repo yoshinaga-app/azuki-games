@@ -10,10 +10,12 @@ export const games: GameDefinition[] = [
     published: true,
   },
   {
-    id: 'coming-soon-1',
-    title: '準備中',
-    description: '次のゲームを考え中。お楽しみに。',
-    published: false,
+    id: 'azuki-shooter',
+    title: 'あずきシューター',
+    description:
+      'ライドで5つのエリアを巡って的を撃ちまくろう。長押し連射で爽快に、ペンペンは撃たないで！',
+    image: '/images/azuki-sleeping.svg',
+    published: true,
   },
   {
     id: 'coming-soon-2',

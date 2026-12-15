@@ -23,6 +23,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const KNOWN_GAMES: Record<string, { title: string; description: string }> = {
+  'azuki-runner': { title: 'あずきのいたずら大作戦', description: '三人称視点コース型ランナー。' },
+  'azuki-shooter': { title: 'あずきシューター', description: 'ライドで5つのエリアを巡る長押し連射シューティング。' },
+};
+
 async function handleScores(request: Request, env: Env): Promise<Response> {
   if (!env.DATABASE_URL) return json({ error: 'database_not_configured' }, 503);
   let body: Record<string, unknown>;
@@ -55,8 +60,13 @@ async function handleScores(request: Request, env: Env): Promise<Response> {
   }
   try {
     const sql = neon(env.DATABASE_URL);
-    const games = await sql`select id from games where id = ${gameId} and is_published = true`;
-    if (games.length === 0) return json({ error: 'game_not_found' }, 404);
+    const known = KNOWN_GAMES[gameId];
+    if (!known) return json({ error: 'game_not_found' }, 404);
+    await sql`
+      insert into games (id, title, description)
+      values (${gameId}, ${known.title}, ${known.description})
+      on conflict (id) do nothing
+    `;
     const users = await sql`
       insert into users (anonymous_id, nickname)
       values (${anonymousId}, ${nickname})
