@@ -29,6 +29,7 @@ const KNOWN_GAMES: Record<string, { title: string; description: string }> = {
   'azuki-rhythm': { title: 'あずきリズム', description: 'ジャズバー風スネアリズムゲーム。' },
   'azuki-roguelite': { title: 'あずきのぷにぷに大冒険', description: 'ヴァンサバ系ローグライトRPG。' },
   'azuki-block': { title: 'あずきブロック', description: '落下型ブロックパズル。' },
+  'azuki-coin': { title: 'あずきコイン落とし', description: 'コインプッシャー＋スロット。' },
   'azuki-shooter': { title: 'あずきシューター', description: 'ライドで5つのエリアを巡る長押し連射シューティング。' },
 };
 

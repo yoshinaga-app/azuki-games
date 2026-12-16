@@ -49,4 +49,12 @@ export const games: GameDefinition[] = [
     image: '/images/thumb-block.svg',
     published: true,
   },
+  {
+    id: 'azuki-coin',
+    title: 'あずきコイン落とし',
+    description:
+      '肉球コインを落として押し出そう。チェッカーに入るとスロットが回り、強スロットでジャックポットを狙え。',
+    image: '/images/thumb-coin.svg',
+    published: true,
+  },
 ];
