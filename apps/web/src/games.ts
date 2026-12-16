@@ -33,4 +33,12 @@ export const games: GameDefinition[] = [
     image: '/images/azuki-sleeping.svg',
     published: true,
   },
+  {
+    id: 'azuki-roguelite',
+    title: 'あずきのぷにぷに大冒険',
+    description:
+      '敵の群れを倒してレベルアップ、強化を選んで生き残るローグライト。ヘイヘイ召喚で一気に攻めよう。',
+    image: '/images/azuki-sleeping.svg',
+    published: true,
+  },
 ];

@@ -27,6 +27,7 @@ const KNOWN_GAMES: Record<string, { title: string; description: string }> = {
   'azuki-runner': { title: 'あずきのいたずら大作戦', description: '三人称視点コース型ランナー。' },
   'azuki-tsumitsumi': { title: 'あずきつみつみ', description: '犬種を合体させて大きく育てる落下パズル。' },
   'azuki-rhythm': { title: 'あずきリズム', description: 'ジャズバー風スネアリズムゲーム。' },
+  'azuki-roguelite': { title: 'あずきのぷにぷに大冒険', description: 'ヴァンサバ系ローグライトRPG。' },
   'azuki-shooter': { title: 'あずきシューター', description: 'ライドで5つのエリアを巡る長押し連射シューティング。' },
 };
 

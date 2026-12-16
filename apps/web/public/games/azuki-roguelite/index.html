@@ -1,0 +1,3189 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>あずきローグライト試作</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #12352a;
+    color: #fff8ea;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select: none; -webkit-user-select: none;
+  }
+  #wrap {
+    position: relative; margin: 0 auto; width: min(100vw, 560px);
+    height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    overflow: hidden; background: #1d5c3f;
+    box-shadow: 0 0 60px rgba(0,0,0,.55);
+  }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  #expbar { position: absolute; top: 0; left: 0; right: 0; height: 10px; background: rgba(10,30,22,.65); }
+  #expfill { height: 100%; width: 0%; background: linear-gradient(90deg,#57d9a3,#b8f26d); transition: width .18s ease; }
+  #hudTop {
+    position: absolute; top: 16px; left: 12px; right: 12px;
+    display: flex; align-items: flex-start; gap: 8px;
+  }
+  .pill {
+    background: rgba(12,38,28,.72); border: 1.5px solid rgba(255,226,160,.45);
+    border-radius: 999px; padding: 5px 12px; font-weight: 800; font-size: 14px;
+    backdrop-filter: blur(3px); white-space: nowrap;
+  }
+  #timer { font-size: 19px; letter-spacing: .06em; margin: 0 auto; }
+  #hudBtns { display: flex; gap: 6px; pointer-events: auto; }
+  .iconBtn {
+    width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255,226,160,.5);
+    background: rgba(12,38,28,.75); color: #ffe9b8; font-size: 17px; cursor: pointer;
+    display: grid; place-items: center; padding: 0;
+  }
+  .iconBtn:active { transform: scale(.92); }
+  #hpwrap { position: absolute; top: 66px; left: 12px; width: 168px; }
+  #hpbar { height: 16px; border-radius: 999px; background: rgba(10,30,22,.7); border: 1.5px solid rgba(255,226,160,.5); overflow: hidden; }
+  #hpfill { height: 100%; width: 100%; background: linear-gradient(90deg,#ff7d6b,#ffb35c); transition: width .15s ease; }
+  #hptext { font-size: 12px; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.6); margin-top: 2px; }
+  #bossWrap { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); width: min(78%, 380px); display: none; text-align: center; }
+  #bossName { font-weight: 900; font-size: 13px; letter-spacing: .14em; color: #ffd9a0; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+  #bossBar { height: 12px; margin-top: 3px; border-radius: 999px; background: rgba(20,10,10,.7); border: 1.5px solid rgba(255,180,120,.7); overflow: hidden; }
+  #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg,#e64545,#ff9a3d); transition: width .12s ease; }
+  #bossWrap.macha #bossName { color: #e3c2ff; text-shadow: 0 0 12px rgba(168,85,247,.9), 0 2px 4px rgba(0,0,0,.8); }
+  #bossWrap.macha #bossBar { border-color: rgba(216,180,254,.85); box-shadow: 0 0 16px rgba(147,51,234,.55); }
+  #bossWrap.macha #bossFill { background: linear-gradient(90deg,#7e22ce,#c084fc,#f0abfc); }
+  #weapons { position: absolute; left: 12px; bottom: 14px; display: flex; gap: 6px; }
+  #penBtn {
+    position: absolute; right: 14px; bottom: 16px; width: 80px; height: 80px; border-radius: 50%;
+    pointer-events: auto; cursor: pointer; padding: 0; font-family: inherit;
+    border: 3px solid rgba(255,226,160,.45);
+    background: conic-gradient(#57d9a3 var(--g, 0%), rgba(12,38,28,.55) 0%);
+    box-shadow: 0 6px 18px rgba(0,0,0,.4);
+    display: grid; place-items: center;
+  }
+  #penBtn .penInner {
+    width: 62px; height: 62px; border-radius: 50%; background: rgba(12,38,28,.9);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  }
+  #penBtn .penIcon { font-size: 26px; line-height: 1.05; filter: grayscale(.75) opacity(.65); }
+  #penLabel { font-size: 11px; font-weight: 900; color: #cfe8d8; letter-spacing: .04em; }
+  #penBtn.ready { border-color: #ffcf6e; animation: penPulse .7s ease-in-out infinite alternate; }
+  #penBtn.ready .penIcon { filter: none; }
+  #penBtn.ready #penLabel { color: #ffcf6e; }
+  #penBtn.active { background: conic-gradient(#2fd4c4 var(--g, 0%), rgba(12,38,28,.55) 0%); border-color: rgba(125,240,224,.85); }
+  #penBtn.active .penIcon { filter: none; }
+  #penBtn.active #penLabel { color: #7df0e0; }
+  #penBtn:active { transform: scale(.94); }
+  @keyframes penPulse {
+    from { box-shadow: 0 0 0 0 rgba(255,207,110,.0), 0 6px 18px rgba(0,0,0,.4); }
+    to { box-shadow: 0 0 26px 8px rgba(255,207,110,.8), 0 6px 18px rgba(0,0,0,.4); }
+  }
+  .wchip {
+    background: rgba(12,38,28,.72); border: 1.5px solid rgba(255,226,160,.4); border-radius: 12px;
+    padding: 4px 9px; font-size: 13px; font-weight: 800;
+  }
+  #banner {
+    position: absolute; top: 24%; left: 0; right: 0; text-align: center; pointer-events: none;
+    font-size: clamp(21px, 6vw, 30px); font-weight: 900; letter-spacing: .08em; color: #fff3cf;
+    text-shadow: 0 3px 0 rgba(120,60,10,.55), 0 6px 18px rgba(0,0,0,.55);
+    opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .3s ease, transform .3s ease;
+  }
+  #banner.show { opacity: 1; transform: none; }
+  #banner small { display: block; font-size: 13px; letter-spacing: .2em; color: #ffe1a1; margin-top: 2px; }
+  #banner.macha {
+    font-size: clamp(34px, 10vw, 48px); color: #f3e8ff; letter-spacing: .14em;
+    text-shadow: 0 0 26px rgba(168,85,247,.95), 0 3px 0 rgba(59,7,100,.8), 0 8px 24px rgba(0,0,0,.7);
+  }
+  #banner.macha small { color: #d8b4fe; font-size: 14px; }
+
+  /* joystick */
+  #joyBase, #joyNub { position: absolute; border-radius: 50%; pointer-events: none; z-index: 6; display: none; }
+  #joyBase { width: 104px; height: 104px; border: 2px solid rgba(255,244,214,.55); background: rgba(20,50,36,.28); transform: translate(-50%,-50%); }
+  #joyNub { width: 46px; height: 46px; background: rgba(255,238,196,.85); box-shadow: 0 3px 10px rgba(0,0,0,.35); transform: translate(-50%,-50%); }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 22px;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(35,105,70,.88), rgba(10,36,26,.94) 70%);
+  }
+  .hidden { display: none !important; }
+  .kicker { font-size: 12px; font-weight: 900; letter-spacing: .34em; color: #ffd98a; }
+  h1 {
+    margin: 8px 0 2px; font-size: clamp(34px, 10vw, 48px); line-height: 1.15; font-weight: 900;
+    color: #fff6dd; text-shadow: 0 3px 0 rgba(140,80,20,.5), 0 8px 24px rgba(0,0,0,.45);
+  }
+  h1 .accent { color: #ffcf6e; }
+  .sub { margin: 6px 0 0; font-size: 14px; line-height: 1.7; color: #e8f3df; }
+  .bigBtn {
+    margin-top: 20px; min-height: 56px; padding: 14px 44px; border: none; cursor: pointer;
+    border-radius: 999px; font-family: inherit; font-size: 19px; font-weight: 900; letter-spacing: .1em;
+    color: #5b3405; background: linear-gradient(180deg,#ffe29a,#ffb84d);
+    box-shadow: 0 6px 0 #b96f14, 0 14px 28px rgba(0,0,0,.4);
+  }
+  .bigBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #b96f14, 0 8px 16px rgba(0,0,0,.4); }
+  .ghostBtn {
+    margin-top: 12px; min-height: 48px; padding: 10px 30px; cursor: pointer; border-radius: 999px;
+    font-family: inherit; font-size: 15px; font-weight: 800; color: #ffe9b8;
+    background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,226,160,.55);
+  }
+  .howto {
+    margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 440px;
+  }
+  .howto div {
+    background: rgba(255,248,230,.1); border: 1px solid rgba(255,226,160,.35); border-radius: 14px;
+    padding: 8px 12px; font-size: 12.5px; font-weight: 700; line-height: 1.55;
+  }
+  .howto b { color: #ffcf6e; display: block; font-size: 13px; }
+  #castRow { margin-top: 16px; font-size: 12.5px; color: #d9ecd2; line-height: 1.8; max-width: 430px; }
+  #castRow b { color: #ffe1a1; }
+  #bestLine { margin-top: 10px; font-size: 13px; font-weight: 800; color: #b8f26d; min-height: 18px; }
+  #titleArt { width: min(88vw, 340px); height: auto; margin-top: 4px; }
+  #startBtn { margin-top: 8px; }
+
+  /* level up */
+  #levelScreen { background: radial-gradient(120% 90% at 50% 0%, rgba(52,64,120,.9), rgba(14,18,44,.95) 72%); }
+  #levelTitle { font-size: clamp(28px, 8vw, 38px); font-weight: 900; color: #ffe9a8; text-shadow: 0 3px 0 rgba(120,80,0,.5), 0 8px 22px rgba(0,0,0,.5); }
+  #choices { margin-top: 20px; display: flex; flex-direction: column; gap: 12px; width: min(100%, 400px); }
+  .choice {
+    display: flex; align-items: center; gap: 14px; text-align: left; cursor: pointer;
+    font-family: inherit; color: #fff8ea; padding: 14px 16px; min-height: 76px;
+    background: linear-gradient(160deg, rgba(255,248,230,.16), rgba(255,248,230,.06));
+    border: 2px solid rgba(255,217,138,.55); border-radius: 18px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.35);
+  }
+  .choice:active { transform: scale(.98); border-color: #ffcf6e; }
+  .choice .ic {
+    flex: 0 0 52px; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+    font-size: 27px; background: rgba(255,226,160,.18); border: 1px solid rgba(255,226,160,.4);
+  }
+  .choice .nm { font-size: 17px; font-weight: 900; }
+  .choice .nm .lv { color: #ffcf6e; font-size: 13px; margin-left: 6px; }
+  .choice .ds { font-size: 13px; color: #e6e2cf; margin-top: 2px; line-height: 1.5; }
+  .choice .newTag { color: #8df0b2; font-size: 12px; font-weight: 900; letter-spacing: .12em; }
+
+  /* result */
+  #resultTitle { font-size: clamp(30px, 9vw, 42px); font-weight: 900; color: #fff6dd; text-shadow: 0 3px 0 rgba(140,80,20,.5); }
+  #stats {
+    margin-top: 18px; width: min(100%, 360px); background: rgba(255,248,230,.1);
+    border: 1.5px solid rgba(255,226,160,.4); border-radius: 18px; padding: 14px 20px;
+  }
+  #stats .row { display: flex; justify-content: space-between; padding: 7px 0; font-size: 15px; font-weight: 700; border-bottom: 1px dashed rgba(255,226,160,.25); }
+  #stats .row:last-child { border-bottom: none; }
+  #stats .row b { color: #ffcf6e; font-size: 17px; }
+  #resultMsg { margin-top: 14px; font-size: 14px; color: #e8f3df; line-height: 1.7; }
+  /* ---------- codex / manual ---------- */
+  #startScreen, #resultScreen { overflow-y: auto; justify-content: flex-start; padding-top: 26px; padding-bottom: 30px; }
+  #startScreen { justify-content: center; }
+  @media (max-height: 760px) { #startScreen { justify-content: flex-start; } }
+  .titleBtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .titleBtns .ghostBtn { margin-top: 8px; }
+  #codexScreen {
+    z-index: 20; justify-content: flex-start; overflow-y: auto; text-align: left;
+    padding: 0 16px 34px; -webkit-overflow-scrolling: touch;
+    background: radial-gradient(120% 60% at 50% 0%, rgba(46,122,78,.96), rgba(10,36,26,.98) 72%);
+  }
+  .codexInner { width: min(100%, 472px); margin: 0 auto; }
+  .codexHead {
+    position: sticky; top: 0; z-index: 2; padding: 18px 0 10px; text-align: center;
+    background: linear-gradient(180deg, rgba(18,58,40,.99) 88%, rgba(18,58,40,.94)); border-radius: 0 0 18px 18px;
+  }
+  .codexHead h2 { margin: 4px 0 2px; font-size: 30px; font-weight: 900; color: #fff6dd; text-shadow: 0 3px 0 rgba(140,80,20,.5); }
+  .codexHead p { margin: 0; font-size: 13px; color: #d9ecd2; }
+  .codexTabs { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  .codexTabs button {
+    font-family: inherit; font-size: 13.5px; font-weight: 900; cursor: pointer;
+    color: #ffe9b8; background: rgba(255,248,230,.1);
+    border: 1.5px solid rgba(255,226,160,.5); border-radius: 999px; padding: 8px 16px; min-height: 40px;
+  }
+  .codexTabs button:active { transform: scale(.95); background: rgba(255,207,110,.3); }
+  .codexSec { margin-top: 22px; scroll-margin-top: 218px; }
+  .codexSec > h3 {
+    margin: 0 0 10px; font-size: 19px; font-weight: 900; color: #ffcf6e; letter-spacing: .06em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .codexSec > h3::after { content: ""; flex: 1; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,207,110,.7), transparent); }
+  .manualCard {
+    background: rgba(255,248,230,.09); border: 1.5px solid rgba(255,226,160,.35);
+    border-radius: 18px; padding: 14px 16px; font-size: 13.5px; line-height: 1.75; color: #f2ecd8;
+  }
+  .manualCard b { color: #ffcf6e; }
+  .manualCard ol, .manualCard ul { margin: 6px 0 0; padding-left: 20px; }
+  .manualCard li { margin: 3px 0; }
+  .charCard {
+    display: flex; gap: 13px; align-items: flex-start; margin-bottom: 11px;
+    background: linear-gradient(160deg, rgba(255,248,230,.13), rgba(255,248,230,.05));
+    border: 1.5px solid rgba(255,226,160,.38); border-radius: 18px; padding: 12px 14px 12px 12px;
+  }
+  .charCard.boss { border-color: rgba(255,180,120,.75); }
+  .charCard.finalBoss { border-color: rgba(216,180,254,.85); background: linear-gradient(160deg, rgba(147,51,234,.28), rgba(43,10,80,.35)); }
+  .charArt { flex: 0 0 84px; width: 84px; height: 84px; border-radius: 14px; }
+  .charBody { flex: 1; min-width: 0; }
+  .charName { font-size: 16.5px; font-weight: 900; color: #fff6dd; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .roleTag {
+    font-size: 10.5px; font-weight: 900; letter-spacing: .08em; color: #5b3405;
+    background: linear-gradient(180deg,#ffe29a,#ffb84d); border-radius: 999px; padding: 2px 9px;
+  }
+  .finalBoss .roleTag { color: #f3e8ff; background: linear-gradient(180deg,#a855f7,#6d28d9); }
+  .charDesc { margin-top: 4px; font-size: 13px; line-height: 1.65; color: #efe8d2; }
+  .charMeta { margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: #d9ecd2; }
+  .charMeta b { color: #8df0b2; }
+  .charQuote { margin-top: 6px; font-size: 12.5px; font-style: italic; color: #ffe1a1; }
+  .weaponGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 11px; }
+  .weaponCard {
+    background: linear-gradient(160deg, rgba(255,248,230,.13), rgba(255,248,230,.05));
+    border: 1.5px solid rgba(255,226,160,.38); border-radius: 18px; padding: 13px 14px;
+  }
+  .weaponCard .wHead { display: flex; align-items: center; gap: 10px; }
+  .weaponCard .wIcon {
+    flex: 0 0 44px; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 23px; background: rgba(255,226,160,.18); border: 1px solid rgba(255,226,160,.4);
+  }
+  .weaponCard .wName { font-size: 15px; font-weight: 900; color: #fff6dd; line-height: 1.35; }
+  .weaponCard .wTag { font-size: 11px; font-weight: 800; color: #8df0b2; }
+  .weaponCard .wDesc { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: #efe8d2; }
+  .weaponCard .wGet { margin-top: 6px; font-size: 11.5px; color: #ffe1a1; }
+  .codexClose { display: block; margin: 26px auto 0; }
+  /* killer card on the result screen */
+  #killerCard {
+    margin-top: 16px; width: min(100%, 380px); text-align: left;
+    background: linear-gradient(160deg, rgba(120,40,40,.35), rgba(255,248,230,.08));
+    border: 1.5px solid rgba(255,170,140,.65); border-radius: 18px; padding: 12px 14px;
+  }
+  #killerCard.finalBoss { background: linear-gradient(160deg, rgba(147,51,234,.35), rgba(43,10,80,.4)); border-color: rgba(216,180,254,.8); }
+  .killerLabel { font-size: 11.5px; font-weight: 900; letter-spacing: .22em; color: #ffb59d; text-align: center; }
+  #killerCard.finalBoss .killerLabel { color: #d8b4fe; }
+  .killerBody { display: flex; gap: 13px; align-items: flex-start; margin-top: 9px; }
+  #killerArt { flex: 0 0 84px; width: 84px; height: 84px; border-radius: 14px; }
+  #killerName { font-size: 18px; font-weight: 900; color: #fff6dd; }
+  #killerAttack { margin-top: 3px; font-size: 13px; font-weight: 800; color: #ffcf6e; }
+  #killerQuote { margin-top: 5px; font-size: 13px; font-style: italic; color: #ffe9d8; line-height: 1.6; }
+  #killerTip { margin-top: 5px; font-size: 12.5px; color: #d9ecd2; line-height: 1.6; }
+  #killerTip b { color: #8df0b2; }
+  #weapons { flex-wrap: wrap; max-width: 68%; }
+  @media (prefers-reduced-motion: reduce) {
+    #banner, #expfill, #hpfill { transition: none; }
+    #penBtn.ready { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="expbar"><div id="expfill"></div></div>
+    <div id="hudTop">
+      <div class="pill" id="lvPill">Lv 1</div>
+      <div class="pill" id="timer">0:00</div>
+      <div class="pill" id="killPill">撃破 0</div>
+      <div id="hudBtns">
+        <button class="iconBtn" id="muteBtn" aria-label="音のオンオフ">♪</button>
+        <button class="iconBtn" id="pauseBtn" aria-label="一時停止">❚❚</button>
+      </div>
+    </div>
+    <div id="hpwrap">
+      <div id="hpbar"><div id="hpfill"></div></div>
+      <div id="hptext">HP 100 / 100</div>
+    </div>
+    <div id="bossWrap">
+      <div id="bossName">ボス</div>
+      <div id="bossBar"><div id="bossFill"></div></div>
+    </div>
+    <div id="weapons"></div>
+    <button id="penBtn" aria-label="ヘイヘイを召喚"><span class="penInner"><span class="penIcon">🐔</span><span id="penLabel">0%</span></span></button>
+    <div id="banner"></div>
+  </div>
+  <div id="joyBase"></div>
+  <div id="joyNub"></div>
+
+  <!-- start -->
+  <div class="overlay" id="startScreen">
+    <div class="kicker">AZUKI ROGUELITE</div>
+    <h1>あずきの<br /><span class="accent">ぷにぷに大冒険</span></h1>
+    <p class="sub">ジェムを集めてレベルアップし、草原の平和を取り戻そう！<br />3分30秒生き残ればクリア。時間が進むほど敵は強くなる…！</p>
+    <canvas id="titleArt" width="680" height="240" aria-hidden="true"></canvas>
+    <div class="titleBtns">
+      <button class="bigBtn" id="startBtn">ぼうけん開始</button>
+      <button class="ghostBtn" id="codexBtn">📖 図鑑・マニュアル</button>
+    </div>
+    <div class="howto">
+      <div><b>移動</b>画面をドラッグ<br />（攻撃は自動）</div>
+      <div><b>レベルアップ</b>ジェムを集めて<br />強化を3択から選択</div>
+      <div><b>ヘイヘイ召喚</b>敵を倒してヘイヘイゲージを溜め<br />満タンでタップして召喚！</div>
+    </div>
+    <p id="castRow">登場キャラ：<b>あずぷに</b>・<b>りす双子</b>・<b>わんがも</b>・<b>歌姫ララ</b>。そして草原の奥には、まだ見ぬ強敵が待っている…！</p>
+    <div id="bestLine"></div>
+  </div>
+
+  <!-- level up -->
+  <div class="overlay hidden" id="levelScreen">
+    <div class="kicker">LEVEL UP!</div>
+    <div id="levelTitle">レベル <span id="levelNum">2</span> になった！</div>
+    <p class="sub">強化をひとつ選んでね</p>
+    <div id="choices"></div>
+  </div>
+
+  <!-- pause -->
+  <div class="overlay hidden" id="pauseScreen">
+    <div id="resultTitle">ひとやすみ</div>
+    <p class="sub">あずきは草原でゴロンと休憩中…</p>
+    <button class="bigBtn" id="resumeBtn">つづける</button>
+    <button class="ghostBtn" id="pauseCodexBtn">📖 図鑑を見る</button>
+    <button class="ghostBtn" id="quitBtn">タイトルへ戻る</button>
+  </div>
+
+  <!-- result -->
+  <div class="overlay hidden" id="resultScreen">
+    <div class="kicker" id="resultKicker">RESULT</div>
+    <div id="resultTitle">ぼうけん終了</div>
+    <div id="killerCard" class="hidden">
+      <div class="killerLabel">倒 さ れ た 相 手</div>
+      <div class="killerBody">
+        <canvas id="killerArt" width="220" height="220" aria-hidden="true"></canvas>
+        <div>
+          <div id="killerName"></div>
+          <div id="killerAttack"></div>
+          <div id="killerQuote"></div>
+          <div id="killerTip"></div>
+        </div>
+      </div>
+    </div>
+    <div id="stats"></div>
+    <p id="resultMsg"></p>
+    <button class="bigBtn" id="retryBtn">もう一度あそぶ</button>
+    <button class="ghostBtn hidden" id="continueBtn">このまま続ける（エンドレス）</button>
+    <button class="ghostBtn" id="resultCodexBtn">📖 図鑑で敵を調べる</button>
+    <button class="ghostBtn" id="titleBtn">タイトルへ</button>
+  </div>
+  <!-- codex / manual -->
+  <div class="overlay hidden" id="codexScreen">
+    <div class="codexInner">
+      <div class="codexHead">
+        <div class="kicker">AZUKI FIELD GUIDE</div>
+        <h2>あずき図鑑</h2>
+        <p>敵キャラと武器の紹介マニュアル</p>
+        <div class="codexTabs">
+          <button data-target="codexHowto">あそびかた</button>
+          <button data-target="codexEnemies">敵キャラ</button>
+          <button data-target="codexWeapons">武器・強化</button>
+          <button id="codexCloseTop">✕ とじる</button>
+        </div>
+      </div>
+
+      <section class="codexSec" id="codexHowto">
+        <h3>あそびかた</h3>
+        <div class="manualCard">
+          <ol>
+            <li><b>ドラッグで移動</b>（攻撃は自動）。敵に触れるとダメージを受けるので、囲まれないように動き続けよう。</li>
+            <li>敵を倒すと落ちる<b>経験値ジェム</b>を集めるとレベルアップ。<b>強化3択</b>から1つ選ぶ。武器は毎回ランダムに現れるので、その日の組み合わせで戦い方が変わる。</li>
+            <li>敵を倒すと<b>ヘイヘイゲージ</b>が溜まる。満タンで右下ボタンをタップすると、相棒ヘイヘイが12秒間援護してくれる。</li>
+            <li>時間が進むほど敵は増えて強くなる。<b>3分30秒</b>生き残ればクリア！</li>
+          </ol>
+          <ul>
+            <li>地面に広がる赤や紫の範囲は大技の合図。広がりきる前に外へ出よう。</li>
+            <li>ハートでHP回復。きんぷにを倒すと出やすい。</li>
+            <li>負けたら結果画面に「倒された相手」が表示される。次はその攻撃に気をつけよう。</li>
+          </ul>
+        </div>
+        <div id="allyList" style="margin-top:14px"></div>
+      </section>
+
+      <section class="codexSec" id="codexEnemies">
+        <h3>敵キャラ紹介</h3>
+        <div id="enemyList"></div>
+      </section>
+
+      <section class="codexSec" id="codexWeapons">
+        <h3>武器・強化紹介</h3>
+        <div class="weaponGrid" id="weaponList"></div>
+        <div class="manualCard" style="margin-top:12px">
+          <b>サポート強化</b>も3択に現れる：👟 あしが速くなる（移動速度）／🧲 ジェム吸い寄せ／❤️ 体力アップ／⭐ 会心の肉球（クリティカル）／🌿 へそ天リラックス（自動回復）／🍖 おやつタイム（HP回復）。
+          武器を重ねて取るほど威力・数・間隔が強くなるので、気に入った武器は育てよう。
+        </div>
+      </section>
+
+      <button class="bigBtn codexClose" id="codexCloseBtn">とじる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   あずきのぷにぷに大冒険 — ヴァンサバ系ローグライト試作
+   ドラッグ移動・自動攻撃・ジェムでレベルアップ・3択強化
+   ============================================================ */
+const wrap = document.getElementById("wrap");
+const canvas = document.getElementById("game");
+let ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = wrap.clientWidth; H = wrap.clientHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener("resize", resize);
+resize();
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+function fmtTime(s) { s = Math.floor(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function hash2(x, y) { let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+
+/* ---------------- audio (all original, WebAudio) ---------------- */
+const AudioSys = {
+  ctx: null, master: null, muted: false, musicTimer: null, step: 0, nextStepTime: 0,
+  init() {
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.55;
+    const comp = this.ctx.createDynamicsCompressor();
+    this.master.connect(comp); comp.connect(this.ctx.destination);
+    this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.5;
+    this.musicGain.connect(this.master);
+    this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.9;
+    this.sfxGain.connect(this.master);
+  },
+  tone(freq, dur, type, vol, dest, when, slideTo) {
+    if (!this.ctx) return;
+    const t = when || this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || this.sfxGain);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+  noise(dur, vol, filterFreq, when, type, dest) {
+    if (!this.ctx) return;
+    const t = when || this.ctx.currentTime;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = type || "bandpass"; f.frequency.value = filterFreq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(dest || this.sfxGain);
+    src.start(t);
+  },
+  /* --- sfx --- */
+  shoot() { this.tone(rand(760, 840), 0.09, "triangle", 0.05, null, null, 420); },
+  heiShoot() { this.tone(rand(880, 980), 0.09, "triangle", 0.04, null, null, 620); },
+  hit() { this.noise(0.05, 0.05, 1800); },
+  pop(big) { this.tone(big ? 300 : 480, 0.14, "sine", big ? 0.22 : 0.1, null, null, 90); this.noise(0.08, 0.06, 900); },
+  gem() { this.tone(rand(1150, 1350), 0.09, "sine", 0.05); },
+  hurt() { this.tone(220, 0.18, "sawtooth", 0.12, null, null, 110); },
+  heal() { if (!this.ctx) return; [660, 880, 1100].forEach((f, i) => this.tone(f, 0.16, "sine", 0.09, null, this.ctx.currentTime + i * 0.07)); },
+  levelup() {
+    if (!this.ctx) return;
+    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.34, "triangle", 0.14, null, this.ctx.currentTime + i * 0.09));
+    this.noise(0.5, 0.03, 6000, null, "highpass");
+  },
+  slam() { this.tone(90, 0.4, "sine", 0.4, null, null, 40); this.noise(0.3, 0.18, 300, null, "lowpass"); },
+  bossSting() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [146.8, 155.6, 220, 311.1].forEach(f => this.brass(f, 0.85, 0.05, t));
+    this.tone(73, 0.8, "sine", 0.34, null, t, 42);
+    this.noise(0.7, 0.06, 7000, t, "highpass");
+  },
+  machaSting() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [73.4, 77.8, 110, 155.6, 220].forEach(f => this.brass(f, 1.5, 0.055, t));
+    this.tone(36.7, 1.5, "sine", 0.42, null, t, 30);
+    this.tone(1244, 1.1, "sine", 0.05, null, t + 0.08, 622);
+    this.tone(1865, 0.9, "sine", 0.03, null, t + 0.22, 932);
+    this.noise(1.2, 0.07, 5200, t, "highpass");
+    for (let i = 0; i < 5; i++) this.tone(82, 0.16, "sine", 0.2, null, t + i * 0.17, 46);
+  },
+  magicShoot() { this.tone(rand(980, 1180), 0.24, "sine", 0.07, null, null, 340); this.noise(0.14, 0.03, 3600, null, "highpass"); },
+  magicBoom() { this.tone(140, 0.42, "sine", 0.3, null, null, 44); this.noise(0.34, 0.14, 1100); this.tone(880, 0.3, "sine", 0.05, null, null, 220); },
+  teleport() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(1568, 0.28, "sine", 0.08, null, t, 392); this.noise(0.3, 0.05, 4400, t, "highpass"); },
+  darkSummon() {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    [220, 261.6, 311.1, 466.2].forEach((f, i) => this.tone(f, 0.42, "triangle", 0.09, null, t + i * 0.09));
+    this.noise(0.5, 0.04, 900, t, "lowpass");
+  },
+  gaugeFull() {
+    if (!this.ctx) return;
+    [988, 1319].forEach((f, i) => this.tone(f, 0.22, "sine", 0.11, null, this.ctx.currentTime + i * 0.09));
+  },
+  summon() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [659, 784, 988, 1319, 1568].forEach((f, i) => this.tone(f, 0.3, "triangle", 0.13, null, t + i * 0.07));
+    this.noise(0.45, 0.05, 5200, t, "highpass");
+    this.tone(420, 0.22, "sine", 0.16, null, t + 0.3, 90);
+  },
+  poof() { this.noise(0.28, 0.09, 900, null, "lowpass"); this.tone(520, 0.2, "sine", 0.07, null, null, 240); },
+  /* brass: saw through a closing lowpass */
+  brass(freq, dur, vol, when, dest) {
+    if (!this.ctx) return;
+    const t = when || this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+    o.type = "sawtooth"; o.frequency.value = freq;
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(2100, t);
+    f.frequency.exponentialRampToValueAtTime(850, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.025);
+    g.gain.setValueAtTime(vol, t + Math.max(0.03, dur * 0.55));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(dest || this.musicGain);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+  /* short string-section hit for the driving ostinato */
+  stringHit(freq, dur, vol, when) {
+    if (!this.ctx) return;
+    const t = when;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+    o.type = "sawtooth"; o.frequency.value = freq; o.detune.value = rand(-7, 7);
+    f.type = "lowpass"; f.frequency.value = 2900;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(this.musicGain);
+    o.start(t); o.stop(t + dur + 0.03);
+  },
+  fanfare() {
+    if (!this.ctx) return;
+    [523, 523, 523, 659, 784, 1047].forEach((f, i) =>
+      this.tone(f, i === 5 ? 0.9 : 0.22, "triangle", 0.16, null, this.ctx.currentTime + i * 0.16));
+  },
+  /* --- music: original orchestral themes (battle / mid-boss / macha) --- */
+  musicMode: "battle",
+  musicLevel() { // 0 battle, 1 mid-boss oni, 2 final boss macha
+    if (typeof G === "undefined" || !G) return 0;
+    if (G.finalBoss && !G.finalBoss.dead) return 2;
+    if (G.midBoss && !G.midBoss.dead) return 1;
+    return 0;
+  },
+  startMusic() {
+    if (!this.ctx || this.musicTimer) return;
+    this.step = 0; this.nextStepTime = this.ctx.currentTime + 0.06;
+    this.musicMode = ["battle", "boss", "macha"][this.musicLevel()];
+    this.musicTimer = setInterval(() => this.schedule(), 50);
+  },
+  stopMusic() { if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; } },
+  schedule() {
+    const level = this.musicLevel();
+    const mode = ["battle", "boss", "macha"][level];
+    if (mode !== this.musicMode) {
+      // dramatic switch: restart the loop on the new theme right away
+      this.musicMode = mode; this.step = 0;
+      this.nextStepTime = Math.max(this.nextStepTime, this.ctx.currentTime + 0.04);
+    }
+    const spb = 60 / [154, 176, 190][level] / 2; // 8th notes; macha is fiercest
+    while (this.nextStepTime < this.ctx.currentTime + 0.22) {
+      this.playStep(this.step, this.nextStepTime, spb, level);
+      this.nextStepTime += spb; this.step = (this.step + 1) % 64;
+    }
+  },
+  playStep(step, t, spb, level) {
+    const boss = level > 0, fin = level === 2;
+    const bar = Math.floor(step / 8), beat = step % 8;
+    const mf = m => 440 * Math.pow(2, (m - 69) / 12);
+    // chord = [bass root, ...tones]; D minor, driving battle harmony
+    const DM = [50, 53, 57, 62], BB = [46, 50, 53, 58], F = [41, 53, 57, 60],
+          A = [45, 49, 52, 57], GM = [43, 55, 58, 62], EB = [39, 51, 55, 58];
+    const chords = fin
+      ? [DM, EB, DM, A, BB, EB, GM, A]
+      : boss
+        ? [DM, DM, EB, A, DM, BB, GM, A]
+        : [DM, BB, F, A, DM, GM, A, A];
+    const ch = chords[bar];
+    // original brass melody (midi, 0 = rest), 64 8th-notes
+    const mel = fin ? [
+      86,0,85,86, 89,0,86,82,  86,0,0,82, 81,0,79,81,
+      82,0,81,79, 77,0,76,79,  81,0,80,76, 73,0,76,80,
+      86,86,0,89, 91,0,89,86,  87,0,82,0,  81,82,79,0,
+      81,76,73,76, 81,0,85,86, 89,0,86,0,  82,0,86,0
+    ] : boss ? [
+      74,74,0,77, 81,0,80,81,  86,0,84,81, 79,0,77,79,
+      82,0,81,79, 77,0,76,77,  76,0,73,76, 81,0,0,80,
+      81,81,0,84, 86,0,84,81,  82,0,79,0,  77,79,74,0,
+      76,79,76,73, 69,0,73,76, 74,0,74,77, 81,0,86,0
+    ] : [
+      74,0,74,77, 81,0,79,77,  74,0,70,0,  74,77,74,0,
+      77,0,76,74, 72,0,74,0,   73,0,76,0,  81,0,80,0,
+      81,0,79,77, 74,0,77,0,   79,0,77,74, 70,0,74,0,
+      76,0,73,0,  69,0,73,76,  74,0,0,74,  77,0,81,0
+    ];
+    // driving string ostinato in 16ths, arpeggiating the chord
+    for (let sub = 0; sub < 2; sub++) {
+      const idx = 1 + ((step * 2 + sub) % 3);
+      this.stringHit(mf(ch[idx] + 12), spb * 0.5, fin ? 0.026 : boss ? 0.021 : 0.017, t + sub * spb / 2);
+      if (boss) this.stringHit(mf(ch[idx] + 24), spb * 0.42, fin ? 0.012 : 0.008, t + sub * spb / 2);
+      if (fin) this.stringHit(mf(ch[0] + 12), spb * 0.45, 0.014, t + sub * spb / 2); // pounding root pedal
+    }
+    // galloping bass line
+    const bassNote = ch[0] + (beat % 4 === 2 ? 12 : beat === 6 ? 7 : 0);
+    this.tone(mf(bassNote), spb * 0.92, "triangle", 0.115, this.musicGain, t);
+    this.tone(mf(bassNote + 12), spb * 0.7, "sawtooth", 0.02, this.musicGain, t);
+    // brass chord stabs (syncopated)
+    const stab = fin ? (beat !== 1 && beat !== 5)
+                 : boss ? (beat === 0 || beat === 2 || beat === 3 || beat === 6)
+                        : (beat === 0 || beat === 3 || (beat === 6 && bar % 2 === 1));
+    if (stab) ch.slice(1).forEach(m => this.brass(mf(m + 12), spb * 1.5, fin ? 0.034 : boss ? 0.03 : 0.024, t));
+    // brass lead melody
+    const m = mel[step];
+    if (m) {
+      this.brass(mf(m), spb * 1.75, fin ? 0.05 : 0.042, t);
+      this.tone(mf(m) * 2, spb * 1.1, "triangle", 0.014, this.musicGain, t);
+    }
+    // timpani: heavy downbeats + syncopation, rolls in the boss theme
+    if (beat === 0 || beat === 4) this.tone(98, 0.22, "sine", 0.2, this.musicGain, t, 52);
+    if (beat === 7) this.tone(110, 0.16, "sine", 0.13, this.musicGain, t, 58);
+    if (boss && (beat === 3 || beat === 6)) {
+      for (let i = 0; i < 3; i++) this.tone(92, 0.1, "sine", fin ? 0.14 : 0.11, this.musicGain, t + i * spb / 3, 54);
+    }
+    if (fin && beat === 5) { // extra timpani roll into the downbeat
+      for (let i = 0; i < 4; i++) this.tone(87, 0.09, "sine", 0.1, this.musicGain, t + i * spb / 4, 50);
+    }
+    // snare on 2 & 4, ghost 16ths when the boss is out
+    if (beat === 2 || beat === 6) this.noise(0.11, 0.075, 1900, t, "bandpass", this.musicGain);
+    if (boss && beat % 2 === 1) this.noise(0.05, fin ? 0.04 : 0.028, 2400, t + spb / 2, "bandpass", this.musicGain);
+    if (fin && beat % 2 === 0) this.noise(0.04, 0.02, 2800, t + spb / 2, "bandpass", this.musicGain);
+    // hi-hat 16ths
+    this.noise(0.03, beat % 2 ? 0.016 : 0.01, 8500, t + spb / 2, "highpass", this.musicGain);
+    // crash at the top of the loop (and mid-loop for the boss)
+    if (step === 0 || (boss && step === 32) || (fin && step % 16 === 0)) this.noise(0.8, fin ? 0.06 : 0.045, 6800, t, "highpass", this.musicGain);
+    if (fin && step % 16 === 8) this.tone(2093, 0.5, "sine", 0.018, this.musicGain, t, 1568); // distant dark bell
+  }
+};
+/* ---------------- game state ---------------- */
+const CLEAR_TIME = 210;       // survive 3:30, or defeat macha sooner
+const MID_BOSS_TIME = 90;     // oni foreman (mid-boss)
+const FINAL_BOSS_TIME = 150;  // macha (final boss)
+let G = null;
+let bestScore = 0;
+
+function newGame() {
+  return {
+    mode: "title", // title | playing | levelup | paused | result
+    time: 0, kills: 0, combo: 0, comboTimer: 0, maxCombo: 0,
+    level: 1, exp: 0, expNext: 4, pendingLevels: 0,
+    camX: 0, camY: 0, shake: 0, endless: false, cleared: false,
+    spawnTimer: 0.6, midBossSpawned: false, finalBossSpawned: false,
+    midBoss: null, finalBoss: null, hazards: [],
+    announced: {}, hurtFlash: 0, darkFlash: 0, gemSoundCd: 0, hitSoundCd: 0,
+    pendingClear: 0, machaDefeated: false, bossesDefeated: 0,
+    nextEndlessBoss: Infinity, endlessBossType: "oni", endlessBossLv: 0,
+    player: {
+      x: 0, y: 0, vx: 0, vy: 0, r: 20, hp: 100, maxHp: 100,
+      speed: 194, face: 1, walkPhase: 0, invuln: 0, moving: false,
+      dmg: 16, fireRate: 2.6, projCount: 1, projSpeed: 530, range: 352,
+      magnet: 132, crit: 0.08, fireCd: 0.3, regen: 0
+    },
+    penpen: {
+      x: -46, y: 26, face: 1, phase: 0, dmg: 14, fireRate: 1.3, fireCd: 0.4, count: 1,
+      active: false, timer: 0, duration: 12, summonT: 0,
+      gauge: 0, gaugeMax: 100, gaugeRate: 1, notified: false, summons: 0
+    },
+    bone: { level: 0, angle: 0, dmg: 16 },
+    upgradesTaken: {},
+    enemies: [], projectiles: [], eProjectiles: [], gems: [], hearts: [],
+    particles: [], texts: [], rings: [], bolts: [],
+    lastAttacker: null,
+    weapons: {
+      toy: { lv: 0, angle: 0 }, lightning: { lv: 0, cd: 1.1 },
+      flame: { lv: 0, tick: 0 }, ice: { lv: 0, cd: 1.2 },
+      boomerang: { lv: 0, cd: 0.8 }, homing: { lv: 0, cd: 0.6 },
+      bomb: { lv: 0, cd: 1.4 }, thorn: { lv: 0, tick: 0 }
+    }
+  };
+}
+G = newGame();
+
+/* ---------------- upgrades ---------------- */
+const UPGRADES = [
+  { id: "pawDmg", icon: "🐾", name: "肉球ショット強化", max: 8,
+    desc: () => "肉球ショットの威力 +40%",
+    apply: () => { G.player.dmg *= 1.4; } },
+  { id: "pawRate", icon: "💨", name: "連射アップ", max: 6,
+    desc: () => "肉球ショットの連射速度 +25%",
+    apply: () => { G.player.fireRate *= 1.25; } },
+  { id: "pawCount", icon: "✨", name: "肉球が増える", max: 4,
+    desc: () => "肉球ショットが同時に +1発",
+    apply: () => { G.player.projCount += 1; } },
+  { id: "range", icon: "🎯", name: "射程アップ", max: 5,
+    desc: () => "攻撃の届く範囲 +18%、弾速アップ",
+    apply: () => { G.player.range *= 1.18; G.player.projSpeed *= 1.1; } },
+  { id: "speed", icon: "👟", name: "あしが速くなる", max: 5,
+    desc: () => "移動速度 +12%",
+    apply: () => { G.player.speed *= 1.12; } },
+  { id: "penpen", icon: "🐔", name: "ヘイヘイ強化", max: 6,
+    desc: () => "召喚中のヘイヘイの羽根ショットの威力と連射アップ",
+    apply: () => { G.penpen.dmg *= 1.5; G.penpen.fireRate *= 1.2; } },
+  { id: "penCount", icon: "🪶", name: "ヘイヘイの羽根", max: 3,
+    desc: () => "ヘイヘイが羽根を同時に +1枚撃つ",
+    apply: () => { G.penpen.count += 1; } },
+  { id: "penDuration", icon: "⏳", name: "ヘイヘイ長居", max: 5,
+    desc: () => "ヘイヘイの召喚時間が +4秒",
+    apply: () => { G.penpen.duration += 4; if (G.penpen.active) G.penpen.timer += 4; } },
+  { id: "penGauge", icon: "💙", name: "ヘイヘイ大好き", max: 5,
+    desc: () => "ヘイヘイゲージが +40% 溜まりやすくなる",
+    apply: () => { G.penpen.gaugeRate *= 1.4; } },
+  { id: "bone", icon: "🦴", name: "ほねブーメラン", max: 5,
+    desc: () => (G.bone.level === 0 ? "周りを回る骨が敵をなぎ払う" : "回る骨が増えて威力アップ"),
+    apply: () => { G.bone.level += 1; G.bone.dmg *= 1.35; } },
+  { id: "toy", icon: "⚽", name: "くるくるボール", max: 5, weapon: true,
+    desc: () => (G.weapons.toy.lv === 0 ? "おもちゃボールが周りを回って敵をはじく" : "ボールが増えて威力アップ"),
+    apply: () => { G.weapons.toy.lv += 1; } },
+  { id: "lightning", icon: "⚡", name: "落雷", max: 5, weapon: true,
+    desc: () => (G.weapons.lightning.lv === 0 ? "近くの敵に雷が落ちて周りも巻き込む" : "落ちる雷が増えて威力アップ"),
+    apply: () => { G.weapons.lightning.lv += 1; } },
+  { id: "flame", icon: "🔥", name: "炎の輪", max: 5, weapon: true,
+    desc: () => (G.weapons.flame.lv === 0 ? "炎の輪が周りの敵を焼き続ける" : "輪が広がって炎の威力アップ"),
+    apply: () => { G.weapons.flame.lv += 1; } },
+  { id: "ice", icon: "❄️", name: "氷の結晶", max: 5, weapon: true,
+    desc: () => (G.weapons.ice.lv === 0 ? "氷の結晶が全方向へ飛び、敵を鈍らせる" : "結晶が増えて威力アップ"),
+    apply: () => { G.weapons.ice.lv += 1; } },
+  { id: "boomerang", icon: "🪃", name: "おやつブーメラン", max: 5, weapon: true,
+    desc: () => (G.weapons.boomerang.lv === 0 ? "ブーメランが往復して敵を貫く" : "ブーメランが増えて威力アップ"),
+    apply: () => { G.weapons.boomerang.lv += 1; } },
+  { id: "homing", icon: "🌟", name: "星の追尾弾", max: 5, weapon: true,
+    desc: () => (G.weapons.homing.lv === 0 ? "星が敵を追いかけて命中する" : "星が増えて威力アップ"),
+    apply: () => { G.weapons.homing.lv += 1; } },
+  { id: "bomb", icon: "🌰", name: "どんぐり爆弾", max: 5, weapon: true,
+    desc: () => (G.weapons.bomb.lv === 0 ? "どんぐりが飛んで範囲爆発する" : "爆発が広がって威力アップ"),
+    apply: () => { G.weapons.bomb.lv += 1; } },
+  { id: "thorn", icon: "🌵", name: "トゲの盾", max: 5, weapon: true,
+    desc: () => (G.weapons.thorn.lv === 0 ? "トゲの盾が近づく敵を刺して押し返す" : "盾が広がってトゲの威力アップ"),
+    apply: () => { G.weapons.thorn.lv += 1; } },
+  { id: "magnet", icon: "🧲", name: "ジェム吸い寄せ", max: 4,
+    desc: () => "経験値ジェムを引き寄せる範囲 +45%",
+    apply: () => { G.player.magnet *= 1.45; } },
+  { id: "maxHp", icon: "❤️", name: "体力アップ", max: 6,
+    desc: () => "最大HP +25、今すぐ25回復",
+    apply: () => { G.player.maxHp += 25; healPlayer(25); } },
+  { id: "heal", icon: "🍖", name: "おやつタイム", max: 99,
+    desc: () => "HPを40回復する",
+    apply: () => { healPlayer(40); } },
+  { id: "crit", icon: "⭐", name: "会心の肉球", max: 5,
+    desc: () => "クリティカル率 +10%（ダメージ2倍）",
+    apply: () => { G.player.crit += 0.10; } },
+  { id: "regen", icon: "🌿", name: "へそ天リラックス", max: 4,
+    desc: () => "HPが少しずつ自動回復する",
+    apply: () => { G.player.regen += 0.55; } }
+];
+
+/* ---------------- input ---------------- */
+const keys = {};
+const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.key === " " && G.mode === "playing") summonHeihei();
+  if ((e.key === "Escape" || e.key.toLowerCase() === "p") && G.mode === "playing") pauseGame();
+  else if ((e.key === "Escape" || e.key.toLowerCase() === "p") && G.mode === "paused") resumeGame();
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+function pointerPos(e) {
+  const r = wrap.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+canvas.addEventListener("pointerdown", e => {
+  if (G.mode !== "playing") return;
+  const p = pointerPos(e);
+  joy.active = true; joy.id = e.pointerId; joy.ox = p.x; joy.oy = p.y; joy.dx = 0; joy.dy = 0;
+  canvas.setPointerCapture(e.pointerId);
+  showJoy(p.x, p.y, p.x, p.y);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!joy.active || e.pointerId !== joy.id) return;
+  const p = pointerPos(e);
+  let dx = p.x - joy.ox, dy = p.y - joy.oy;
+  const len = Math.hypot(dx, dy), max = 52;
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  joy.dx = dx / max; joy.dy = dy / max;
+  showJoy(joy.ox, joy.oy, joy.ox + dx, joy.oy + dy);
+});
+function endJoy(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.active = false; joy.dx = 0; joy.dy = 0;
+  $("joyBase").style.display = "none"; $("joyNub").style.display = "none";
+}
+canvas.addEventListener("pointerup", endJoy);
+canvas.addEventListener("pointercancel", endJoy);
+function showJoy(bx, by, nx, ny) {
+  const b = $("joyBase"), n = $("joyNub");
+  b.style.display = "block"; n.style.display = "block";
+  b.style.left = bx + "px"; b.style.top = by + "px";
+  n.style.left = nx + "px"; n.style.top = ny + "px";
+}
+function inputVector() {
+  let x = 0, y = 0;
+  if (keys["a"] || keys["arrowleft"]) x -= 1;
+  if (keys["d"] || keys["arrowright"]) x += 1;
+  if (keys["w"] || keys["arrowup"]) y -= 1;
+  if (keys["s"] || keys["arrowdown"]) y += 1;
+  if (x || y) { const l = Math.hypot(x, y); return { x: x / l, y: y / l }; }
+  if (joy.active) {
+    const l = Math.hypot(joy.dx, joy.dy);
+    if (l > 0.12) return { x: joy.dx / Math.max(l, 1) * Math.min(l * 1.6, 1), y: joy.dy / Math.max(l, 1) * Math.min(l * 1.6, 1) };
+  }
+  return { x: 0, y: 0 };
+}
+
+/* ---------------- enemies ---------------- */
+const ENEMY_TYPES = {
+  puni:     { name: "あずぷに", hp: 14, speed: 62, r: 19, dmg: 8, exp: 1 },
+  goldPuni: { name: "きんぷに", hp: 12, speed: 118, r: 17, dmg: 6, exp: 6 },
+  squirrel: { name: "りす双子", hp: 11, speed: 96, r: 15, dmg: 7, exp: 1 },
+  duckdog:  { name: "わんがも", hp: 38, speed: 66, r: 23, dmg: 12, exp: 3 },
+  singer:   { name: "歌姫ララ", hp: 30, speed: 56, r: 20, dmg: 9, exp: 4 },
+  oni:      { name: "おに親方ゴンゾウ", hp: 640, speed: 40, r: 52, dmg: 22, exp: 60 },
+  macha:    { name: "まちゃ", hp: 1100, speed: 46, r: 46, dmg: 24, exp: 90 }
+};
+function spawnEnemy(type, x, y, elite) {
+  const base = ENEMY_TYPES[type];
+  const hpScale = (1 + G.time / 150) * (elite ? 4.5 : 1);
+  const e = {
+    type, x, y, r: base.r * (elite ? 1.55 : 1),
+    hp: base.hp * hpScale, maxHp: base.hp * hpScale,
+    speed: base.speed * rand(0.88, 1.12) * (1 + Math.min(G.time / 1100, 0.2)),
+    dmg: base.dmg * (1 + G.time / 400), exp: base.exp * (elite ? 8 : 1),
+    face: 1, phase: rand(0, TAU), flash: 0, kbx: 0, kby: 0,
+    elite: !!elite, state: "chase", stateT: rand(1.2, 2.4), shootCd: rand(1.4, 2.6),
+    boneCd: 0, seed: Math.random(),
+    atkT: 1.6, atkPattern: 0, castT: 0, enraged: false, teleportT: 6.5, auraT: 0
+  };
+  G.enemies.push(e);
+  return e;
+}
+function spawnPos() {
+  const a = rand(0, TAU);
+  const d = Math.max(W, H) * 0.62 + rand(30, 130);
+  return { x: G.player.x + Math.cos(a) * d, y: G.player.y + Math.sin(a) * d };
+}
+function pickEnemyType() {
+  const t = G.time;
+  const pool = [["puni", 100]];
+  if (t > 22) pool.push(["squirrel", 34]);
+  if (t > 50) pool.push(["duckdog", 26]);
+  if (t > 75) pool.push(["singer", 18]);
+  if (t > 40) pool.push(["goldPuni", 3.5]);
+  let total = 0; pool.forEach(p => total += p[1]);
+  let roll = Math.random() * total;
+  for (const [type, w] of pool) { roll -= w; if (roll <= 0) return type; }
+  return "puni";
+}
+function isBoss(e) { return e && (e.type === "oni" || e.type === "macha"); }
+function activeBoss() {
+  if (G.finalBoss && !G.finalBoss.dead) return G.finalBoss;
+  if (G.midBoss && !G.midBoss.dead) return G.midBoss;
+  return null;
+}
+function refreshBossBar() {
+  const b = activeBoss(), wrapEl = $("bossWrap");
+  if (!b) { wrapEl.style.display = "none"; wrapEl.classList.remove("macha"); return; }
+  wrapEl.style.display = "block";
+  wrapEl.classList.toggle("macha", b.type === "macha");
+  $("bossName").textContent = b.type === "macha" ? "最終ボス まちゃ" : "中ボス おに親方ゴンゾウ";
+  $("bossFill").style.width = clamp(b.hp / b.maxHp * 100, 0, 100) + "%";
+}
+function spawnBoss(type, opts) {
+  opts = opts || {};
+  const a = rand(0, TAU);
+  const d = type === "macha" ? 335 : 405;
+  const e = spawnEnemy(type, G.player.x + Math.cos(a) * d, G.player.y + Math.sin(a) * d);
+  if (opts.scale && opts.scale !== 1) { e.hp *= opts.scale; e.maxHp *= opts.scale; }
+  if (type === "macha") {
+    G.finalBoss = e;
+    G.darkFlash = 0.9; G.shake = Math.max(G.shake, 12);
+    burst(e.x, e.y - 30, "#a855f7", 46, 300);
+    burst(e.x, e.y - 30, "#f0abfc", 24, 220);
+    burst(e.x, e.y - 30, "#ffcf6e", 16, 180);
+    addRing(e.x, e.y + 30, "#a855f7", 165);
+    addRing(e.x, e.y + 30, "#ffcf6e", 115);
+    showBanner(opts.main || "まちゃ出現！", opts.sub || "最終ボス ― 魔法の放射と召喚に注意", "macha");
+    AudioSys.machaSting();
+  } else {
+    G.midBoss = e;
+    G.shake = Math.max(G.shake, 8);
+    burst(e.x, e.y, "#d9c9a8", 30, 240);
+    addRing(e.x, e.y + 34, "#ffb84d", 120);
+    showBanner(opts.main || "中ボス おに親方ゴンゾウ参上！", opts.sub || "金槌の範囲攻撃に注意");
+    AudioSys.slam(); AudioSys.bossSting();
+  }
+  refreshBossBar();
+  return e;
+}
+function updateSpawner(dt) {
+  G.spawnTimer -= dt;
+  const finalOut = !!(G.finalBoss && !G.finalBoss.dead);
+  const cap = finalOut ? 44 : 50 + Math.min(46, G.time * 0.42);
+  if (G.spawnTimer <= 0 && G.enemies.length < cap && G.pendingClear <= 0) {
+    let interval = clamp(0.95 - G.time * 0.0038, 0.3, 0.95);
+    if (finalOut) interval *= 1.5; // thin the crowd so the duel with macha shines
+    G.spawnTimer = interval * rand(0.7, 1.25);
+    const type = pickEnemyType();
+    const p = spawnPos();
+    if (type === "squirrel") {
+      spawnEnemy("squirrel", p.x, p.y);
+      spawnEnemy("squirrel", p.x + rand(-36, 36), p.y + rand(-36, 36));
+    } else {
+      const elite = G.time > 95 && Math.random() < 0.035 && type !== "goldPuni";
+      spawnEnemy(type, p.x, p.y, elite);
+      if (!finalOut && G.time > 115 && Math.random() < 0.35) { const p2 = spawnPos(); spawnEnemy(pickEnemyType(), p2.x, p2.y); }
+    }
+  }
+  // scripted announcements
+  const events = [
+    [22, "りす双子チロ＆ポロ登場！", "すばやい動きに注意"],
+    [50, "わんがもが突進してくる！", "ためを見たらよけて"],
+    [75, "歌姫ララの音符攻撃！", "♪ をよけながら近づこう"],
+    [140, "強大な魔力を感じる…", "何かが近づいてくる"]
+  ];
+  for (const [t, main, sub] of events) {
+    if (G.time >= t && !G.announced[t]) { G.announced[t] = true; showBanner(main, sub); }
+  }
+  if (!G.endless && !G.midBossSpawned && G.time >= MID_BOSS_TIME) {
+    G.midBossSpawned = true; spawnBoss("oni");
+  }
+  if (!G.endless && !G.finalBossSpawned && G.time >= FINAL_BOSS_TIME) {
+    G.finalBossSpawned = true; spawnBoss("macha");
+  }
+  // endless: bosses return in turn, stronger each time
+  if (G.endless && G.time >= G.nextEndlessBoss && !activeBoss()) {
+    const type = G.endlessBossType;
+    const scale = 1.6 + G.endlessBossLv * 0.65;
+    G.endlessBossLv++;
+    G.endlessBossType = type === "oni" ? "macha" : "oni";
+    G.nextEndlessBoss = G.time + 80;
+    if (type === "macha") spawnBoss("macha", { scale, main: "まちゃ再臨！", sub: "さらに強大な魔力…" });
+    else spawnBoss("oni", { scale, main: "おに親方が再び…！", sub: "さらに強くなっている" });
+  }
+}
+
+/* ---------------- combat helpers ---------------- */
+function nearestEnemy(x, y, maxDist) {
+  let best = null, bd = maxDist * maxDist;
+  for (const e of G.enemies) {
+    const d = dist2(x, y, e.x, e.y);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function healPlayer(amount) {
+  G.player.hp = Math.min(G.player.maxHp, G.player.hp + amount);
+  addText(G.player.x, G.player.y - 34, "+" + Math.round(amount), "#8df0b2", 17);
+}
+function hurtPlayer(amount, source) {
+  const p = G.player;
+  if (p.invuln > 0 || G.mode !== "playing" || G.pendingClear > 0) return;
+  if (source && source.type) G.lastAttacker = source;
+  p.hp -= amount; p.invuln = 0.65; G.hurtFlash = 0.35; G.shake = Math.max(G.shake, 5);
+  AudioSys.hurt();
+  burst(p.x, p.y, "#ff8a75", 10, 130);
+  if (p.hp <= 0) { p.hp = 0; gameOver(false); }
+}
+function gainGauge(amount) {
+  const pp = G.penpen;
+  if (pp.active || G.mode !== "playing") return;
+  pp.gauge = Math.min(pp.gaugeMax, pp.gauge + amount * pp.gaugeRate);
+  if (pp.gauge >= pp.gaugeMax && !pp.notified) {
+    pp.notified = true;
+    AudioSys.gaugeFull();
+    addText(G.player.x, G.player.y - 52, "ヘイヘイ召喚OK！", "#ffcf6e", 20, 1.15);
+  }
+}
+function summonHeihei() {
+  const pp = G.penpen, p = G.player;
+  if (G.mode !== "playing" || pp.active || pp.gauge < pp.gaugeMax) return;
+  pp.gauge = 0; pp.notified = false;
+  pp.active = true; pp.timer = pp.duration; pp.summonT = 0.55; pp.fireCd = 0.35; pp.summons++;
+  pp.x = p.x - p.face * 50; pp.y = p.y + 30; pp.face = p.face;
+  burst(pp.x, pp.y, "#2fd4c4", 22, 210);
+  burst(pp.x, pp.y, "#ff6a55", 12, 170);
+  burst(pp.x, pp.y, "#ffd94d", 10, 150);
+  addRing(pp.x, pp.y + 8, "#2fd4c4", 78);
+  addText(p.x, p.y - 56, "ヘイヘイ参上！", "#7df0e0", 24, 1.2);
+  G.shake = Math.max(G.shake, 3);
+  AudioSys.summon();
+  updateHUD();
+}
+function damageEnemy(e, amount, kx, ky, crit) {
+  e.hp -= amount; e.flash = 0.09;
+  e.kbx += kx; e.kby += ky;
+  addText(e.x + rand(-8, 8), e.y - e.r - 6, Math.round(amount), crit ? "#ffd94d" : "#ffffff", crit ? 21 : 15);
+  if (G.hitSoundCd <= 0) { AudioSys.hit(); G.hitSoundCd = 0.07; }
+  if (e.hp <= 0) killEnemy(e);
+}
+function killEnemy(e) {
+  e.dead = true; G.kills++;
+  G.combo++; G.comboTimer = 2.4; G.maxCombo = Math.max(G.maxCombo, G.combo);
+  const colors = { puni: "#c98a5a", goldPuni: "#ffd94d", squirrel: "#e08a4c", duckdog: "#f2e3c2", singer: "#c9a6e8", oni: "#7fb2d9", macha: "#c084fc" };
+  const big = isBoss(e);
+  burst(e.x, e.y, colors[e.type] || "#fff", e.type === "macha" ? 120 : big ? 80 : 20, big ? 340 : 205);
+  addRing(e.x, e.y, colors[e.type] || "#fff", e.type === "macha" ? 190 : big ? 150 : e.elite ? 84 : 48);
+  AudioSys.pop(big || e.elite);
+  // heihei gauge fills as enemies fall
+  const gaugeGain = { puni: 3.6, squirrel: 3.6, goldPuni: 12, duckdog: 7, singer: 7, oni: 40, macha: 60 }[e.type] || 3.6;
+  gainGauge(gaugeGain + (e.elite ? 14 : 0));
+  // the pop shoves the surrounding crowd back — chain-reaction feel
+  for (const o of G.enemies) {
+    if (o === e || o.dead || isBoss(o)) continue;
+    const d2 = dist2(e.x, e.y, o.x, o.y);
+    if (d2 < 76 * 76 && d2 > 0.01) {
+      const d = Math.sqrt(d2), f = 130 * (1 - d / 76);
+      o.kbx += (o.x - e.x) / d * f; o.kby += (o.y - e.y) / d * f;
+    }
+  }
+  if (e.type === "oni") {
+    G.shake = 14; G.bossesDefeated++;
+    if (G.midBoss === e) G.midBoss = null;
+    refreshBossBar();
+    showBanner("中ボス撃破！", "ゴンゾウ「まいった、まいった」");
+    for (let i = 0; i < 10; i++) dropGem(e.x + rand(-70, 70), e.y + rand(-70, 70), 6);
+    G.hearts.push({ x: e.x, y: e.y, phase: 0 });
+    return;
+  }
+  if (e.type === "macha") {
+    G.shake = 18; G.bossesDefeated++; G.machaDefeated = true; G.darkFlash = 0.55;
+    if (G.finalBoss === e) G.finalBoss = null;
+    refreshBossBar();
+    burst(e.x, e.y - 30, "#f0abfc", 50, 300);
+    burst(e.x, e.y - 30, "#ffcf6e", 36, 260);
+    addRing(e.x, e.y, "#ffcf6e", 210);
+    AudioSys.magicBoom();
+    showBanner("まちゃを倒した！", "魔王の影が消えていく…", "macha");
+    for (let i = 0; i < 12; i++) dropGem(e.x + rand(-85, 85), e.y + rand(-85, 85), 8);
+    G.hearts.push({ x: e.x - 26, y: e.y, phase: 0 });
+    G.hearts.push({ x: e.x + 26, y: e.y, phase: 2 });
+    if (!G.endless && !G.cleared) { G.cleared = true; G.pendingClear = 1.8; }
+    return;
+  }
+  dropGem(e.x, e.y, e.exp);
+  if (e.type === "goldPuni" || (e.elite && Math.random() < 0.7)) {
+    G.hearts.push({ x: e.x + rand(-16, 16), y: e.y + rand(-16, 16), phase: rand(0, TAU) });
+  }
+}
+function dropGem(x, y, value) {
+  // split big values into a few chunky gems
+  let v = value;
+  while (v > 0) {
+    const take = v >= 10 ? 10 : v >= 5 ? 5 : v >= 3 ? 3 : 1;
+    v -= take;
+    G.gems.push({ x: x + rand(-10, 10), y: y + rand(-10, 10), vx: rand(-40, 40), vy: rand(-40, 40), value: take, phase: rand(0, TAU), fly: false });
+  }
+}
+function gainExp(v) {
+  G.exp += v;
+  while (G.exp >= G.expNext) {
+    G.exp -= G.expNext; G.level++; G.pendingLevels++;
+    G.expNext = Math.round(5 + (G.level - 1) * 3.4 + Math.pow(G.level - 1, 1.45));
+  }
+  if (G.pendingLevels > 0 && G.mode === "playing" && G.pendingClear <= 0) openLevelUp();
+}
+function burst(x, y, color, n, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), s = rand(speed * 0.3, speed);
+    G.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, life: rand(0.3, 0.65), maxLife: 0.65, color, size: rand(2.5, 5.5) });
+  }
+  if (G.particles.length > 420) G.particles.splice(0, G.particles.length - 420);
+}
+function addRing(x, y, color, maxR) {
+  G.rings.push({ x, y, r: 6, maxR: maxR || 46, life: 0.34, maxLife: 0.34, color });
+  if (G.rings.length > 36) G.rings.shift();
+}
+function addText(x, y, str, color, size, life) {
+  G.texts.push({ x, y, str: String(str), color, size, life: life || 0.75, maxLife: life || 0.75 });
+  if (G.texts.length > 40) G.texts.shift();
+}
+
+/* ---------------- update ---------------- */
+function update(dt) {
+  G.time += dt;
+  const p = G.player;
+  G.hitSoundCd -= dt; G.gemSoundCd -= dt;
+  G.hurtFlash = Math.max(0, G.hurtFlash - dt);
+  G.darkFlash = Math.max(0, G.darkFlash - dt * 0.55);
+  G.shake = Math.max(0, G.shake - dt * 26);
+  if (G.comboTimer > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) G.combo = 0; }
+  p.invuln = Math.max(0, p.invuln - dt);
+  if (p.regen > 0) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
+
+  // movement
+  const iv = inputVector();
+  p.moving = Math.hypot(iv.x, iv.y) > 0.05;
+  p.x += iv.x * p.speed * dt; p.y += iv.y * p.speed * dt;
+  if (Math.abs(iv.x) > 0.1) p.face = iv.x > 0 ? 1 : -1;
+  if (p.moving) p.walkPhase += dt * 13;
+  G.camX += (p.x - G.camX) * Math.min(1, dt * 7);
+  G.camY += (p.y - G.camY) * Math.min(1, dt * 7);
+
+  // heihei: summoned companion — follows with lag while active
+  const pp = G.penpen;
+  if (pp.active) {
+    pp.timer -= dt;
+    pp.summonT = Math.max(0, pp.summonT - dt);
+    const tx = p.x - p.face * 48, ty = p.y + 30;
+    pp.x += (tx - pp.x) * Math.min(1, dt * 3.6);
+    pp.y += (ty - pp.y) * Math.min(1, dt * 3.6);
+    pp.phase += dt * 6;
+    if (Math.abs(tx - pp.x) > 4) pp.face = tx > pp.x ? 1 : -1;
+    if (pp.timer <= 0) {
+      pp.active = false;
+      burst(pp.x, pp.y, "#2fd4c4", 16, 160);
+      burst(pp.x, pp.y, "#ffd94d", 8, 130);
+      addRing(pp.x, pp.y + 8, "#2fd4c4", 56);
+      addText(pp.x, pp.y - 44, "ヘイヘイ、またね！", "#7df0e0", 16, 1);
+      AudioSys.poof();
+    }
+  } else {
+    gainGauge(dt * 0.45); // slow trickle so a summon is always coming
+  }
+
+  updateSpawner(dt);
+
+  // player auto-fire (paw shots)
+  p.fireCd -= dt;
+  if (p.fireCd <= 0) {
+    const target = nearestEnemy(p.x, p.y, p.range);
+    if (target) {
+      p.fireCd = 1 / p.fireRate;
+      const baseA = Math.atan2(target.y - p.y, target.x - p.x);
+      for (let i = 0; i < p.projCount; i++) {
+        const spread = (i - (p.projCount - 1) / 2) * 0.14;
+        const a = baseA + spread;
+        G.projectiles.push({
+          x: p.x + Math.cos(a) * 18, y: p.y - 8 + Math.sin(a) * 18,
+          vx: Math.cos(a) * p.projSpeed, vy: Math.sin(a) * p.projSpeed,
+          r: 12, dmg: p.dmg, life: p.range / p.projSpeed + 0.12, kind: "paw", rot: a,
+          pierce: 1, hit: []
+        });
+      }
+      if (Math.abs(Math.cos(baseA)) > 0.2) p.face = Math.cos(baseA) > 0 ? 1 : -1;
+      AudioSys.shoot();
+    } else p.fireCd = 0.06;
+  }
+  // heihei feather fire (only while summoned)
+  pp.fireCd -= dt;
+  if (pp.active && pp.summonT <= 0.15 && pp.fireCd <= 0) {
+    const target = nearestEnemy(pp.x, pp.y, 350);
+    if (target) {
+      pp.fireCd = 1 / pp.fireRate;
+      const baseA = Math.atan2(target.y - pp.y, target.x - pp.x);
+      for (let i = 0; i < pp.count; i++) {
+        const a = baseA + (i - (pp.count - 1) / 2) * 0.16;
+        G.projectiles.push({
+          x: pp.x, y: pp.y - 14, vx: Math.cos(a) * 430, vy: Math.sin(a) * 430,
+          r: 10, dmg: pp.dmg, life: 0.95, kind: "feather", rot: a, pierce: 1, hit: []
+        });
+      }
+      pp.face = Math.cos(baseA) > 0 ? 1 : -1;
+      AudioSys.heiShoot();
+    } else pp.fireCd = 0.08;
+  }
+  // orbiting bones
+  if (G.bone.level > 0) {
+    G.bone.angle += dt * 2.9;
+    const n = 1 + G.bone.level, radius = 66 + G.bone.level * 4;
+    for (const e of G.enemies) {
+      e.boneCd -= dt;
+      if (e.boneCd > 0 || e.dead) continue;
+      for (let i = 0; i < n; i++) {
+        const a = G.bone.angle + i * TAU / n;
+        const bx = p.x + Math.cos(a) * radius, by = p.y + Math.sin(a) * radius;
+        if (dist2(bx, by, e.x, e.y) < (e.r + 17) * (e.r + 17)) {
+          e.boneCd = 0.42;
+          const ka = Math.atan2(e.y - p.y, e.x - p.x);
+          const bkb = isBoss(e) ? 34 : 240;
+          damageEnemy(e, G.bone.dmg * rand(0.9, 1.1), Math.cos(ka) * bkb, Math.sin(ka) * bkb, false);
+          break;
+        }
+      }
+    }
+  }
+
+  updateWeapons(dt);
+  updateEnemies(dt);
+  updateProjectiles(dt);
+  updatePickups(dt);
+
+  // particles & texts
+  for (const pt of G.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 260 * dt; pt.life -= dt; }
+  G.particles = G.particles.filter(pt => pt.life > 0);
+  for (const r of G.rings) { r.life -= dt; r.r += (r.maxR - r.r) * Math.min(1, dt * 13); }
+  G.rings = G.rings.filter(r => r.life > 0);
+  for (const b of G.bolts) b.life -= dt;
+  G.bolts = G.bolts.filter(b => b.life > 0);
+  for (const t of G.texts) { t.y -= 42 * dt; t.life -= dt; }
+  G.texts = G.texts.filter(t => t.life > 0);
+  G.enemies = G.enemies.filter(e => !e.dead);
+
+  // boss hp bar (final boss takes priority over the mid-boss)
+  const ab = activeBoss();
+  if (ab) $("bossFill").style.width = clamp(ab.hp / ab.maxHp * 100, 0, 100) + "%";
+
+  // clear: defeat macha, or survive to CLEAR_TIME
+  if (G.pendingClear > 0) {
+    G.pendingClear -= dt;
+    if (G.pendingClear <= 0) gameOver(true);
+  } else if (!G.endless && !G.cleared && G.time >= CLEAR_TIME) {
+    G.cleared = true; gameOver(true);
+  }
+  updateHUD();
+}
+
+/* final boss macha: radial magic, aimed fan, summoning, AoE circles */
+function machaMagic(e, angle, speed, dmg) {
+  G.eProjectiles.push({
+    x: e.x + Math.cos(angle) * 26, y: e.y - 44 + Math.sin(angle) * 26,
+    vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+    r: 11, dmg, life: 4.2, phase: rand(0, TAU), kind: "magic", srcType: "macha"
+  });
+}
+function machaAttack(e, d, dx, dy) {
+  const p = G.player;
+  const pattern = e.atkPattern % 4;
+  e.atkPattern++;
+  e.castT = 0.55;
+  const dmgScale = 1 + G.time / 520;
+  if (pattern === 0) { // radial burst of magic orbs
+    const n = e.enraged ? 22 : 16, off = rand(0, TAU);
+    for (let i = 0; i < n; i++) machaMagic(e, off + i * TAU / n, 140, 13 * dmgScale);
+    e.atkT = e.enraged ? 2.1 : 2.7;
+    AudioSys.magicShoot();
+  } else if (pattern === 1) { // aimed fan at azuki
+    const base = Math.atan2(dy, dx), n = e.enraged ? 9 : 7;
+    for (let i = 0; i < n; i++) machaMagic(e, base + (i - (n - 1) / 2) * 0.13, 222, 15 * dmgScale);
+    e.atkT = e.enraged ? 2.0 : 2.6;
+    AudioSys.magicShoot();
+  } else if (pattern === 2) { // summon minions in purple portals
+    if (G.enemies.length < 68) {
+      const kinds = ["puni", "puni", "squirrel", "puni", "squirrel", "duckdog"];
+      kinds.forEach((kind, i) => {
+        const a = i * TAU / kinds.length + rand(-0.3, 0.3);
+        const sx = e.x + Math.cos(a) * rand(85, 125), sy = e.y + Math.sin(a) * rand(85, 125);
+        spawnEnemy(kind, sx, sy);
+        burst(sx, sy, "#a855f7", 12, 150);
+        addRing(sx, sy + 10, "#a855f7", 44);
+      });
+      addText(e.x, e.y - 108, "いでよ、しもべたち！", "#e3c2ff", 18, 1.1);
+      AudioSys.darkSummon();
+    } else {
+      for (let i = 0; i < 12; i++) machaMagic(e, rand(0, TAU), 150, 13 * dmgScale);
+      AudioSys.magicShoot();
+    }
+    e.atkT = e.enraged ? 2.6 : 3.3;
+  } else { // telegraphed magic circles around azuki
+    const spots = [[p.x, p.y],
+      [p.x + rand(-130, 130), p.y + rand(-110, 110)],
+      [p.x + rand(-130, 130), p.y + rand(-110, 110)]];
+    if (e.enraged) spots.push([p.x + rand(-160, 160), p.y + rand(-130, 130)]);
+    for (const [hx, hy] of spots) {
+      G.hazards.push({ x: hx, y: hy, r: 94, t: 0.98, maxT: 0.98, kind: "magic", dmg: 22 * dmgScale, srcType: "macha" });
+    }
+    addText(e.x, e.y - 108, "闇の魔法陣！", "#e3c2ff", 18, 1);
+    e.atkT = e.enraged ? 2.5 : 3.1;
+    AudioSys.darkSummon();
+  }
+}
+function contactAttackName(e) {
+  if (e.type === "duckdog" && e.state === "dash") return "わんがも突進";
+  return {
+    puni: "ぷにっと体当たり", goldPuni: "きらきら体当たり",
+    squirrel: "ちょこまか体当たり", duckdog: "くちばしアタック",
+    singer: "歌姫の体当たり", oni: "親方の体当たり", macha: "魔王のオーラ"
+  }[e.type] || "体当たり";
+}
+
+/* ---------------- extra weapons (unlocked via level-up choices) ---------------- */
+function toyPositions() {
+  const w = G.weapons.toy, p = G.player;
+  const n = w.lv + 1;
+  const radius = 88 + Math.sin(G.time * 2.2) * 16 + w.lv * 3;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = w.angle + i * TAU / n;
+    out.push({ x: p.x + Math.cos(a) * radius, y: p.y + Math.sin(a) * radius, a });
+  }
+  return out;
+}
+function updateWeapons(dt) {
+  const p = G.player, Wp = G.weapons;
+  // spinning toy balls: wide pulsing orbit, strong knockback
+  if (Wp.toy.lv > 0) {
+    Wp.toy.angle -= dt * 3.4;
+    const dmg = 13 + Wp.toy.lv * 8;
+    for (const e of G.enemies) {
+      e.toyCd = Math.max(0, (e.toyCd || 0) - dt);
+      if (e.toyCd > 0 || e.dead) continue;
+      for (const b of toyPositions()) {
+        if (dist2(b.x, b.y, e.x, e.y) < (e.r + 16) * (e.r + 16)) {
+          e.toyCd = 0.45;
+          const ka = Math.atan2(e.y - p.y, e.x - p.x);
+          const kb = isBoss(e) ? 26 : 300;
+          damageEnemy(e, dmg * rand(0.9, 1.1), Math.cos(ka) * kb, Math.sin(ka) * kb, false);
+          burst(b.x, b.y, "#ffd94d", 6, 140);
+          break;
+        }
+      }
+    }
+  }
+  // lightning: strikes nearby enemies, small splash
+  if (Wp.lightning.lv > 0) {
+    Wp.lightning.cd -= dt;
+    if (Wp.lightning.cd <= 0) {
+      const inRange = G.enemies.filter(e => !e.dead && dist2(p.x, p.y, e.x, e.y) < 450 * 450);
+      if (inRange.length) {
+        Wp.lightning.cd = Math.max(0.75, 2.3 - Wp.lightning.lv * 0.3);
+        inRange.sort((a, b) => dist2(p.x, p.y, a.x, a.y) - dist2(p.x, p.y, b.x, b.y));
+        const strikes = [inRange[0]];
+        const rest = inRange.slice(1).sort(() => Math.random() - 0.5);
+        while (strikes.length < Wp.lightning.lv && rest.length) strikes.push(rest.pop());
+        const dmg = 28 + Wp.lightning.lv * 15;
+        for (const e of strikes) {
+          G.bolts.push({ x: e.x, y: e.y, life: 0.2, maxLife: 0.2, seed: Math.random() * 100 });
+          burst(e.x, e.y - 10, "#ffe98a", 12, 190);
+          addRing(e.x, e.y, "#ffe98a", 52);
+          for (const o of G.enemies.slice()) {
+            if (o.dead) continue;
+            if (dist2(e.x, e.y, o.x, o.y) < 58 * 58) damageEnemy(o, o === e ? dmg : dmg * 0.45, 0, -40, false);
+          }
+        }
+        AudioSys.noise(0.16, 0.1, 3200, null, "highpass");
+        AudioSys.tone(1400, 0.18, "sawtooth", 0.045, null, null, 240);
+      } else Wp.lightning.cd = 0.25;
+    }
+  }
+  // flame ring: burns everything close, ticks fast
+  if (Wp.flame.lv > 0) {
+    const radius = 74 + Wp.flame.lv * 11;
+    if (Math.random() < 0.75) {
+      const a = rand(0, TAU);
+      G.particles.push({
+        x: p.x + Math.cos(a) * radius, y: p.y + Math.sin(a) * radius,
+        vx: rand(-16, 16), vy: rand(-70, -34), life: rand(0.3, 0.55), maxLife: 0.55,
+        color: Math.random() < 0.5 ? "#ff9a3d" : "#ffd94d", size: rand(3, 6)
+      });
+    }
+    Wp.flame.tick -= dt;
+    if (Wp.flame.tick <= 0) {
+      Wp.flame.tick = 0.34;
+      const dmg = 7 + Wp.flame.lv * 4.5;
+      for (const e of G.enemies.slice()) {
+        if (!e.dead && dist2(p.x, p.y, e.x, e.y) < (radius + e.r * 0.5) * (radius + e.r * 0.5)) {
+          damageEnemy(e, dmg, 0, 0, false);
+        }
+      }
+    }
+  }
+  // thorn shield: spikes + pushes back anything that gets close
+  if (Wp.thorn.lv > 0) {
+    Wp.thorn.tick -= dt;
+    if (Wp.thorn.tick <= 0) {
+      Wp.thorn.tick = 0.5;
+      const radius = 58 + Wp.thorn.lv * 7;
+      const dmg = 11 + Wp.thorn.lv * 8;
+      for (const e of G.enemies.slice()) {
+        if (e.dead) continue;
+        const d2 = dist2(p.x, p.y, e.x, e.y);
+        if (d2 < (radius + e.r * 0.4) * (radius + e.r * 0.4)) {
+          const d = Math.sqrt(d2) || 1;
+          const kb = isBoss(e) ? 18 : 260;
+          damageEnemy(e, dmg, (e.x - p.x) / d * kb, (e.y - p.y) / d * kb, false);
+          burst(e.x, e.y, "#8df0b2", 5, 120);
+        }
+      }
+    }
+  }
+  // ice crystals: radial burst that slows
+  if (Wp.ice.lv > 0) {
+    Wp.ice.cd -= dt;
+    if (Wp.ice.cd <= 0) {
+      Wp.ice.cd = Math.max(1.15, 2.5 - Wp.ice.lv * 0.26);
+      const n = 6 + Wp.ice.lv * 2, off = rand(0, TAU);
+      for (let i = 0; i < n; i++) {
+        const a = off + i * TAU / n;
+        G.projectiles.push({
+          x: p.x, y: p.y - 6, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360,
+          r: 11, dmg: 13 + Wp.ice.lv * 7, life: 0.85, kind: "ice", rot: a, pierce: 1, hit: []
+        });
+      }
+      AudioSys.tone(1568, 0.2, "sine", 0.06, null, null, 2093);
+    }
+  }
+  // snack boomerangs: out and back, piercing
+  if (Wp.boomerang.lv > 0) {
+    Wp.boomerang.cd -= dt;
+    if (Wp.boomerang.cd <= 0) {
+      const target = nearestEnemy(p.x, p.y, 430);
+      if (target) {
+        Wp.boomerang.cd = Math.max(0.95, 2.0 - Wp.boomerang.lv * 0.2);
+        const baseA = Math.atan2(target.y - p.y, target.x - p.x);
+        for (let i = 0; i < Wp.boomerang.lv; i++) {
+          const a = baseA + (i - (Wp.boomerang.lv - 1) / 2) * 0.34;
+          G.projectiles.push({
+            x: p.x, y: p.y - 8, vx: Math.cos(a) * 470, vy: Math.sin(a) * 470,
+            r: 14, dmg: 19 + Wp.boomerang.lv * 10, life: 2.4, kind: "boomerang",
+            rot: 0, pierce: 99, hit: [], age: 0, returning: false
+          });
+        }
+        AudioSys.tone(620, 0.16, "triangle", 0.05, null, null, 980);
+      } else Wp.boomerang.cd = 0.2;
+    }
+  }
+  // homing stars
+  if (Wp.homing.lv > 0) {
+    Wp.homing.cd -= dt;
+    if (Wp.homing.cd <= 0) {
+      const target = nearestEnemy(p.x, p.y, 520);
+      if (target) {
+        Wp.homing.cd = Math.max(0.7, 1.6 - Wp.homing.lv * 0.17);
+        for (let i = 0; i < Wp.homing.lv; i++) {
+          const a = -Math.PI / 2 + (i - (Wp.homing.lv - 1) / 2) * 0.7 + rand(-0.15, 0.15);
+          G.projectiles.push({
+            x: p.x, y: p.y - 16, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240,
+            r: 11, dmg: 16 + Wp.homing.lv * 9, life: 2.6, kind: "homing",
+            rot: 0, pierce: 0, hit: [], target
+          });
+        }
+        AudioSys.tone(1175, 0.16, "sine", 0.05, null, null, 1760);
+      } else Wp.homing.cd = 0.2;
+    }
+  }
+  // acorn bombs: lobbed to the nearest enemy, area explosion
+  if (Wp.bomb.lv > 0) {
+    Wp.bomb.cd -= dt;
+    if (Wp.bomb.cd <= 0) {
+      const target = nearestEnemy(p.x, p.y, 470);
+      if (target) {
+        Wp.bomb.cd = Math.max(1.2, 2.7 - Wp.bomb.lv * 0.3);
+        const tx = target.x + rand(-24, 24), ty = target.y + rand(-24, 24);
+        const d = Math.hypot(tx - p.x, ty - p.y);
+        G.projectiles.push({
+          x: p.x, y: p.y - 10, sx: p.x, sy: p.y - 10, tx, ty,
+          t: 0, dur: clamp(d / 420, 0.45, 0.95), z: 0,
+          r: 12, dmg: 36 + Wp.bomb.lv * 20, blast: 84 + Wp.bomb.lv * 12,
+          life: 2, kind: "bomb", rot: 0, pierce: 0, hit: []
+        });
+        AudioSys.tone(340, 0.2, "sine", 0.06, null, null, 640);
+      } else Wp.bomb.cd = 0.25;
+    }
+  }
+}
+function explodeBomb(pr) {
+  burst(pr.x, pr.y, "#ffb84d", 30, 280);
+  burst(pr.x, pr.y, "#8a5a34", 18, 200);
+  addRing(pr.x, pr.y, "#ffb84d", pr.blast * 1.2);
+  G.shake = Math.max(G.shake, 4);
+  AudioSys.pop(true);
+  for (const e of G.enemies.slice()) {
+    if (e.dead) continue;
+    const d2 = dist2(pr.x, pr.y, e.x, e.y);
+    if (d2 < (pr.blast + e.r * 0.5) * (pr.blast + e.r * 0.5)) {
+      const d = Math.sqrt(d2) || 1;
+      const kb = isBoss(e) ? 14 : 220;
+      damageEnemy(e, pr.dmg * rand(0.9, 1.1), (e.x - pr.x) / d * kb, (e.y - pr.y) / d * kb, false);
+    }
+  }
+}
+
+function updateEnemies(dt) {
+  const p = G.player;
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash - dt);
+    e.slowT = Math.max(0, (e.slowT || 0) - dt);
+    e.castT = Math.max(0, (e.castT || 0) - dt);
+    e.phase += dt * (e.type === "squirrel" ? 14 : 8);
+    const dx = p.x - e.x, dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    let mx = dx / d, my = dy / d, spd = e.speed;
+
+    if (e.type === "squirrel") {
+      const zig = Math.sin(G.time * 5 + e.seed * 20) * 0.75;
+      const px = -my, py = mx;
+      mx += px * zig; my += py * zig;
+      const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
+    } else if (e.type === "goldPuni") {
+      // flees when player is close — chase it for the reward
+      if (d < 190) { mx = -mx; my = -my; }
+    } else if (e.type === "duckdog") {
+      e.stateT -= dt;
+      if (e.state === "chase" && d < 250 && e.stateT <= 0) { e.state = "windup"; e.stateT = 0.55; }
+      else if (e.state === "windup") {
+        spd = 0; e.lockA = Math.atan2(dy, dx);
+        if (e.stateT <= 0) { e.state = "dash"; e.stateT = 0.42; }
+      } else if (e.state === "dash") {
+        mx = Math.cos(e.lockA); my = Math.sin(e.lockA); spd = 300;
+        if (e.stateT <= 0) { e.state = "chase"; e.stateT = rand(1.6, 2.6); }
+      }
+    } else if (e.type === "singer") {
+      if (d < 205) { mx = -mx; my = -my; spd = e.speed * 0.85; }
+      else if (d < 300) spd = 0;
+      e.shootCd -= dt;
+      if (e.shootCd <= 0 && d < 360) {
+        e.shootCd = 2.5;
+        const a = Math.atan2(dy, dx);
+        G.eProjectiles.push({ x: e.x, y: e.y - 16, vx: Math.cos(a) * 158, vy: Math.sin(a) * 158, r: 12, dmg: 10 * (1 + G.time / 380), life: 3.2, phase: rand(0, TAU), kind: "note", srcType: "singer" });
+        AudioSys.tone(rand(880, 990), 0.22, "sine", 0.045, null, null, 1320);
+      }
+    } else if (e.type === "oni") {
+      e.stateT -= dt;
+      if (!G.hazards.some(h => h.kind === "slam") && d < 215 && e.stateT <= 0) {
+        G.hazards.push({ x: p.x, y: p.y, r: 108, t: 0.78, maxT: 0.78, kind: "slam", dmg: 20, srcType: "oni" });
+        e.state = "windup"; e.stateT = 0.78;
+      }
+      if (e.state === "windup") spd = 0;
+      if (e.state === "windup" && e.stateT <= 0) { e.state = "chase"; e.stateT = rand(2.6, 3.6); }
+    } else if (e.type === "macha") {
+      // enrage at low HP
+      if (!e.enraged && e.hp < e.maxHp * 0.35) {
+        e.enraged = true;
+        showBanner("まちゃの魔力が暴走する！", "攻撃が激しくなる", "macha");
+        burst(e.x, e.y - 40, "#a855f7", 44, 300);
+        addRing(e.x, e.y + 30, "#a855f7", 150);
+        G.shake = Math.max(G.shake, 9);
+        AudioSys.machaSting();
+      }
+      // hovering aura sparkles
+      e.auraT -= dt;
+      if (e.auraT <= 0) {
+        e.auraT = 0.11;
+        G.particles.push({
+          x: e.x + rand(-42, 42), y: e.y + rand(-70, 34),
+          vx: rand(-14, 14), vy: rand(-46, -18),
+          life: rand(0.4, 0.8), maxLife: 0.8,
+          color: Math.random() < 0.7 ? "#c084fc" : "#ffcf6e", size: rand(2, 4.2)
+        });
+      }
+      // keep a regal distance, strafing slowly
+      if (d < 215) { mx = -mx; my = -my; spd = e.speed * 1.2; }
+      else if (d > 370) { spd = e.speed * 1.65; }
+      else {
+        const dir = Math.sin(G.time * 0.65 + e.seed * 9) > 0 ? 1 : -1;
+        const px = -my * dir, py = mx * dir;
+        mx = px; my = py; spd = e.speed * 0.62;
+      }
+      // teleport away when cornered
+      e.teleportT -= dt;
+      if (e.teleportT <= 0) {
+        if (d < 175) {
+          burst(e.x, e.y - 36, "#a855f7", 30, 240);
+          addRing(e.x, e.y + 28, "#a855f7", 80);
+          const ta = Math.atan2(e.y - p.y, e.x - p.x) + rand(-0.9, 0.9);
+          e.x = p.x + Math.cos(ta) * 330; e.y = p.y + Math.sin(ta) * 330;
+          burst(e.x, e.y - 36, "#f0abfc", 30, 240);
+          addRing(e.x, e.y + 28, "#f0abfc", 80);
+          e.teleportT = e.enraged ? 5.5 : 7;
+          AudioSys.teleport();
+        } else e.teleportT = 2.2;
+      }
+      // attack cycle
+      e.atkT -= dt;
+      if (e.atkT <= 0 && d < 580 && G.pendingClear <= 0) machaAttack(e, d, dx, dy);
+    }
+
+    if (e.slowT > 0) spd *= isBoss(e) ? 0.72 : 0.42;
+    e.x += (mx * spd + e.kbx) * dt;
+    e.y += (my * spd + e.kby) * dt;
+    e.kbx *= Math.pow(0.0018, dt); e.kby *= Math.pow(0.0018, dt);
+    if (Math.abs(mx) > 0.15) e.face = mx > 0 ? 1 : -1;
+
+    // contact damage
+    if (d < e.r + p.r - 4) hurtPlayer(e.dmg, { type: e.type, elite: e.elite, attack: contactAttackName(e) });
+  }
+  // separation (soft, capped work)
+  const list = G.enemies;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i]; if (a.dead || isBoss(a)) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j]; if (b.dead || isBoss(b)) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const rr = (a.r + b.r) * 0.82;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0.01 && d2 < rr * rr) {
+        const d = Math.sqrt(d2), push = (rr - d) / d * 0.32;
+        a.x -= dx * push; a.y -= dy * push;
+        b.x += dx * push; b.y += dy * push;
+      }
+    }
+  }
+  // telegraphed area attacks (oni hammer slam / macha magic circles)
+  for (const h of G.hazards) {
+    h.t -= dt;
+    if (h.t > 0) continue;
+    h.done = true;
+    if (h.kind === "magic") {
+      G.shake = Math.max(G.shake, 7);
+      AudioSys.magicBoom();
+      burst(h.x, h.y, "#a855f7", 36, 280);
+      burst(h.x, h.y, "#f0abfc", 20, 200);
+      addRing(h.x, h.y, "#c084fc", h.r * 1.25);
+    } else {
+      G.shake = Math.max(G.shake, 11);
+      AudioSys.slam();
+      burst(h.x, h.y, "#d9c9a8", 34, 260);
+      burst(h.x, h.y, "#8a6b48", 22, 190);
+    }
+    if (dist2(p.x, p.y, h.x, h.y) < h.r * h.r) hurtPlayer(h.dmg, { type: h.srcType || (h.kind === "magic" ? "macha" : "oni"), attack: h.kind === "magic" ? "闇の魔法陣" : "金槌スラム" });
+  }
+  G.hazards = G.hazards.filter(h => !h.done);
+}
+
+function updateProjectiles(dt) {
+  const p = G.player;
+  for (const pr of G.projectiles) {
+    pr.life -= dt; pr.rot += dt * 9;
+    if (pr.kind === "bomb") {
+      pr.t += dt;
+      const k = clamp(pr.t / pr.dur, 0, 1);
+      pr.x = pr.sx + (pr.tx - pr.sx) * k;
+      pr.y = pr.sy + (pr.ty - pr.sy) * k;
+      pr.z = Math.sin(k * Math.PI) * 86;
+      if (k >= 1) { explodeBomb(pr); pr.life = 0; }
+      continue;
+    }
+    if (pr.kind === "homing") {
+      if (!pr.target || pr.target.dead) pr.target = nearestEnemy(pr.x, pr.y, 560);
+      if (pr.target) {
+        const want = Math.atan2(pr.target.y - pr.y, pr.target.x - pr.x);
+        const cur = Math.atan2(pr.vy, pr.vx);
+        let diff = want - cur;
+        while (diff > Math.PI) diff -= TAU;
+        while (diff < -Math.PI) diff += TAU;
+        const na = cur + clamp(diff, -6.5 * dt, 6.5 * dt);
+        const sp = Math.min(430, Math.hypot(pr.vx, pr.vy) + 520 * dt);
+        pr.vx = Math.cos(na) * sp; pr.vy = Math.sin(na) * sp;
+      }
+      if (Math.random() < 0.6) G.particles.push({ x: pr.x, y: pr.y, vx: rand(-14, 14), vy: rand(-14, 14), life: 0.3, maxLife: 0.3, color: "#ffd94d", size: rand(1.8, 3.2) });
+    } else if (pr.kind === "boomerang") {
+      pr.age += dt;
+      if (!pr.returning && pr.age > 0.55) { pr.returning = true; pr.hit = []; }
+      if (pr.returning) {
+        const a = Math.atan2(p.y - 8 - pr.y, p.x - pr.x);
+        pr.vx += Math.cos(a) * 1500 * dt;
+        pr.vy += Math.sin(a) * 1500 * dt;
+        const sp = Math.hypot(pr.vx, pr.vy);
+        if (sp > 540) { pr.vx = pr.vx / sp * 540; pr.vy = pr.vy / sp * 540; }
+        if (pr.age > 0.8 && dist2(pr.x, pr.y, p.x, p.y - 8) < 36 * 36) pr.life = 0;
+      } else {
+        pr.vx *= Math.pow(0.32, dt); pr.vy *= Math.pow(0.32, dt);
+      }
+    }
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt;
+    if (pr.life <= 0) continue;
+    for (const e of G.enemies) {
+      if (e.dead || pr.hit.includes(e)) continue;
+      const rr = e.r + pr.r;
+      if (dist2(pr.x, pr.y, e.x, e.y) < rr * rr) {
+        pr.hit.push(e);
+        if (pr.pierce > 0) pr.pierce--; else pr.life = 0;
+        const crit = Math.random() < p.crit;
+        const ka = Math.atan2(pr.vy, pr.vx);
+        const kb = e.type === "macha" ? 5 : e.type === "oni" ? 10 : 175;
+        if (pr.kind === "ice") e.slowT = Math.max(e.slowT || 0, isBoss(e) ? 0.9 : 1.8);
+        damageEnemy(e, pr.dmg * rand(0.9, 1.12) * (crit ? 2 : 1), Math.cos(ka) * kb, Math.sin(ka) * kb, crit);
+        burst(pr.x, pr.y, pr.kind === "paw" ? "#ffd9a0" : pr.kind === "ice" ? "#bfe9ff" : pr.kind === "homing" ? "#ffd94d" : "#7df0e0", crit ? 9 : 5, 135);
+        if (pr.life <= 0) break;
+      }
+    }
+  }
+  G.projectiles = G.projectiles.filter(pr => pr.life > 0);
+  for (const pr of G.eProjectiles) {
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt; pr.phase += dt * 6;
+    if (pr.kind === "magic" && Math.random() < 0.55) {
+      G.particles.push({ x: pr.x, y: pr.y, vx: rand(-16, 16), vy: rand(-16, 16), life: 0.32, maxLife: 0.32, color: "#c084fc", size: rand(2, 3.6) });
+    }
+    if (pr.life > 0 && dist2(pr.x, pr.y, p.x, p.y) < (p.r + pr.r - 4) * (p.r + pr.r - 4)) {
+      pr.life = 0; hurtPlayer(pr.dmg, { type: pr.srcType || "singer", attack: pr.kind === "magic" ? "闇の魔法弾" : "音符ショット ♪" });
+    }
+  }
+  G.eProjectiles = G.eProjectiles.filter(pr => pr.life > 0);
+}
+
+function updatePickups(dt) {
+  const p = G.player;
+  for (const g of G.gems) {
+    g.phase += dt * 5;
+    const d2 = dist2(g.x, g.y, p.x, p.y);
+    if (!g.fly && d2 < p.magnet * p.magnet) g.fly = true;
+    if (g.fly) {
+      const d = Math.sqrt(d2) || 1;
+      const sp = 700;
+      g.vx += (p.x - g.x) / d * sp * dt * 6;
+      g.vy += (p.y - g.y) / d * sp * dt * 6;
+      const vl = Math.hypot(g.vx, g.vy);
+      if (vl > sp) { g.vx = g.vx / vl * sp; g.vy = g.vy / vl * sp; }
+    } else { g.vx *= Math.pow(0.01, dt); g.vy *= Math.pow(0.01, dt); }
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    if (d2 < 30 * 30) {
+      g.got = true;
+      if (G.gemSoundCd <= 0) { AudioSys.gem(); G.gemSoundCd = 0.06; }
+      burst(g.x, g.y, "#7df0c0", 3, 80);
+      gainExp(g.value);
+    }
+  }
+  G.gems = G.gems.filter(g => !g.got);
+  for (const h of G.hearts) {
+    h.phase += dt * 4;
+    const d2 = dist2(h.x, h.y, p.x, p.y);
+    if (d2 < 120 * 120) { h.x += (p.x - h.x) * dt * 5; h.y += (p.y - h.y) * dt * 5; }
+    if (d2 < 32 * 32) {
+      h.got = true; healPlayer(30); AudioSys.heal();
+      burst(h.x, h.y, "#ff9db0", 12, 130);
+    }
+  }
+  G.hearts = G.hearts.filter(h => !h.got);
+}
+
+/* ---------------- drawing ---------------- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function ellipse(x, y, rx, ry, color, rot) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, TAU); ctx.fill();
+}
+function shadow(x, y, rx) { ellipse(x, y, rx, rx * 0.34, "rgba(8,34,22,0.28)"); }
+
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "#2c7a4e"); grad.addColorStop(1, "#1e5c3a");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  const cell = 96;
+  const x0 = Math.floor((G.camX - W / 2) / cell), x1 = Math.floor((G.camX + W / 2) / cell);
+  const y0 = Math.floor((G.camY - H / 2) / cell), y1 = Math.floor((G.camY + H / 2) / cell);
+  for (let cx = x0; cx <= x1; cx++) {
+    for (let cy = y0; cy <= y1; cy++) {
+      const sx = cx * cell - G.camX + W / 2, sy = cy * cell - G.camY + H / 2;
+      const h = hash2(cx, cy);
+      if ((cx + cy) % 2 === 0) { ctx.fillStyle = "rgba(255,255,230,0.045)"; ctx.fillRect(sx, sy, cell, cell); }
+      // grass tufts
+      ctx.strokeStyle = "rgba(140,220,150,0.5)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+      for (let i = 0; i < 3; i++) {
+        const gx = sx + hash2(cx * 3 + i, cy) * cell, gy = sy + hash2(cx, cy * 3 + i) * cell;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 8);
+        ctx.moveTo(gx + 4, gy); ctx.lineTo(gx + 5, gy - 10);
+        ctx.stroke();
+      }
+      // flowers
+      if (h > 0.72) {
+        const fx = sx + hash2(cx + 9, cy) * cell, fy = sy + hash2(cx, cy + 9) * cell;
+        const cols = ["#ffb7cd", "#ffe29a", "#ffffff", "#c9a6e8"];
+        ctx.fillStyle = cols[Math.floor(h * 40) % 4];
+        for (let i = 0; i < 5; i++) {
+          const a = i / 5 * TAU;
+          ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 4, 3.4, 0, TAU); ctx.fill();
+        }
+        ctx.fillStyle = "#ffcf4d";
+        ctx.beginPath(); ctx.arc(fx, fy, 2.6, 0, TAU); ctx.fill();
+      }
+      // occasional tree / bush / rock (decor only)
+      if (h < 0.07 && Math.abs(cx) + Math.abs(cy) > 1) {
+        const tx = sx + cell / 2, ty = sy + cell / 2;
+        shadow(tx, ty + 16, 30);
+        ctx.fillStyle = "#7a5230"; rr(tx - 5, ty - 6, 10, 24, 4); ctx.fill();
+        ellipse(tx, ty - 26, 34, 30, "#256b40");
+        ellipse(tx - 18, ty - 12, 22, 19, "#2f7d4b");
+        ellipse(tx + 18, ty - 14, 23, 20, "#359155");
+        ellipse(tx - 8, ty - 36, 15, 12, "rgba(160,230,170,0.55)");
+        ctx.fillStyle = "#ff8a75";
+        [[-16, -30], [10, -42], [20, -18], [-24, -14]].forEach(([ox, oy]) => {
+          ctx.beginPath(); ctx.arc(tx + ox, ty + oy, 3.6, 0, TAU); ctx.fill();
+        });
+      } else if (h > 0.93) {
+        const tx = sx + cell / 2, ty = sy + cell / 2;
+        shadow(tx, ty + 8, 22);
+        ellipse(tx, ty, 24, 16, "#9aa5a0");
+        ellipse(tx - 7, ty - 6, 15, 11, "#b6c0ba");
+      }
+    }
+  }
+}
+
+function drawAzuki(x, y, face, walkPhase, moving, invuln, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(face, 1);
+  if (invuln > 0 && Math.floor(t * 18) % 2 === 0) ctx.globalAlpha = 0.45;
+  shadow(0, 20, 30);
+  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 3 : Math.sin(t * 2.4) * 1.2;
+  ctx.translate(0, -bob);
+  const legSwing = moving ? Math.sin(walkPhase) * 7 : 0;
+  // tail
+  ctx.strokeStyle = "#4a2e22"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-30, -6);
+  ctx.quadraticCurveTo(-44, -14, -46, -26 + Math.sin(t * 9) * 5); ctx.stroke();
+  // far legs
+  ctx.fillStyle = "#3c251b";
+  rr(-24 + legSwing * 0.7, 8, 9, 15, 4); ctx.fill();
+  rr(14 - legSwing * 0.7, 8, 9, 15, 4); ctx.fill();
+  // long body (chocolate dapple)
+  const bodyGrad = ctx.createLinearGradient(0, -18, 0, 16);
+  bodyGrad.addColorStop(0, "#6b4530"); bodyGrad.addColorStop(1, "#4a2e22");
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(0, 0, 35, 18, 0, 0, TAU); ctx.fill();
+  // dapple spots
+  ellipse(-14, -8, 9, 5.5, "rgba(214,178,140,0.75)", -0.3);
+  ellipse(6, -11, 7, 4.5, "rgba(214,178,140,0.6)", 0.2);
+  ellipse(-24, 2, 6, 4, "rgba(214,178,140,0.55)", 0.4);
+  // near legs with tan paws
+  ctx.fillStyle = "#54382a";
+  rr(-18 - legSwing, 9, 10, 15, 4.5); ctx.fill();
+  rr(18 + legSwing, 9, 10, 15, 4.5); ctx.fill();
+  ellipse(-13 - legSwing, 23, 6.5, 3.6, "#d9a066");
+  ellipse(23 + legSwing, 23, 6.5, 3.6, "#d9a066");
+  // head
+  ctx.fillStyle = "#65422e";
+  ctx.beginPath(); ctx.arc(33, -13, 17, 0, TAU); ctx.fill();
+  ellipse(40, -20, 7, 4.5, "rgba(214,178,140,0.7)", -0.4); // dapple on head
+  // long floppy ear
+  const earSwing = moving ? Math.sin(walkPhase) * 0.16 : Math.sin(t * 2.4) * 0.05;
+  ctx.save(); ctx.translate(27, -24); ctx.rotate(0.25 + earSwing);
+  ctx.fillStyle = "#40281c";
+  ctx.beginPath(); ctx.ellipse(0, 15, 8.5, 18, 0.12, 0, TAU); ctx.fill();
+  ctx.fillStyle = "rgba(217,160,102,0.35)";
+  ctx.beginPath(); ctx.ellipse(1.5, 16, 4.5, 13, 0.12, 0, TAU); ctx.fill();
+  ctx.restore();
+  // tan muzzle
+  ellipse(46, -8, 11, 8, "#d9a066");
+  ellipse(55, -11, 4.6, 3.8, "#2a1a12"); // nose
+  ctx.strokeStyle = "#8a5a34"; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(50, -5, 4.5, 0.25, 1.7); ctx.stroke(); // mouth
+  // eye + tan brow dot
+  ellipse(39, -21, 3.4, 2.2, "#d9a066");
+  ctx.fillStyle = "#241610";
+  ctx.beginPath(); ctx.arc(40, -15, 3.3, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(41.2, -16.2, 1.2, 0, TAU); ctx.fill();
+  // cheek blush
+  ellipse(34, -6, 4.5, 2.8, "rgba(255,150,140,0.5)");
+  // collar + gold tag
+  ctx.strokeStyle = "#d64545"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(26, -8, 13, 0.5, 2.2); ctx.stroke();
+  ctx.fillStyle = "#ffcf4d";
+  ctx.beginPath(); ctx.arc(24, 5, 4.2, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+/* heihei: original chicken-like companion — big red head, teal body */
+function drawHeihei(x, y, face, phase, t, opts) {
+  opts = opts || {};
+  ctx.save(); ctx.translate(x, y);
+  if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  const drop = opts.drop || 0;
+  shadow(0, 20, 20 * (1 - Math.min(drop, 90) / 220));
+  ctx.translate(0, -drop);
+  ctx.scale(face, 1);
+  const hop = Math.abs(Math.sin(phase)) * 4.5;
+  ctx.translate(0, -hop);
+  ctx.rotate(Math.sin(phase) * 0.05);
+  // big teal tail feathers fanning up behind
+  const tailSway = Math.sin(phase * 0.9) * 0.1;
+  ctx.save(); ctx.translate(-13, 8); ctx.rotate(tailSway);
+  const tailCols = ["#159e8f", "#1fbfa9", "#2fd4c4"];
+  [-0.95, -0.55, -0.18].forEach((a, i) => {
+    ctx.save(); ctx.rotate(a);
+    ctx.fillStyle = tailCols[i];
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-9, -12, -8, -30, 0, -40);
+    ctx.bezierCurveTo(8, -30, 8, -12, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  });
+  ctx.restore();
+  // yellow feet
+  const step = Math.sin(phase) * 4;
+  ellipse(-6 + step, 19, 6.5, 3.2, "#f7c948");
+  ellipse(8 - step, 19, 6.5, 3.2, "#f7c948");
+  // round teal body
+  const bg = ctx.createLinearGradient(0, -6, 0, 22);
+  bg.addColorStop(0, "#35d6c2"); bg.addColorStop(1, "#159e8f");
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.ellipse(0, 7, 18, 15.5, 0, 0, TAU); ctx.fill();
+  // wing, flapping
+  const flap = Math.sin(phase * 1.8) * 0.45;
+  ctx.save(); ctx.translate(-4, 0); ctx.rotate(0.35 + flap);
+  const wg = ctx.createLinearGradient(0, 0, 0, 20);
+  wg.addColorStop(0, "#7df0e0"); wg.addColorStop(1, "#2bb3a2");
+  ctx.fillStyle = wg;
+  ctx.beginPath(); ctx.ellipse(0, 9, 8, 13, 0.3, 0, TAU); ctx.fill();
+  ctx.restore();
+  // yellow chest ruff (scalloped feathers under the head)
+  ctx.fillStyle = "#ffd94d";
+  [[8, -4], [14, -1], [16, 4], [11, 7], [5, 5]].forEach(([ox, oy]) => {
+    ctx.beginPath(); ctx.arc(ox, oy, 5.2, 0, TAU); ctx.fill();
+  });
+  // big round red head
+  const hg = ctx.createRadialGradient(0, -30, 4, 6, -20, 24);
+  hg.addColorStop(0, "#ff7a5c"); hg.addColorStop(1, "#e83a30");
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.arc(6, -20, 19.5, 0, TAU); ctx.fill();
+  // scalloped red comb on top
+  ctx.fillStyle = "#f04438";
+  const combBounce = Math.sin(phase * 2) * 1.2;
+  [[-8, -36], [-1, -40], [6, -41], [13, -38]].forEach(([ox, oy], i) => {
+    ctx.beginPath(); ctx.arc(ox, oy + (i % 2 ? combBounce : -combBounce * 0.5), 5.6, 0, TAU); ctx.fill();
+  });
+  ellipse(2, -36, 13, 5, "#f04438");
+  // large white eye patch on the side of the face
+  ellipse(10, -19, 11, 12.5, "#ffffff");
+  ellipse(10, -19, 11, 12.5, "rgba(0,0,0,0)");
+  ctx.strokeStyle = "rgba(190,60,50,0.35)"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(10, -19, 11, 12.5, 0, 0, TAU); ctx.stroke();
+  // black eye with highlight
+  ctx.fillStyle = "#241a16";
+  ctx.beginPath(); ctx.arc(14.5, -23, 3.6, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(15.8, -24.4, 1.3, 0, TAU); ctx.fill();
+  // small yellow beak
+  ctx.fillStyle = "#f7c948";
+  ctx.beginPath();
+  ctx.moveTo(23, -19); ctx.quadraticCurveTo(31, -16.5, 23.5, -13);
+  ctx.quadraticCurveTo(21, -16, 23, -19); ctx.fill();
+  // red wattle under the beak
+  ctx.fillStyle = "#d92f2f";
+  ctx.beginPath();
+  ctx.moveTo(21, -12);
+  ctx.bezierCurveTo(26, -8, 25, 0, 21.5, 1.5);
+  ctx.bezierCurveTo(18.5, 0, 18, -8, 21, -12);
+  ctx.fill();
+  // cheek blush on the white patch
+  ellipse(7, -11, 4, 2.6, "rgba(255,140,130,0.55)");
+  ctx.restore();
+}
+
+function drawPuni(e, t) {
+  const gold = e.type === "goldPuni";
+  const sq = 1 + Math.sin(e.phase) * 0.13;
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face * (2 - sq) * 0.92 + e.face * 0.08, sq);
+  shadow(0, e.r * 0.82, e.r * 0.95);
+  const g = ctx.createLinearGradient(0, -e.r * 1.5, 0, e.r);
+  if (gold) { g.addColorStop(0, "#ffe98a"); g.addColorStop(1, "#f2b63d"); }
+  else { g.addColorStop(0, "#d9a878"); g.addColorStop(1, "#a96f42"); }
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -e.r * 1.45);
+  ctx.bezierCurveTo(e.r * 0.95, -e.r * 0.55, e.r * 1.02, e.r * 0.35, e.r * 0.72, e.r * 0.78);
+  ctx.quadraticCurveTo(0, e.r * 1.05, -e.r * 0.72, e.r * 0.78);
+  ctx.bezierCurveTo(-e.r * 1.02, e.r * 0.35, -e.r * 0.95, -e.r * 0.55, 0, -e.r * 1.45);
+  ctx.fill();
+  // droopy ears (dachshund-ish)
+  ellipse(-e.r * 0.72, -e.r * 0.28, e.r * 0.3, e.r * 0.52, gold ? "#d99a26" : "#7c4f2c", 0.35);
+  ellipse(e.r * 0.72, -e.r * 0.28, e.r * 0.3, e.r * 0.52, gold ? "#d99a26" : "#7c4f2c", -0.35);
+  // highlight
+  ellipse(-e.r * 0.34, -e.r * 0.72, e.r * 0.26, e.r * 0.4, "rgba(255,255,255,0.5)", -0.4);
+  // paw print on belly
+  ctx.fillStyle = gold ? "rgba(160,100,10,0.55)" : "rgba(90,52,26,0.5)";
+  ellipse(0, e.r * 0.42, e.r * 0.3, e.r * 0.24, ctx.fillStyle);
+  [-0.34, -0.12, 0.12, 0.34].forEach(ox => {
+    ctx.beginPath(); ctx.arc(ox * e.r, e.r * 0.14, e.r * 0.11, 0, TAU); ctx.fill();
+  });
+  // face
+  ctx.fillStyle = "#33200f";
+  ctx.beginPath(); ctx.arc(-e.r * 0.3, -e.r * 0.28, e.r * 0.11, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(e.r * 0.3, -e.r * 0.28, e.r * 0.11, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(-e.r * 0.26, -e.r * 0.33, e.r * 0.04, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(e.r * 0.34, -e.r * 0.33, e.r * 0.04, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#33200f"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(0, -e.r * 0.16, e.r * 0.17, 0.3, Math.PI - 0.3); ctx.stroke();
+  ellipse(-e.r * 0.52, -e.r * 0.1, e.r * 0.16, e.r * 0.1, "rgba(255,140,130,0.55)");
+  ellipse(e.r * 0.52, -e.r * 0.1, e.r * 0.16, e.r * 0.1, "rgba(255,140,130,0.55)");
+  if (gold && Math.floor(t * 6 + e.seed * 10) % 3 === 0) {
+    ctx.fillStyle = "#fff6c9";
+    const sx = Math.sin(t * 7 + e.seed * 30) * e.r, sy = -e.r * (0.9 + Math.cos(t * 5) * 0.3);
+    ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSquirrel(e) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face, 1);
+  shadow(0, 15, 16);
+  const hop = Math.abs(Math.sin(e.phase)) * 5;
+  ctx.translate(0, -hop);
+  const twin = e.seed > 0.5;
+  const body = twin ? "#c96f3b" : "#a85a30", dark = twin ? "#a8552a" : "#8a4522";
+  // big tail
+  ctx.save(); ctx.translate(-12, 4); ctx.rotate(Math.sin(e.phase * 0.7) * 0.14 - 0.2);
+  const tg = ctx.createLinearGradient(0, 0, 0, -38);
+  tg.addColorStop(0, dark); tg.addColorStop(1, body);
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.ellipse(-4, -17, 11, 22, -0.35, 0, TAU); ctx.fill();
+  ellipse(-8, -30, 7, 12, "rgba(255,230,200,0.5)", -0.35);
+  ctx.restore();
+  // body + cream belly
+  ellipse(0, 0, 15, 13, body);
+  ellipse(4, 3, 9, 9.5, "#f7e3c2");
+  // feet
+  ellipse(-6, 13, 6, 3.2, dark); ellipse(9, 13, 6, 3.2, dark);
+  // head
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.arc(11, -11, 11, 0, TAU); ctx.fill();
+  // ear tufts
+  ctx.strokeStyle = dark; ctx.lineWidth = 3; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(5, -20); ctx.lineTo(2, -27); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(13, -21); ctx.lineTo(13, -28); ctx.stroke();
+  ellipse(6, -17, 4, 6, dark, -0.3); ellipse(15, -18, 4, 6, dark, 0.2);
+  // muzzle + tooth
+  ellipse(19, -7, 6.5, 5, "#f7e3c2");
+  ctx.fillStyle = "#fff"; rr(18, -4.5, 4.5, 5, 1.5); ctx.fill();
+  ellipse(24.5, -9.5, 2.6, 2.2, "#5b3423");
+  ctx.fillStyle = "#2a1a10";
+  ctx.beginPath(); ctx.arc(13, -13, 2.7, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(14, -14, 1, 0, TAU); ctx.fill();
+  // acorn in paws
+  ellipse(13, 3, 5, 6, "#b07a45");
+  ctx.fillStyle = "#7c4f2c";
+  ctx.beginPath(); ctx.ellipse(13, -1.5, 5.4, 3.2, 0, Math.PI, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawDuckdog(e, t) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face, 1);
+  shadow(0, 20, 26);
+  const windup = e.state === "windup";
+  const dash = e.state === "dash";
+  if (windup) ctx.translate(rand(-1.6, 1.6), 0);
+  const bob = dash ? 0 : Math.abs(Math.sin(e.phase)) * 2.5;
+  ctx.translate(0, -bob);
+  if (dash) ctx.rotate(-0.08);
+  // tail feathers
+  ctx.fillStyle = "#e8dcc0";
+  ctx.beginPath(); ctx.moveTo(-24, -4); ctx.lineTo(-38, -14); ctx.lineTo(-34, 0); ctx.lineTo(-40, 4); ctx.lineTo(-25, 7); ctx.closePath(); ctx.fill();
+  // legs / webbed feet
+  ctx.fillStyle = "#f2994a";
+  ellipse(-10 + (dash ? -6 : Math.sin(e.phase) * 5), 18, 8, 3.6, "#f2994a");
+  ellipse(12 + (dash ? 4 : -Math.sin(e.phase) * 5), 18, 8, 3.6, "#f2994a");
+  // body
+  const g = ctx.createLinearGradient(0, -16, 0, 16);
+  g.addColorStop(0, "#fdf6e3"); g.addColorStop(1, "#ecd9ae");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(0, 0, 27, 17, 0, 0, TAU); ctx.fill();
+  ellipse(-4, -3, 15, 10, "rgba(217,190,140,0.65)", -0.25); // wing
+  // head
+  ctx.fillStyle = "#fdf6e3";
+  ctx.beginPath(); ctx.arc(24, -13, 14.5, 0, TAU); ctx.fill();
+  // floppy dog ear
+  ctx.save(); ctx.translate(17, -22); ctx.rotate(0.3 + Math.sin(e.phase) * 0.1);
+  ellipse(0, 11, 6.5, 13.5, "#8a5a34", 0.15); ctx.restore();
+  // bill
+  const billOpen = windup ? 5 : 1.5;
+  ctx.fillStyle = "#f2994a";
+  ctx.beginPath(); ctx.ellipse(38, -11 - billOpen * 0.4, 11, 4.6, -0.08, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#e07f2e";
+  ctx.beginPath(); ctx.ellipse(37, -7 + billOpen * 0.5, 9.5, 3.6, 0.1, 0, TAU); ctx.fill();
+  // eye (determined when dashing)
+  ctx.fillStyle = "#2a1a10";
+  ctx.beginPath(); ctx.arc(28, -16, 2.9, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(29, -17, 1.05, 0, TAU); ctx.fill();
+  if (windup || dash) {
+    ctx.strokeStyle = "#8a5a34"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(23, -22); ctx.lineTo(32, -19.5); ctx.stroke();
+  }
+  ellipse(21, -7, 4.2, 2.6, "rgba(255,150,140,0.5)");
+  // collar
+  ctx.strokeStyle = "#57b8d9"; ctx.lineWidth = 4.5;
+  ctx.beginPath(); ctx.arc(18, -6, 11, 0.5, 2.1); ctx.stroke();
+  ctx.restore();
+}
+
+function drawSinger(e, t) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face, 1);
+  shadow(0, 24, 20);
+  const sway = Math.sin(t * 3 + e.seed * 9) * 0.06;
+  ctx.rotate(sway);
+  ctx.translate(0, Math.sin(t * 3.4 + e.seed * 9) * 2);
+  // dress (lavender gown)
+  const g = ctx.createLinearGradient(0, -8, 0, 26);
+  g.addColorStop(0, "#b18ae0"); g.addColorStop(1, "#7d55b8");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -12);
+  ctx.bezierCurveTo(13, 2, 19, 16, 21, 25);
+  ctx.quadraticCurveTo(0, 30, -21, 25);
+  ctx.bezierCurveTo(-19, 16, -13, 2, 0, -12);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  [-12, 0, 12].forEach(ox => { ctx.beginPath(); ctx.arc(ox, 22, 2.4, 0, TAU); ctx.fill(); });
+  // sash
+  ctx.strokeStyle = "#ffcf6e"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-8, 2); ctx.quadraticCurveTo(0, 6, 8, 2); ctx.stroke();
+  // head (cream cat-like singer)
+  ctx.fillStyle = "#fdf0dd";
+  ctx.beginPath(); ctx.arc(0, -22, 13, 0, TAU); ctx.fill();
+  // ears
+  ctx.fillStyle = "#f3ddba";
+  ctx.beginPath(); ctx.moveTo(-11, -29); ctx.lineTo(-13, -42); ctx.lineTo(-3, -34); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(11, -29); ctx.lineTo(13, -42); ctx.lineTo(3, -34); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffb7cd";
+  ctx.beginPath(); ctx.moveTo(-10, -31); ctx.lineTo(-11, -38); ctx.lineTo(-5.5, -33); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(10, -31); ctx.lineTo(11, -38); ctx.lineTo(5.5, -33); ctx.closePath(); ctx.fill();
+  // hair tuft + bow
+  ellipse(0, -33, 9, 5.5, "#8a5a34");
+  ctx.fillStyle = "#e6457a";
+  ellipse(-9, -35, 5.5, 3.6, "#e6457a", -0.5);
+  ellipse(1, -37, 5.5, 3.6, "#e6457a", 0.5);
+  ctx.beginPath(); ctx.arc(-4, -36, 2.8, 0, TAU); ctx.fill();
+  // face: closed happy eyes, singing mouth
+  ctx.strokeStyle = "#4a2e22"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(-5, -23, 3, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  ctx.beginPath(); ctx.arc(6, -23, 3, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  ellipse(1, -16.5, 3, 3.8, "#a33d5c");
+  ellipse(-9, -18, 3.8, 2.3, "rgba(255,140,160,0.6)");
+  ellipse(11, -18, 3.8, 2.3, "rgba(255,140,160,0.6)");
+  // microphone
+  ctx.strokeStyle = "#4a4a55"; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(13, 2); ctx.lineTo(17, -12); ctx.stroke();
+  ctx.fillStyle = "#ffd94d";
+  ctx.beginPath(); ctx.arc(17.5, -15, 5.2, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "rgba(160,110,10,0.7)"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(17.5, -15, 3.4, 0, TAU); ctx.stroke();
+  // floating notes
+  ctx.fillStyle = "rgba(255,220,250,0.9)";
+  ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
+  const ny = -44 - Math.sin(t * 2.6 + e.seed * 7) * 4;
+  ctx.fillText("♪", -18, ny);
+  ctx.font = "bold 11px sans-serif";
+  ctx.fillText("♫", 20, ny - 8);
+  ctx.restore();
+}
+
+function drawOni(e, t) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face, 1);
+  shadow(0, 52, 54);
+  const windup = e.state === "windup";
+  const bob = windup ? 0 : Math.abs(Math.sin(e.phase * 0.55)) * 3;
+  ctx.translate(0, -bob);
+  if (windup) ctx.translate(rand(-1.5, 1.5), 0);
+  // legs + work boots
+  ctx.fillStyle = "#3d4a63";
+  rr(-30, 26, 20, 26, 7); ctx.fill();
+  rr(12, 26, 20, 26, 7); ctx.fill();
+  ellipse(-22, 54, 15, 6, "#2b2b33"); ellipse(26, 54, 15, 6, "#2b2b33");
+  // big belly body (teal skin)
+  const g = ctx.createLinearGradient(0, -34, 0, 40);
+  g.addColorStop(0, "#6fb7a5"); g.addColorStop(1, "#47897a");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(0, 2, 42, 40, 0, 0, TAU); ctx.fill();
+  // craftsman apron
+  ctx.fillStyle = "#8a5a34";
+  ctx.beginPath();
+  ctx.moveTo(-24, -16); ctx.lineTo(24, -16); ctx.lineTo(30, 34);
+  ctx.quadraticCurveTo(0, 42, -30, 34); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#75502c"; rr(-15, 12, 30, 17, 4); ctx.fill();
+  ctx.strokeStyle = "#5f3f20"; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-24, -16); ctx.lineTo(-30, -30); ctx.moveTo(24, -16); ctx.lineTo(30, -30); ctx.stroke();
+  // paw emblem on apron
+  ctx.fillStyle = "rgba(255,226,160,0.9)";
+  ellipse(0, 0, 7.5, 6, "rgba(255,226,160,0.9)");
+  [-8, -2.8, 2.8, 8].forEach(ox => { ctx.beginPath(); ctx.arc(ox, -7.5, 2.7, 0, TAU); ctx.fill(); });
+  // left arm
+  ctx.strokeStyle = "#47897a"; ctx.lineWidth = 17; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-36, -12); ctx.quadraticCurveTo(-52, 8, -46, 26); ctx.stroke();
+  ellipse(-46, 29, 10, 9, "#6fb7a5");
+  // right arm + huge hammer (raised during windup)
+  const armA = windup ? -2.25 : -0.55 + Math.sin(e.phase * 0.55) * 0.12;
+  ctx.save(); ctx.translate(36, -14); ctx.rotate(armA);
+  ctx.strokeStyle = "#47897a"; ctx.lineWidth = 17;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, 0); ctx.stroke();
+  ellipse(32, 0, 10, 9, "#6fb7a5");
+  // hammer handle + head
+  ctx.strokeStyle = "#7a5230"; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(74, 0); ctx.stroke();
+  const hg = ctx.createLinearGradient(56, -26, 56, 26);
+  hg.addColorStop(0, "#aab6c2"); hg.addColorStop(0.5, "#7d8b99"); hg.addColorStop(1, "#5d6a78");
+  ctx.fillStyle = hg; rr(56, -27, 34, 54, 8); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.35)"; rr(60, -23, 8, 46, 4); ctx.fill();
+  ctx.fillStyle = "#ffcf4d";
+  ctx.beginPath(); ctx.arc(73, 0, 6, 0, TAU); ctx.fill();
+  ctx.restore();
+  // head
+  ctx.fillStyle = "#6fb7a5";
+  ctx.beginPath(); ctx.arc(2, -48, 27, 0, TAU); ctx.fill();
+  // horns
+  ctx.fillStyle = "#f2e3c2";
+  ctx.beginPath(); ctx.moveTo(-20, -64); ctx.quadraticCurveTo(-30, -86, -16, -90); ctx.quadraticCurveTo(-12, -76, -8, -68); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(24, -64); ctx.quadraticCurveTo(34, -86, 20, -90); ctx.quadraticCurveTo(16, -76, 12, -68); ctx.closePath(); ctx.fill();
+  // headband (hachimaki) with knot
+  ctx.fillStyle = "#e64545"; rr(-25, -66, 54, 11, 5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-25, -62); ctx.lineTo(-40, -52 + Math.sin(t * 5) * 3); ctx.lineTo(-24, -52); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(2, -60.5, 4.4, 0, TAU); ctx.fill();
+  // beard
+  ctx.fillStyle = "#e8e2d4";
+  ctx.beginPath();
+  ctx.moveTo(-20, -38); ctx.quadraticCurveTo(2, -14, 24, -38);
+  ctx.quadraticCurveTo(16, -26, 10, -34); ctx.quadraticCurveTo(2, -24, -6, -34);
+  ctx.quadraticCurveTo(-14, -26, -20, -38); ctx.fill();
+  // face: kind eyes, big nose, grin with fang
+  ctx.fillStyle = "#20302a";
+  ctx.beginPath(); ctx.arc(-9, -50, 3.6, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(14, -50, 3.6, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(-7.8, -51.4, 1.3, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(15.2, -51.4, 1.3, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#e8e2d4"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-15, -57); ctx.lineTo(-4, -55); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(9, -55); ctx.lineTo(20, -57); ctx.stroke();
+  ellipse(3, -43, 6.5, 5, "#5da893");
+  ctx.strokeStyle = "#20302a"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(3, -40, 10, 0.35, Math.PI - 0.35); ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.moveTo(-4, -33.5); ctx.lineTo(-1, -33); ctx.lineTo(-3, -27); ctx.closePath(); ctx.fill();
+  ellipse(-18, -42, 6, 3.6, "rgba(255,150,140,0.45)");
+  ellipse(23, -42, 6, 3.6, "rgba(255,150,140,0.45)");
+  ctx.restore();
+}
+
+/* final boss macha: original demon-lord — purple/gold robe, horned crown,
+   long white beard, crystal staff, dragon shadow looming behind */
+function drawMacha(e, t) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.face, 1);
+  const hover = Math.sin(t * 2.1 + e.seed * 8) * 4;
+  shadow(0, 56, 52);
+  ctx.translate(0, hover);
+  const casting = (e.castT || 0) > 0;
+  // aura
+  const auraR = e.enraged ? 108 : 92;
+  const ag = ctx.createRadialGradient(0, -18, 8, 0, -18, auraR);
+  ag.addColorStop(0, e.enraged ? "rgba(192,38,211,0.34)" : "rgba(147,51,234,0.26)");
+  ag.addColorStop(1, "rgba(147,51,234,0)");
+  ctx.fillStyle = ag;
+  ctx.beginPath(); ctx.arc(0, -18, auraR, 0, TAU); ctx.fill();
+  // dragon shadow: wings + head silhouette behind him
+  ctx.save();
+  ctx.translate(0, Math.sin(t * 1.4 + e.seed * 5) * 3);
+  ctx.fillStyle = "rgba(22,7,40,0.58)";
+  [-1, 1].forEach(side => {
+    ctx.beginPath();
+    ctx.moveTo(side * 14, -52);
+    ctx.quadraticCurveTo(side * 78, -112, side * 104, -96);
+    ctx.quadraticCurveTo(side * 82, -78, side * 92, -58);
+    ctx.quadraticCurveTo(side * 70, -66, side * 72, -40);
+    ctx.quadraticCurveTo(side * 48, -52, side * 40, -28);
+    ctx.quadraticCurveTo(side * 24, -40, side * 14, -52);
+    ctx.fill();
+  });
+  // dragon neck + head over his shoulder
+  ctx.beginPath();
+  ctx.moveTo(26, -44);
+  ctx.quadraticCurveTo(58, -84, 82, -92);
+  ctx.lineTo(104, -84); ctx.lineTo(88, -72);
+  ctx.quadraticCurveTo(66, -62, 52, -38);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); // horns / spikes
+  ctx.moveTo(72, -92); ctx.lineTo(62, -110); ctx.lineTo(82, -96);
+  ctx.moveTo(88, -90); ctx.lineTo(86, -108); ctx.lineTo(98, -92);
+  ctx.fill();
+  ctx.save();
+  ctx.shadowColor = "#c084fc"; ctx.shadowBlur = 12;
+  ctx.fillStyle = "#e9d5ff";
+  ctx.beginPath(); ctx.arc(86, -83, 3.2, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+  // robe: deep purple, flared with a wavy hem
+  const sway = Math.sin(t * 2.1 + e.seed * 8) * 3;
+  const rg = ctx.createLinearGradient(0, -46, 0, 58);
+  rg.addColorStop(0, "#5b21b6"); rg.addColorStop(0.55, "#3b1470"); rg.addColorStop(1, "#22084a");
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.moveTo(-27, -42);
+  ctx.quadraticCurveTo(-40, 6, -46 + sway, 52);
+  ctx.quadraticCurveTo(-30, 44, -18, 54);
+  ctx.quadraticCurveTo(-6, 45, 4, 55);
+  ctx.quadraticCurveTo(16, 45, 28, 54);
+  ctx.quadraticCurveTo(40, 45, 46 + sway, 50);
+  ctx.quadraticCurveTo(40, 4, 27, -42);
+  ctx.quadraticCurveTo(0, -54, -27, -42);
+  ctx.fill();
+  // gold embroidery: centre trim + hem band + motifs
+  ctx.strokeStyle = "rgba(240,199,94,0.9)"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-9, -38); ctx.quadraticCurveTo(-13, 8, -15 + sway * 0.5, 48); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(11, -38); ctx.quadraticCurveTo(15, 8, 17 + sway * 0.5, 48); ctx.stroke();
+  ctx.strokeStyle = "rgba(240,199,94,0.55)"; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(-42 + sway, 42); ctx.quadraticCurveTo(0, 54, 42 + sway, 40); ctx.stroke();
+  ctx.fillStyle = "rgba(240,199,94,0.75)";
+  [[-28, 18], [30, 14], [-24, -8], [27, -14], [0, 34]].forEach(([ox, oy]) => {
+    ctx.save(); ctx.translate(ox, oy); ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+  });
+  // inner robe + clasp gem
+  ctx.fillStyle = "#1c0638";
+  ctx.beginPath();
+  ctx.moveTo(-9, -40); ctx.lineTo(11, -40); ctx.lineTo(15, 48); ctx.lineTo(-13, 48); ctx.closePath(); ctx.fill();
+  ctx.save(); ctx.shadowColor = "#c084fc"; ctx.shadowBlur = 10;
+  ctx.fillStyle = "#a855f7";
+  ctx.beginPath(); ctx.moveTo(1, -34); ctx.lineTo(7, -26); ctx.lineTo(1, -17); ctx.lineTo(-5, -26); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // gold pauldrons with spikes
+  [-1, 1].forEach(side => {
+    const pg = ctx.createLinearGradient(side * 18, -52, side * 42, -28);
+    pg.addColorStop(0, "#f6d67c"); pg.addColorStop(1, "#a8741a");
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.ellipse(side * 31, -38, 17, 12.5, side * 0.35, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(side * 35, -29, 13, 8.5, side * 0.35, 0, TAU); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(side * 40, -46); ctx.lineTo(side * 52, -58); ctx.lineTo(side * 45, -40);
+    ctx.closePath(); ctx.fill();
+  });
+  // left sleeve + pale hand
+  ctx.fillStyle = "#3b1470";
+  ctx.beginPath();
+  ctx.moveTo(-34, -30); ctx.quadraticCurveTo(-48, 4, -42, 30);
+  ctx.lineTo(-27, 30); ctx.quadraticCurveTo(-28, 2, -24, -24); ctx.closePath(); ctx.fill();
+  ellipse(-35, 35, 6.5, 8, "#e8d8c8");
+  ctx.fillStyle = "#a855f7";
+  ctx.beginPath(); ctx.arc(-38, 40, 2.4, 0, TAU); ctx.fill();
+  // staff in his right hand: gold shaft, crescent + purple crystal
+  const staffX = 47, lift = casting ? -7 : Math.sin(t * 2.1) * 2;
+  ctx.strokeStyle = "#8a5f14"; ctx.lineWidth = 6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(staffX, 54); ctx.lineTo(staffX + 3, -66 + lift); ctx.stroke();
+  ctx.strokeStyle = "#d9a93f"; ctx.lineWidth = 2.2;
+  for (let i = 0; i < 7; i++) {
+    const yy = 40 - i * 15 + lift * (i / 7);
+    ctx.beginPath(); ctx.moveTo(staffX - 3, yy); ctx.lineTo(staffX + 5, yy - 7); ctx.stroke();
+  }
+  ellipse(staffX + 1, 2 + lift * 0.4, 7, 8.5, "#e8d8c8"); // gripping hand
+  ctx.save(); ctx.translate(staffX + 3, -78 + lift);
+  ctx.strokeStyle = "#d9a93f"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, 15, Math.PI * 0.72, Math.PI * 2.28); ctx.stroke();
+  ctx.fillStyle = "#d9a93f";
+  [[-13, -9], [13, -9]].forEach(([ox, oy]) => {
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox * 1.25, oy - 11); ctx.lineTo(ox * 0.55, oy - 3); ctx.closePath(); ctx.fill();
+  });
+  const glow = casting ? 26 : 15 + Math.sin(t * 4) * 3;
+  ctx.shadowColor = "#a855f7"; ctx.shadowBlur = glow;
+  const cg = ctx.createLinearGradient(0, -15, 0, 15);
+  cg.addColorStop(0, "#e9d5ff"); cg.addColorStop(0.5, "#a855f7"); cg.addColorStop(1, "#6d28d9");
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.moveTo(0, -16); ctx.lineTo(9, -3); ctx.lineTo(4, 13); ctx.lineTo(-4, 13); ctx.lineTo(-9, -3);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(9, -3); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+  if (casting) {
+    ctx.strokeStyle = "rgba(216,180,254,0.85)"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, 0, 23 + Math.sin(t * 18) * 3, 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
+  // long white beard over the robe
+  const bg2 = ctx.createLinearGradient(0, -52, 0, 44);
+  bg2.addColorStop(0, "#ffffff"); bg2.addColorStop(1, "#cfc8bd");
+  ctx.fillStyle = bg2;
+  ctx.beginPath();
+  ctx.moveTo(-13, -50);
+  ctx.quadraticCurveTo(-17, -8, -9 + sway * 0.6, 30);
+  ctx.quadraticCurveTo(-4, 44, 1 + sway * 0.6, 36);
+  ctx.quadraticCurveTo(6, 46, 10 + sway * 0.6, 28);
+  ctx.quadraticCurveTo(16, -10, 13, -50);
+  ctx.quadraticCurveTo(0, -42, -13, -50);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(160,152,138,0.65)"; ctx.lineWidth = 1.7;
+  [-7, -2, 4, 9].forEach(ox => {
+    ctx.beginPath(); ctx.moveTo(ox, -40);
+    ctx.quadraticCurveTo(ox + sway * 0.4, -4, ox + sway * 0.6, 26); ctx.stroke();
+  });
+  // head: pale, stern, pointed ears
+  ctx.fillStyle = "#ecdcc9";
+  ctx.beginPath(); ctx.moveTo(-15, -62); ctx.lineTo(-27, -70); ctx.lineTo(-16, -52); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(15, -62); ctx.lineTo(27, -70); ctx.lineTo(16, -52); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -60, 16.5, 19, 0, 0, TAU); ctx.fill();
+  // white hair flowing at the sides
+  ctx.fillStyle = "#f4efe6";
+  ctx.beginPath();
+  ctx.moveTo(-16, -72); ctx.quadraticCurveTo(-24, -38, -15, -22);
+  ctx.quadraticCurveTo(-11, -42, -10, -66); ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(16, -72); ctx.quadraticCurveTo(24, -38, 15, -22);
+  ctx.quadraticCurveTo(11, -42, 10, -66); ctx.closePath(); ctx.fill();
+  // glowing purple eyes under stern brows
+  ctx.strokeStyle = "#e8e2d4"; ctx.lineWidth = 3.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-12, -68); ctx.lineTo(-3, -65); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12, -68); ctx.lineTo(3, -65); ctx.stroke();
+  ctx.save();
+  ctx.shadowColor = "#a855f7"; ctx.shadowBlur = e.enraged ? 14 : 9;
+  ctx.fillStyle = e.enraged ? "#f0abfc" : "#c084fc";
+  ellipse(-6.5, -61, 3.1, 2.3, ctx.fillStyle);
+  ellipse(6.5, -61, 3.1, 2.3, ctx.fillStyle);
+  ctx.restore();
+  // nose + moustache
+  ctx.strokeStyle = "rgba(150,115,90,0.8)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(1, -60); ctx.lineTo(-1, -53); ctx.quadraticCurveTo(1, -51, 4, -52); ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ellipse(-6, -49, 7.5, 3.6, "#ffffff", 0.35);
+  ellipse(6, -49, 7.5, 3.6, "#ffffff", -0.35);
+  // horned gold crown
+  ctx.fillStyle = "#c9971f";
+  [-1, 1].forEach(side => {
+    ctx.beginPath();
+    ctx.moveTo(side * 9, -76);
+    ctx.bezierCurveTo(side * 30, -80, side * 38, -98, side * 33, -114);
+    ctx.bezierCurveTo(side * 27, -99, side * 20, -90, side * 6, -86);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e9c45c";
+    ctx.beginPath();
+    ctx.moveTo(side * 12, -78);
+    ctx.bezierCurveTo(side * 27, -83, side * 33, -96, side * 31, -108);
+    ctx.bezierCurveTo(side * 25, -95, side * 18, -88, side * 9, -84);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#c9971f";
+  });
+  const kg = ctx.createLinearGradient(0, -88, 0, -72);
+  kg.addColorStop(0, "#f6d67c"); kg.addColorStop(1, "#a8741a");
+  ctx.fillStyle = kg;
+  ctx.beginPath();
+  ctx.moveTo(-16, -72); ctx.lineTo(-14, -84); ctx.lineTo(-7, -77);
+  ctx.lineTo(0, -90); ctx.lineTo(7, -77); ctx.lineTo(14, -84); ctx.lineTo(16, -72);
+  ctx.quadraticCurveTo(0, -67, -16, -72);
+  ctx.fill();
+  ctx.save(); ctx.shadowColor = "#a855f7"; ctx.shadowBlur = 9;
+  ctx.fillStyle = "#a855f7";
+  ctx.beginPath(); ctx.moveTo(0, -82); ctx.lineTo(4, -76); ctx.lineTo(0, -69); ctx.lineTo(-4, -76); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawEnemy(e, t) {
+  if (e.type === "puni" || e.type === "goldPuni") drawPuni(e, t);
+  else if (e.type === "squirrel") drawSquirrel(e);
+  else if (e.type === "duckdog") drawDuckdog(e, t);
+  else if (e.type === "singer") drawSinger(e, t);
+  else if (e.type === "oni") drawOni(e, t);
+  else if (e.type === "macha") drawMacha(e, t);
+  if (e.elite) {
+    ctx.save(); ctx.translate(e.x, e.y);
+    ctx.strokeStyle = "rgba(255,207,77,0.9)"; ctx.lineWidth = 3;
+    ctx.setLineDash([7, 6]); ctx.lineDashOffset = -t * 30;
+    ctx.beginPath(); ctx.ellipse(0, e.r * 0.7, e.r * 1.25, e.r * 0.45, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  if ((e.slowT || 0) > 0) {
+    ctx.save(); ctx.globalAlpha = 0.4;
+    ellipse(e.x, e.y - e.r * 0.3, e.r * 1.05, e.r * 1.12, "#9fdcff");
+    ctx.restore();
+  }
+  if (e.flash > 0) {
+    ctx.save(); ctx.globalAlpha = clamp(e.flash / 0.09, 0, 1) * 0.65;
+    ellipse(e.x, e.y - e.r * (e.type === "macha" ? 0.85 : 0.3), e.r * 1.05, e.r * 1.15, "#ffffff");
+    ctx.restore();
+  }
+  // hp bar for tough enemies
+  if ((e.maxHp > 60 || e.elite) && e.hp < e.maxHp && !isBoss(e)) {
+    const w = Math.max(36, e.r * 1.7);
+    ctx.fillStyle = "rgba(10,30,22,0.65)"; rr(e.x - w / 2, e.y - e.r - 24, w, 6, 3); ctx.fill();
+    ctx.fillStyle = "#8df0b2"; rr(e.x - w / 2 + 1, e.y - e.r - 23, (w - 2) * clamp(e.hp / e.maxHp, 0, 1), 4, 2); ctx.fill();
+  }
+}
+
+function drawGem(g) {
+  const bob = Math.sin(g.phase) * 2.5;
+  const s = g.value >= 10 ? 11 : g.value >= 5 ? 9.5 : g.value >= 3 ? 8 : 6.5;
+  const col = g.value >= 10 ? "#ff9de2" : g.value >= 5 ? "#ffd94d" : g.value >= 3 ? "#6ec6ff" : "#57e6a9";
+  ctx.save(); ctx.translate(g.x, g.y + bob);
+  ctx.shadowColor = col; ctx.shadowBlur = 9;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(0, -s); ctx.lineTo(s * 0.72, 0); ctx.lineTo(0, s); ctx.lineTo(-s * 0.72, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.beginPath();
+  ctx.moveTo(0, -s); ctx.lineTo(s * 0.72, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawHeart(h) {
+  const bob = Math.sin(h.phase) * 3;
+  ctx.save(); ctx.translate(h.x, h.y + bob);
+  const s = 1 + Math.sin(h.phase * 1.6) * 0.1;
+  ctx.scale(s, s);
+  ctx.shadowColor = "#ff7d9c"; ctx.shadowBlur = 12;
+  ctx.fillStyle = "#ff5c7a";
+  ctx.beginPath();
+  ctx.moveTo(0, 11);
+  ctx.bezierCurveTo(-15, 0, -11, -13, -4.5, -13);
+  ctx.bezierCurveTo(-1, -13, 0, -9.5, 0, -7);
+  ctx.bezierCurveTo(0, -9.5, 1, -13, 4.5, -13);
+  ctx.bezierCurveTo(11, -13, 15, 0, 0, 11);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ellipse(-5, -7, 3.4, 2.2, "rgba(255,255,255,0.75)", -0.5);
+  ctx.restore();
+}
+function drawBone(x, y, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = "#fdf6e3";
+  rr(-13, -4, 26, 8, 4); ctx.fill();
+  [[-13, -5], [-13, 5], [13, -5], [13, 5]].forEach(([ox, oy]) => {
+    ctx.beginPath(); ctx.arc(ox, oy, 6, 0, TAU); ctx.fill();
+  });
+  ctx.fillStyle = "rgba(190,160,110,0.5)";
+  ctx.beginPath(); ctx.arc(11, 4, 3.4, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawProjectile(pr) {
+  ctx.save(); ctx.translate(pr.x, pr.y);
+  if (pr.kind === "paw") {
+    ctx.rotate(pr.rot);
+    ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 10;
+    ctx.fillStyle = "#ffcf6e";
+    ellipse(1, 1.5, 7.5, 6, "#ffcf6e");
+    [[-6.5, -4.5], [-2.2, -7.5], [2.6, -7.5], [6.8, -4.2]].forEach(([ox, oy]) => {
+      ctx.beginPath(); ctx.arc(ox, oy, 3.1, 0, TAU); ctx.fill();
+    });
+  } else if (pr.kind === "ice") {
+    ctx.rotate(pr.rot);
+    ctx.shadowColor = "#9fdcff"; ctx.shadowBlur = 10;
+    const g = ctx.createLinearGradient(-13, 0, 14, 0);
+    g.addColorStop(0, "#e8f8ff"); g.addColorStop(1, "#5db9e8");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(15, 0); ctx.lineTo(2, -6); ctx.lineTo(-13, -3); ctx.lineTo(-8, 0); ctx.lineTo(-13, 3); ctx.lineTo(2, 6);
+    ctx.closePath(); ctx.fill();
+  } else if (pr.kind === "boomerang") {
+    ctx.rotate(pr.rot * 2.2);
+    ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 8;
+    ctx.strokeStyle = "#c98a4b"; ctx.lineWidth = 9; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, 0, 12, -0.4, Math.PI * 1.05); ctx.stroke();
+    ctx.strokeStyle = "#e8b878"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, 12, -0.4, Math.PI * 1.05); ctx.stroke();
+    ctx.fillStyle = "#8a5a34";
+    [[12, -5], [-12, 5], [0, -12]].forEach(([ox, oy]) => { ctx.beginPath(); ctx.arc(ox, oy, 2.6, 0, TAU); ctx.fill(); });
+  } else if (pr.kind === "homing") {
+    ctx.rotate(pr.rot * 0.7);
+    ctx.shadowColor = "#ffd94d"; ctx.shadowBlur = 14;
+    ctx.fillStyle = "#ffd94d";
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 6 : 13;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff3cf";
+    ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill();
+  } else if (pr.kind === "bomb") {
+    shadow(0, 4, 13);
+    ctx.translate(0, -(pr.z || 0));
+    ctx.rotate(pr.t * 7);
+    ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 8;
+    ellipse(0, 3, 10, 11.5, "#b07a45");           // acorn body
+    ctx.fillStyle = "#7c4f2c";
+    ctx.beginPath(); ctx.ellipse(0, -6, 10.5, 6, 0, Math.PI, TAU); ctx.fill(); // cap
+    ctx.strokeStyle = "#5f3f20"; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.quadraticCurveTo(3, -16, 7, -17); ctx.stroke();
+    ctx.fillStyle = "#ffd94d";
+    ctx.beginPath(); ctx.arc(8, -17, 2.8 + Math.sin(pr.t * 30) * 1.1, 0, TAU); ctx.fill(); // fuse spark
+  } else {
+    // heihei's feather shot
+    ctx.rotate(pr.rot + Math.PI / 2);
+    ctx.shadowColor = "#2fd4c4"; ctx.shadowBlur = 9;
+    const g = ctx.createLinearGradient(0, -13, 0, 13);
+    g.addColorStop(0, "#7df0e0"); g.addColorStop(1, "#159e8f");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.bezierCurveTo(7, -6, 7, 5, 0, 12);
+    ctx.bezierCurveTo(-7, 5, -7, -6, 0, -14);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 13); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawEnemyProjectile(pr) {
+  ctx.save(); ctx.translate(pr.x, pr.y + Math.sin(pr.phase) * 3);
+  if (pr.kind === "magic") {
+    ctx.shadowColor = "#a855f7"; ctx.shadowBlur = 16;
+    const g = ctx.createRadialGradient(-3, -3, 1, 0, 0, 12);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, "#d8b4fe"); g.addColorStop(1, "#7e22ce");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, TAU); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(233,213,255,0.85)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 13.5, pr.phase, pr.phase + 4.2); ctx.stroke();
+  } else {
+    ctx.shadowColor = "#e6b8ff"; ctx.shadowBlur = 12;
+    ctx.fillStyle = "#f3d9ff";
+    ctx.font = "bold 26px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("♪", 0, 0);
+  }
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackground();
+  const shX = G.shake ? rand(-G.shake, G.shake) * 0.6 : 0;
+  const shY = G.shake ? rand(-G.shake, G.shake) * 0.6 : 0;
+  ctx.save();
+  ctx.translate(W / 2 - G.camX + shX, H / 2 - G.camY + shY);
+
+  // telegraphed area attacks: red = oni hammer, purple = macha magic circle
+  for (const hz of G.hazards) {
+    const prog = 1 - hz.t / hz.maxT;
+    const magic = hz.kind === "magic";
+    ctx.fillStyle = magic ? "rgba(147,51,234,0.2)" : "rgba(230,69,69,0.22)";
+    ctx.beginPath(); ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.62, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = magic ? "rgba(216,180,254,0.95)" : "rgba(255,120,90,0.95)"; ctx.lineWidth = 3;
+    if (magic) { ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 46; }
+    ctx.beginPath(); ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.62, 0, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    if (magic) { // runes around the circle
+      ctx.fillStyle = "rgba(233,213,255,0.9)";
+      for (let i = 0; i < 8; i++) {
+        const a = i * TAU / 8 + t * 1.6;
+        ctx.beginPath();
+        ctx.arc(hz.x + Math.cos(a) * hz.r * 0.86, hz.y + Math.sin(a) * hz.r * 0.53, 3, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = magic ? "rgba(168,85,247,0.42)" : "rgba(230,69,69,0.4)";
+    ctx.beginPath(); ctx.ellipse(hz.x, hz.y, hz.r * prog, hz.r * 0.62 * prog, 0, 0, TAU); ctx.fill();
+  }
+
+  for (const r of G.rings) {
+    ctx.save();
+    ctx.globalAlpha = clamp(r.life / r.maxLife, 0, 1) * 0.75;
+    ctx.strokeStyle = r.color; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.62, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  for (const g of G.gems) drawGem(g);
+  for (const h of G.hearts) drawHeart(h);
+
+  // depth-sorted characters
+  const chars = [];
+  for (const e of G.enemies) chars.push({ y: e.y, fn: () => drawEnemy(e, t) });
+  if (G.penpen.active) {
+    const pp = G.penpen;
+    const drop = pp.summonT > 0 ? Math.pow(pp.summonT / 0.55, 2) * 95 : 0;
+    const alpha = pp.timer < 2 ? 0.55 + 0.45 * Math.abs(Math.sin(t * 9)) : 1;
+    chars.push({ y: pp.y, fn: () => drawHeihei(pp.x, pp.y, pp.face, pp.phase, t, { drop, alpha }) });
+  }
+  chars.push({ y: G.player.y, fn: () => drawAzuki(G.player.x, G.player.y, G.player.face, G.player.walkPhase, G.player.moving, G.player.invuln, t) });
+  chars.sort((a, b) => a.y - b.y);
+  for (const c of chars) c.fn();
+
+  // orbiting bones
+  if (G.bone.level > 0 && G.mode !== "title") {
+    const n = 1 + G.bone.level, radius = 66 + G.bone.level * 4;
+    ctx.strokeStyle = "rgba(255,240,200,0.16)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(G.player.x, G.player.y, radius, radius, 0, 0, TAU); ctx.stroke();
+    for (let i = 0; i < n; i++) {
+      const a = G.bone.angle + i * TAU / n;
+      drawBone(G.player.x + Math.cos(a) * radius, G.player.y + Math.sin(a) * radius, a + Math.PI / 2 + t * 3);
+    }
+  }
+
+  // flame ring + thorn shield around azuki
+  if (G.weapons.flame.lv > 0 && G.mode !== "title") {
+    const radius = 74 + G.weapons.flame.lv * 11;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,122,40,0.5)"; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.ellipse(G.player.x, G.player.y, radius, radius * 0.92, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,201,77,0.75)"; ctx.lineWidth = 5;
+    ctx.setLineDash([16, 12]); ctx.lineDashOffset = -t * 90;
+    ctx.beginPath(); ctx.ellipse(G.player.x, G.player.y, radius, radius * 0.92, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  if (G.weapons.thorn.lv > 0 && G.mode !== "title") {
+    const radius = 58 + G.weapons.thorn.lv * 7;
+    ctx.save(); ctx.translate(G.player.x, G.player.y);
+    ctx.strokeStyle = "rgba(120,220,150,0.55)"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(0, 0, radius, radius * 0.92, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = "#57b86b";
+    const spikes = 12 + G.weapons.thorn.lv * 2;
+    for (let i = 0; i < spikes; i++) {
+      const a = i * TAU / spikes + t * 0.7;
+      const x = Math.cos(a) * radius, y = Math.sin(a) * radius * 0.92;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-4, -5); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  // spinning toy balls
+  if (G.weapons.toy.lv > 0 && G.mode !== "title") {
+    const cols = ["#ff6a55", "#ffd94d", "#57b8d9", "#8df0b2", "#ff9de2", "#ffb84d"];
+    toyPositions().forEach((b, i) => {
+      shadow(b.x, b.y + 15, 13);
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(t * 6 + i);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath(); ctx.arc(0, 0, 14, -0.5, 0.9); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(-4.5, -5, 3.4, 0, TAU); ctx.fill();
+      ctx.restore();
+    });
+  }
+  // lightning bolts
+  for (const b of G.bolts) {
+    ctx.save();
+    ctx.globalAlpha = clamp(b.life / b.maxLife, 0, 1);
+    ctx.strokeStyle = "#fff6c9"; ctx.lineWidth = 4.5; ctx.lineJoin = "round";
+    ctx.shadowColor = "#ffd94d"; ctx.shadowBlur = 16;
+    ctx.beginPath();
+    let x = b.x + Math.sin(b.seed) * 26, y = b.y - 210;
+    ctx.moveTo(x, y);
+    for (let i = 1; i <= 5; i++) {
+      const k = i / 5;
+      x = b.x + Math.sin(b.seed + i * 2.7) * 26 * (1 - k);
+      y = b.y - 210 * (1 - k);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,217,77,0.8)"; ctx.lineWidth = 9;
+    ctx.globalAlpha *= 0.35; ctx.stroke();
+    ctx.restore();
+  }
+  for (const pr of G.projectiles) drawProjectile(pr);
+  for (const pr of G.eProjectiles) drawEnemyProjectile(pr);
+
+  for (const pt of G.particles) {
+    ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = "center";
+  for (const tx of G.texts) {
+    ctx.globalAlpha = clamp(tx.life / (tx.maxLife || 0.75), 0, 1);
+    ctx.font = "900 " + tx.size + "px 'Hiragino Maru Gothic ProN', sans-serif";
+    ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(30,50,30,0.75)";
+    ctx.strokeText(tx.str, tx.x, tx.y);
+    ctx.fillStyle = tx.color;
+    ctx.fillText(tx.str, tx.x, tx.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // macha's dark presence tints the meadow; appearance flash on spawn
+  const finalOut = !!(G.finalBoss && !G.finalBoss.dead);
+  if (finalOut || G.darkFlash > 0) {
+    const a = (finalOut ? 0.15 + Math.sin(t * 2.2) * 0.035 : 0) + G.darkFlash * 0.5;
+    const dg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.24, W / 2, H / 2, Math.max(W, H) * 0.78);
+    dg.addColorStop(0, "rgba(43,10,80," + (a * 0.45) + ")");
+    dg.addColorStop(1, "rgba(24,4,52," + a + ")");
+    ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H);
+  }
+  // combo indicator
+  if (G.combo >= 5 && G.mode === "playing") {
+    ctx.save();
+    ctx.textAlign = "center";
+    const pop = 1 + Math.min(G.combo, 40) * 0.008;
+    ctx.font = "900 " + Math.round(24 * pop) + "px 'Hiragino Maru Gothic ProN', sans-serif";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(90,40,0,0.65)";
+    const label = G.combo + " コンボ！";
+    ctx.strokeText(label, W / 2, 148);
+    ctx.fillStyle = "#ffd94d";
+    ctx.fillText(label, W / 2, 148);
+    ctx.restore();
+  }
+  // hurt vignette
+  if (G.hurtFlash > 0) {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, "rgba(220,40,40,0)");
+    vg.addColorStop(1, "rgba(220,40,40," + (G.hurtFlash * 1.15) + ")");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+  // soft vignette
+  const vg2 = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.55, W / 2, H / 2, Math.max(W, H) * 0.85);
+  vg2.addColorStop(0, "rgba(0,0,0,0)"); vg2.addColorStop(1, "rgba(6,26,18,0.32)");
+  ctx.fillStyle = vg2; ctx.fillRect(0, 0, W, H);
+}
+
+/* ---------------- UI flow ---------------- */
+let bannerTimer = null;
+function showBanner(main, sub, cls) {
+  const b = $("banner");
+  b.innerHTML = main + (sub ? "<small>" + sub + "</small>" : "");
+  b.className = cls || "";
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), cls === "macha" ? 3100 : 2400);
+}
+function updateHUD() {
+  const p = G.player;
+  $("expfill").style.width = clamp(G.exp / G.expNext * 100, 0, 100) + "%";
+  $("lvPill").textContent = "Lv " + G.level;
+  $("timer").textContent = fmtTime(G.time) + (G.endless ? " ∞" : " / " + fmtTime(CLEAR_TIME));
+  $("killPill").textContent = "撃破 " + G.kills;
+  $("hpfill").style.width = clamp(p.hp / p.maxHp * 100, 0, 100) + "%";
+  $("hptext").textContent = "HP " + Math.ceil(p.hp) + " / " + p.maxHp;
+  const w = [];
+  w.push("🐾 Lv" + (1 + (G.upgradesTaken.pawDmg || 0) + (G.upgradesTaken.pawCount || 0)));
+  const penLv = (G.upgradesTaken.penpen || 0) + (G.upgradesTaken.penCount || 0) +
+    (G.upgradesTaken.penDuration || 0) + (G.upgradesTaken.penGauge || 0);
+  if (penLv > 0 || G.penpen.active) w.push("🐔 Lv" + (1 + penLv));
+  if (G.bone.level > 0) w.push("🦴 Lv" + G.bone.level);
+  const wIcons = { toy: "⚽", lightning: "⚡", flame: "🔥", ice: "❄️", boomerang: "🪃", homing: "🌟", bomb: "🌰", thorn: "🌵" };
+  for (const id in wIcons) if (G.weapons[id].lv > 0) w.push(wIcons[id] + " Lv" + G.weapons[id].lv);
+  $("weapons").innerHTML = w.map(s => '<div class="wchip">' + s + "</div>").join("");
+  // heihei summon button / gauge
+  const pp = G.penpen, btn = $("penBtn");
+  if (pp.active) {
+    btn.className = "active";
+    btn.style.setProperty("--g", clamp(pp.timer / pp.duration * 100, 0, 100) + "%");
+    $("penLabel").textContent = "残り" + Math.ceil(pp.timer) + "秒";
+  } else if (pp.gauge >= pp.gaugeMax) {
+    btn.className = "ready";
+    btn.style.setProperty("--g", "100%");
+    $("penLabel").textContent = "召喚！";
+  } else {
+    btn.className = "";
+    btn.style.setProperty("--g", clamp(pp.gauge / pp.gaugeMax * 100, 0, 100) + "%");
+    $("penLabel").textContent = Math.floor(pp.gauge / pp.gaugeMax * 100) + "%";
+  }
+}
+function showOnly(id) {
+  ["startScreen", "levelScreen", "pauseScreen", "resultScreen", "codexScreen"].forEach(s => {
+    $(s).classList.toggle("hidden", s !== id);
+  });
+}
+function startGame() {
+  AudioSys.init();
+  G = newGame();
+  G.mode = "playing";
+  $("hud").classList.remove("hidden");
+  refreshBossBar();
+  showOnly(null);
+  updateHUD();
+  showBanner("ぼうけん開始！", "ジェムを集めて強くなろう");
+  AudioSys.startMusic();
+}
+function pauseGame() {
+  if (G.mode !== "playing") return;
+  G.mode = "paused"; showOnly("pauseScreen");
+  AudioSys.stopMusic();
+}
+function resumeGame() {
+  if (G.mode !== "paused") return;
+  G.mode = "playing"; showOnly(null);
+  AudioSys.init(); AudioSys.startMusic();
+}
+function toTitle() {
+  G = newGame();
+  $("hud").classList.add("hidden");
+  refreshBossBar();
+  showOnly("startScreen");
+  AudioSys.stopMusic();
+  $("bestLine").textContent = bestScore > 0 ? "ベストスコア " + bestScore.toLocaleString() : "";
+}
+function openLevelUp() {
+  G.mode = "levelup";
+  G.pendingLevels--;
+  AudioSys.levelup();
+  burst(G.player.x, G.player.y - 10, "#ffe29a", 30, 210);
+  burst(G.player.x, G.player.y - 10, "#8df0b2", 18, 160);
+  $("levelNum").textContent = G.level;
+  const pool = UPGRADES.filter(u => (G.upgradesTaken[u.id] || 0) < u.max);
+  // shuffle, prefer non-heal unless hurt
+  const shuffled = pool.slice()
+    .map(u => ({ u, k: Math.random() * (u.id.startsWith("pen") ? 0.72 : u.weapon && !(G.upgradesTaken[u.id]) ? 0.8 : 1) }))
+    .sort((a, b) => a.k - b.k).map(o => o.u);
+  let picks = shuffled.filter(u => u.id !== "heal" || G.player.hp < G.player.maxHp * 0.75).slice(0, 3);
+  if (picks.length < 3) picks = picks.concat(shuffled.filter(u => !picks.includes(u))).slice(0, 3);
+  const box = $("choices");
+  box.innerHTML = "";
+  picks.forEach(u => {
+    const taken = G.upgradesTaken[u.id] || 0;
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.innerHTML =
+      '<div class="ic">' + u.icon + "</div><div>" +
+      (taken === 0 && (u.id === "bone" || u.weapon) ? '<div class="newTag">NEW WEAPON</div>' : "") +
+      '<div class="nm">' + u.name + (taken > 0 ? '<span class="lv">Lv' + taken + " → " + (taken + 1) + "</span>" : "") + "</div>" +
+      '<div class="ds">' + u.desc() + "</div></div>";
+    btn.addEventListener("click", () => {
+      G.upgradesTaken[u.id] = taken + 1;
+      u.apply();
+      // level-up vacuum: nearby gems stream in
+      for (const g of G.gems) {
+        if (dist2(g.x, g.y, G.player.x, G.player.y) < 300 * 300) g.fly = true;
+      }
+      AudioSys.tone(880, 0.18, "triangle", 0.12);
+      updateHUD();
+      if (G.pendingLevels > 0) { openLevelUp(); return; }
+      G.mode = "playing";
+      showOnly(null);
+    });
+    box.appendChild(btn);
+  });
+  showOnly("levelScreen");
+}
+function score() {
+  return G.kills * 10 + G.level * 150 + Math.floor(G.time) * 5 + G.maxCombo * 3 +
+    G.bossesDefeated * 300 + (G.machaDefeated ? 1500 : 0) + (G.cleared ? 1000 : 0);
+}
+
+function submitScore(sc, cleared){
+  try {
+    var anonymousId = localStorage.getItem("azuki-anonymous-id");
+    if (!anonymousId) {
+      anonymousId = (crypto.randomUUID ? crypto.randomUUID() : "anon-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+      localStorage.setItem("azuki-anonymous-id", anonymousId);
+    }
+    var nickname = localStorage.getItem("azuki-nickname") || undefined;
+    fetch("/api/scores", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        gameId: "azuki-roguelite",
+        anonymousId: anonymousId,
+        nickname: nickname,
+        score: sc,
+        maxCombo: G.maxCombo,
+        metadata: { cleared: !!cleared, kills: G.kills, level: G.level, time: Math.floor(G.time), machaDefeated: !!G.machaDefeated }
+      })
+    }).catch(function () {});
+  } catch (e) {}
+}
+
+function gameOver(cleared) {
+  G.mode = "result";
+  AudioSys.stopMusic();
+  if (cleared) AudioSys.fanfare(); else AudioSys.tone(392, 0.5, "triangle", 0.14, null, null, 196);
+  const sc = score();
+  submitScore(sc, cleared);
+  const isBest = sc > bestScore;
+  if (isBest) bestScore = sc;
+  $("resultKicker").textContent = cleared ? "QUEST CLEAR!" : "RESULT";
+  $("resultTitle").textContent = cleared
+    ? (G.machaDefeated ? "まちゃを倒した！" : "3分30秒生き残った！")
+    : "あずきは力尽きた…";
+  // who finished azuki off?
+  const killer = !cleared && G.lastAttacker ? enemyInfo(G.lastAttacker.type) : null;
+  const kCard = $("killerCard");
+  if (killer) {
+    kCard.classList.remove("hidden");
+    kCard.classList.toggle("finalBoss", !!killer.finalBoss);
+    $("killerName").textContent = killer.name + (G.lastAttacker.elite ? "（エリート）" : "");
+    $("killerAttack").textContent = "「" + G.lastAttacker.attack + "」で倒された…";
+    $("killerQuote").textContent = killer.quote;
+    $("killerTip").innerHTML = "<b>対策</b> " + killer.tip;
+    drawPortrait($("killerArt"), killer.type);
+  } else kCard.classList.add("hidden");
+  $("stats").innerHTML =
+    '<div class="row"><span>生存時間</span><b>' + fmtTime(G.time) + "</b></div>" +
+    '<div class="row"><span>レベル</span><b>Lv ' + G.level + "</b></div>" +
+    '<div class="row"><span>撃破数</span><b>' + G.kills + "</b></div>" +
+    '<div class="row"><span>最大コンボ</span><b>' + G.maxCombo + "</b></div>" +
+    '<div class="row"><span>ボス撃破</span><b>' + G.bossesDefeated + "体" + (G.machaDefeated ? "（まちゃ含む）" : "") + "</b></div>" +
+    '<div class="row"><span>ヘイヘイ召喚</span><b>' + G.penpen.summons + "回</b></div>" +
+    '<div class="row"><span>スコア</span><b>' + sc.toLocaleString() + (isBest ? " ★ベスト" : "") + "</b></div>";
+  $("resultMsg").textContent = cleared
+    ? (G.machaDefeated
+      ? "魔王まちゃの影は消え、草原に平和が戻った。ヘイヘイと一緒にへそ天でお昼寝しよう。"
+      : "まちゃの魔力から逃げ切った！次は倒して完全クリアを目指そう。")
+    : (G.time < 90 ? "まずはジェムを集めてレベルアップ！強敵に備えて強化しよう。"
+      : G.time < 150 ? "強敵突破まであと少し！赤い範囲から離れて、ヘイヘイ召喚で一気に攻めよう。"
+      : "まちゃの魔法は、放射のすき間と魔法陣の外へ。近づきすぎると転移するので、射程の端から攻めよう。");
+  $("continueBtn").classList.toggle("hidden", !cleared);
+  showOnly("resultScreen");
+}
+
+/* buttons */
+$("startBtn").addEventListener("click", startGame);
+$("retryBtn").addEventListener("click", startGame);
+$("titleBtn").addEventListener("click", toTitle);
+$("quitBtn").addEventListener("click", toTitle);
+$("resumeBtn").addEventListener("click", resumeGame);
+$("pauseBtn").addEventListener("click", () => { if (G.mode === "playing") pauseGame(); });
+$("continueBtn").addEventListener("click", () => {
+  G.endless = true; G.mode = "playing";
+  G.nextEndlessBoss = G.time + 70;
+  G.endlessBossType = "oni"; G.endlessBossLv = 0;
+  showOnly(null); updateHUD();
+  showBanner("エンドレスモード", "おに親方とまちゃが交互に再来する");
+  AudioSys.init(); AudioSys.startMusic();
+});
+$("codexBtn").addEventListener("click", () => openCodex("startScreen"));
+$("pauseCodexBtn").addEventListener("click", () => openCodex("pauseScreen"));
+$("resultCodexBtn").addEventListener("click", () => openCodex("resultScreen"));
+$("codexCloseBtn").addEventListener("click", closeCodex);
+$("codexCloseTop").addEventListener("click", closeCodex);
+document.querySelectorAll(".codexTabs button[data-target]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const el = $(btn.dataset.target);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+$("penBtn").addEventListener("click", e => { e.stopPropagation(); summonHeihei(); });
+$("penBtn").addEventListener("pointerdown", e => e.stopPropagation());
+$("muteBtn").addEventListener("click", () => {
+  AudioSys.init();
+  AudioSys.muted = !AudioSys.muted;
+  if (AudioSys.master) AudioSys.master.gain.value = AudioSys.muted ? 0 : 0.55;
+  $("muteBtn").textContent = AudioSys.muted ? "✕" : "♪";
+  $("muteBtn").style.opacity = AudioSys.muted ? "0.55" : "1";
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && G.mode === "playing") pauseGame();
+});
+
+
+/* ---------------- codex / manual ---------------- */
+const ALLY_INFO = [
+  { type: "azuki", name: "あずき", role: "主人公", desc: "チョコダップルのミニチュアダックス。肉球ショットは自動で発射。へそ天が大好きで、草原の平和のために今日も走る。",
+    attack: "肉球ショット（自動）", tip: "移動に集中すればOK。敵に囲まれないよう、常に動き続けよう。", quote: "「わん！（まかせて！）」" },
+  { type: "heihei", name: "ヘイヘイ", role: "相棒・召喚", desc: "赤い大きな頭とティールの体が目印のニワトリ風の相棒。ゲージが満タンになると召喚でき、12秒間羽根ショットで援護してくれる。",
+    attack: "羽根ショット（召喚中）", tip: "ボス戦や囲まれた時に召喚すると一気に楽になる。", quote: "「コケーッ！（まかせて！）」" }
+];
+const ENEMY_INFO = [
+  { type: "puni", name: "あずぷに", role: "ざこ", desc: "あずき色のしずく型ぷにぷに。垂れ耳と肉球模様がチャームポイント。草原に一番たくさんいる。",
+    attack: "ぷにっと体当たり", tip: "1体は弱いけど群れると危険。まとめて倒してジェムを稼ごう。", quote: "「ぷにっ！」" },
+  { type: "goldPuni", name: "きんぷに", role: "レア", desc: "金色に輝くレアなぷにぷに。すばしっこく、あずきが近づくと逃げていく。",
+    attack: "きらきら体当たり", tip: "倒すと経験値たっぷり＆ハートが出やすい。見かけたら追いかけよう。", quote: "「きらーん✨」" },
+  { type: "squirrel", name: "りす双子チロ＆ポロ", role: "すばやい", desc: "どんぐりを抱えたいたずら好きの双子。2体セットで現れ、ジグザグに走り回る。",
+    attack: "ちょこまか体当たり", tip: "動きが読みにくいので、範囲攻撃や追尾弾があると楽。", quote: "「チロ、こっちこっち！」「ポロも行くー！」" },
+  { type: "duckdog", name: "わんがも", role: "突進", desc: "くちばしのある犬…なのか、アヒルなのか。ためてから一直線に突進してくる。",
+    attack: "わんがも突進／くちばしアタック", tip: "眉を寄せて構えたら突進の合図。横にずれてかわそう。", quote: "「わんがーっ！」" },
+  { type: "singer", name: "歌姫ララ", role: "遠距離", desc: "ラベンダーのドレスをまとう歌姫。距離を保ちながら音符を飛ばしてくる。",
+    attack: "音符ショット ♪", tip: "音符はゆっくり。よけながら近づいて、逃げる前に倒そう。", quote: "「ららら〜♪ あずきちゃん、聞いて？」" },
+  { type: "oni", name: "おに親方ゴンゾウ", role: "中ボス・1:30", boss: true, desc: "金槌を担ぐ職人のおに親方。大きな体と優しい目が特徴。1分30秒で参上する。",
+    attack: "金槌スラム（赤い範囲）／親方の体当たり", tip: "赤い円が広がりきる前に外へ。倒すとジェムとハートがもらえる。", quote: "「わしの金槌、受けてみい！」" },
+  { type: "macha", name: "まちゃ", role: "最終ボス・2:30", finalBoss: true, desc: "深い紫と金のローブ、角のある冠、背後にドラゴンの影をまとう魔王。2分30秒に「まちゃ出現！」とともに現れる。",
+    attack: "闇の魔法弾（放射・扇状）／召喚／闇の魔法陣（紫の範囲）", tip: "放射のすき間を通り、魔法陣からは離れる。近づきすぎると転移し、HPが減ると暴走して激しくなる。", quote: "「ふふ…あずきよ、よくここまで来たな」" }
+];
+const WEAPON_INFO = [
+  { icon: "🐾", name: "肉球ショット", tag: "初期武器・自動", desc: "一番近い敵へ肉球を撃つ基本武器。強化で威力・連射・同時発射数が増え、敵を貫通する。", get: "最初から装備／強化で育成" },
+  { icon: "🐔", name: "ヘイヘイ召喚", tag: "相棒・ゲージ", desc: "敵を倒してゲージを溜め、満タンで召喚。12秒間、羽根ショットで援護してくれる。", get: "ゲージ満タンで右下ボタン" },
+  { icon: "🦴", name: "ほねブーメラン", tag: "回転・近距離", desc: "骨があずきの周りを回って敵をなぎ払い、大きく吹き飛ばす。囲まれた時の守りにも。", get: "レベルアップ3択" },
+  { icon: "⚽", name: "くるくるボール", tag: "回転おもちゃ", desc: "カラフルなおもちゃボールが、広がったり縮んだりしながら周りを回る。骨より広い範囲を守る。", get: "レベルアップ3択" },
+  { icon: "⚡", name: "落雷", tag: "ランダム・範囲", desc: "近くの敵に雷が落ち、周りの敵も巻き込む。レベルが上がると落ちる本数が増える。", get: "レベルアップ3択" },
+  { icon: "🔥", name: "炎の輪", tag: "持続・近距離", desc: "炎の輪があずきを包み、触れた敵を焼き続ける。群れに囲まれても焼き払える。", get: "レベルアップ3択" },
+  { icon: "❄️", name: "氷の結晶", tag: "全方向・鈍足", desc: "氷の結晶が全方向へ飛び、命中した敵の動きを鈍らせる。逃げる時にも便利。", get: "レベルアップ3択" },
+  { icon: "🪃", name: "おやつブーメラン", tag: "往復・貫通", desc: "ブーメランが敵の群れを貫いて往復する。行きも帰りもダメージを与える。", get: "レベルアップ3択" },
+  { icon: "🌟", name: "星の追尾弾", tag: "追尾", desc: "星が敵を追いかけて確実に命中する。すばやいりす双子や、逃げるきんぷににも当たる。", get: "レベルアップ3択" },
+  { icon: "🌰", name: "どんぐり爆弾", tag: "範囲爆発", desc: "どんぐりが放物線を描いて飛び、着弾地点で大爆発。固まった敵をまとめて吹き飛ばす。", get: "レベルアップ3択" },
+  { icon: "🌵", name: "トゲの盾", tag: "防御・押し返し", desc: "トゲの盾が近づく敵を刺して押し返す。体当たりを防ぎながら反撃できる。", get: "レベルアップ3択" }
+];
+function enemyInfo(type) { return ENEMY_INFO.find(e => e.type === type) || ENEMY_INFO[0]; }
+
+/* portrait painter: reuses the in-game character art */
+function drawPortrait(canvasEl, type) {
+  if (!canvasEl) return;
+  const main = ctx;
+  ctx = canvasEl.getContext("2d");
+  const scale = canvasEl.width / 110;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, 110, 110);
+  const bg = ctx.createLinearGradient(0, 0, 0, 110);
+  if (type === "macha") { bg.addColorStop(0, "#3b1470"); bg.addColorStop(1, "#18063a"); }
+  else if (type === "oni") { bg.addColorStop(0, "#7a4a3a"); bg.addColorStop(1, "#4a2c22"); }
+  else { bg.addColorStop(0, "#3d9968"); bg.addColorStop(1, "#1e5c3a"); }
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 110, 110);
+  ctx.fillStyle = "rgba(255,255,230,0.14)";
+  ctx.beginPath(); ctx.ellipse(55, 92, 42, 12, 0, 0, TAU); ctx.fill();
+  const fake = { x: 55, y: 64, r: 19, face: 1, phase: 1.3, seed: 0.35, state: "chase", castT: 0.4, enraged: false, slowT: 0, flash: 0 };
+  if (type === "azuki") { ctx.save(); ctx.translate(50, 68); ctx.scale(0.82, 0.82); drawAzuki(0, 0, 1, 1.2, true, 0, 1.2); ctx.restore(); }
+  else if (type === "heihei") { ctx.save(); ctx.translate(52, 70); ctx.scale(1.18, 1.18); drawHeihei(0, 0, 1, 2.2, 1.2); ctx.restore(); }
+  else if (type === "puni" || type === "goldPuni") { fake.type = type; fake.r = 27; fake.y = 72; drawPuni(fake, 1.2); }
+  else if (type === "squirrel") { ctx.save(); ctx.translate(52, 70); ctx.scale(1.38, 1.38); drawSquirrel(Object.assign({}, fake, { x: 0, y: 0 })); ctx.restore(); }
+  else if (type === "duckdog") { ctx.save(); ctx.translate(50, 68); ctx.scale(1.22, 1.22); drawDuckdog(Object.assign({}, fake, { x: 0, y: 0 }), 1.2); ctx.restore(); }
+  else if (type === "singer") { ctx.save(); ctx.translate(55, 68); ctx.scale(1.28, 1.28); drawSinger(Object.assign({}, fake, { x: 0, y: 0 }), 1.2); ctx.restore(); }
+  else if (type === "oni") {
+    ctx.save(); ctx.translate(55, 66); ctx.scale(0.62, 0.62);
+    drawOni(Object.assign({}, fake, { x: 0, y: 0, r: 52 }), 1.2); ctx.restore();
+  } else if (type === "macha") {
+    ctx.save(); ctx.translate(55, 72); ctx.scale(0.52, 0.52);
+    drawMacha(Object.assign({}, fake, { x: 0, y: 0, r: 46, face: 1 }), 1.2); ctx.restore();
+  }
+  ctx = main;
+}
+function charCardHTML(info) {
+  return '<div class="charCard' + (info.finalBoss ? " finalBoss" : info.boss ? " boss" : "") + '">' +
+    '<canvas class="charArt" width="220" height="220" data-portrait="' + info.type + '" aria-hidden="true"></canvas>' +
+    '<div class="charBody">' +
+    '<div class="charName">' + info.name + '<span class="roleTag">' + info.role + "</span></div>" +
+    '<div class="charDesc">' + info.desc + "</div>" +
+    '<div class="charMeta"><b>攻撃</b> ' + info.attack + "<br /><b>対策</b> " + info.tip + "</div>" +
+    '<div class="charQuote">' + info.quote + "</div>" +
+    "</div></div>";
+}
+function buildCodex() {
+  $("allyList").innerHTML = ALLY_INFO.map(charCardHTML).join("");
+  // Bosses stay out of the codex to avoid spoilers; their data is only
+  // used for the post-defeat card once the player has actually met them.
+  $("enemyList").innerHTML = ENEMY_INFO.filter(e => !e.boss && !e.finalBoss).map(charCardHTML).join("");
+  $("weaponList").innerHTML = WEAPON_INFO.map(w =>
+    '<div class="weaponCard"><div class="wHead"><div class="wIcon">' + w.icon + '</div>' +
+    '<div><div class="wName">' + w.name + '</div><div class="wTag">' + w.tag + "</div></div></div>" +
+    '<div class="wDesc">' + w.desc + '</div><div class="wGet">入手：' + w.get + "</div></div>"
+  ).join("");
+  document.querySelectorAll("[data-portrait]").forEach(c => drawPortrait(c, c.dataset.portrait));
+}
+let codexReturn = "startScreen";
+function openCodex(from) {
+  codexReturn = from || "startScreen";
+  showOnly("codexScreen");
+  $("codexScreen").scrollTop = 0;
+}
+function closeCodex() { showOnly(codexReturn); }
+buildCodex();
+
+/* title artwork: reuse the in-game character painters */
+function drawTitleArt() {
+  const art = $("titleArt");
+  if (!art) return;
+  const main = ctx;
+  ctx = art.getContext("2d");
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, 340, 120);
+  drawPuni({ type: "puni", x: 34, y: 82, r: 19, face: 1, phase: 1.2, seed: 0.3 }, 1);
+  drawSquirrel({ x: 84, y: 84, face: 1, phase: 2.1, seed: 0.8 });
+  drawAzuki(158, 76, 1, 1.4, true, 0, 1.2);
+  drawHeihei(228, 82, -1, 2.4, 1.2);
+  drawSinger({ x: 292, y: 78, face: -1, phase: 0.6, seed: 0.4, state: "chase" }, 1.2);
+  ctx = main;
+}
+drawTitleArt();
+
+/* ---------------- main loop ---------------- */
+let lastTs = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((ts - lastTs) / 1000 || 0.016, 0.05);
+  lastTs = ts;
+  const t = ts / 1000;
+  if (G.mode === "playing") update(dt);
+  else {
+    // idle animation behind overlays
+    G.penpen.phase += dt * 3;
+    G.player.walkPhase += dt * 2;
+    for (const e of G.enemies) e.phase += dt * 6;
+  }
+  render(t);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

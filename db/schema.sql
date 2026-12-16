@@ -71,3 +71,13 @@ values (
 on conflict (id) do update
 set title = excluded.title,
     description = excluded.description;
+
+insert into games (id, title, description)
+values (
+  'azuki-roguelite',
+  'あずきのぷにぷに大冒険',
+  'ヴァンサバ系ローグライトRPG。'
+)
+on conflict (id) do update
+set title = excluded.title,
+    description = excluded.description;
