@@ -18,9 +18,11 @@ export const games: GameDefinition[] = [
     published: true,
   },
   {
-    id: 'coming-soon-2',
-    title: '準備中',
-    description: 'あずきの新しいいたずらが増える予定。',
-    published: false,
+    id: 'azuki-tsumitsumi',
+    title: 'あずきつみつみ',
+    description:
+      'チワワからゴールデンまで、同じ犬同士を合体させて大きく育てよう。最後はあずき！',
+    image: '/images/azuki-sleeping.svg',
+    published: true,
   },
 ];
