@@ -83,6 +83,7 @@ function HomePage() {
         </div>
       </section>
 
+      <NicknameBar />
       <nav className="footer-nav">
         <a href="#/ranking">ランキングを見る</a>
       </nav>
@@ -204,5 +205,44 @@ function RankingPage({ initialGameId }: { initialGameId?: string }) {
         <a href="#/">ゲーム選択へ戻る</a>
       </nav>
     </main>
+  );
+}
+
+function NicknameBar() {
+  const [name, setName] = useState<string>(() => {
+    try { return localStorage.getItem('azuki-nickname') || ''; } catch { return ''; }
+  });
+  const [saved, setSaved] = useState(false);
+  const save = (value: string) => {
+    const trimmed = value.trim().slice(0, 12);
+    setName(trimmed);
+    try {
+      if (trimmed) localStorage.setItem('azuki-nickname', trimmed);
+      else localStorage.removeItem('azuki-nickname');
+    } catch {}
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 2000);
+  };
+  return (
+    <section className="nickname-bar" aria-label="ニックネーム設定">
+      <label htmlFor="nickname-input">ランキングの名前</label>
+      <div className="nickname-row">
+        <input
+          id="nickname-input"
+          value={name}
+          maxLength={12}
+          placeholder="あずきファン"
+          onChange={(e) => setName(e.target.value)}
+          onBlur={(e) => save(e.target.value)}
+        />
+        <button type="button" onClick={() => save(name)}>保存</button>
+      </div>
+      <div className="nickname-presets">
+        <button type="button" onClick={() => save('ぱちゃ')}>ぱちゃ</button>
+        <button type="button" onClick={() => save('まちゃ')}>まちゃ</button>
+        {saved && <span className="nickname-saved">保存しました</span>}
+      </div>
+      <p className="nickname-note">この端末で遊んだスコアが、この名前でランキングに登録されます。</p>
+    </section>
   );
 }
