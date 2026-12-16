@@ -4,7 +4,7 @@ import { games } from './games';
 type Route =
   | { name: 'home' }
   | { name: 'play'; gameId: string }
-  | { name: 'ranking' };
+  | { name: 'ranking'; gameId?: string };
 
 function parseRoute(): Route {
   const hash = window.location.hash.replace(/^#/, '');
@@ -12,6 +12,9 @@ function parseRoute(): Route {
     return { name: 'play', gameId: hash.slice('/play/'.length) };
   }
   if (hash === '/ranking') return { name: 'ranking' };
+  if (hash.startsWith('/ranking/')) {
+    return { name: 'ranking', gameId: hash.slice('/ranking/'.length) };
+  }
   return { name: 'home' };
 }
 
@@ -32,7 +35,7 @@ export default function App() {
     return <PlayPage gameId={route.gameId} />;
   }
   if (route.name === 'ranking') {
-    return <RankingPage />;
+    return <RankingPage initialGameId={route.gameId} />;
   }
   return <HomePage />;
 }
@@ -106,7 +109,7 @@ function PlayPage({ gameId }: { gameId: string }) {
       <div className="play-bar">
         <a href="#/">← ゲーム選択</a>
         <span>{game.title}</span>
-        <a href="#/ranking">ランキング</a>
+        <a href={`#/ranking/${game.id}`}>ランキング</a>
       </div>
       <iframe
         className="game-frame"
@@ -125,13 +128,22 @@ interface RankingEntry {
   createdAt: string;
 }
 
-function RankingPage() {
+function RankingPage({ initialGameId }: { initialGameId?: string }) {
+  const publishedGames = games.filter((g) => g.published);
+  const [gameId, setGameId] = useState<string>(
+    publishedGames.some((g) => g.id === initialGameId)
+      ? (initialGameId as string)
+      : publishedGames[0]?.id ?? 'azuki-runner',
+  );
+  const currentGame = publishedGames.find((g) => g.id === gameId);
   const [entries, setEntries] = useState<RankingEntry[] | null>(null);
   const [message, setMessage] = useState<string>('読み込み中…');
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/rankings/azuki-runner')
+    setEntries(null);
+    setMessage('読み込み中…');
+    fetch(`/api/rankings/${gameId}`)
       .then(async (res) => {
         const data = await res.json().catch(() => null);
         if (cancelled) return;
@@ -155,12 +167,26 @@ function RankingPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [gameId]);
 
   return (
     <main className="page">
       <h1>ランキング</h1>
-      <p className="ranking-game-name">あずきのいたずら大作戦</p>
+      <div className="ranking-tabs" role="tablist" aria-label="ゲーム選択">
+        {publishedGames.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={g.id === gameId}
+            className={g.id === gameId ? 'ranking-tab ranking-tab-active' : 'ranking-tab'}
+            onClick={() => setGameId(g.id)}
+          >
+            {g.title}
+          </button>
+        ))}
+      </div>
+      <p className="ranking-game-name">{currentGame?.title}</p>
       {message && <p className="notice">{message}</p>}
       {entries && entries.length > 0 && (
         <ol className="ranking-list">

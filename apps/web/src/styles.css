@@ -216,3 +216,7 @@ h2 {
   font-size: 0.82rem;
   white-space: nowrap;
 }
+
+.ranking-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+.ranking-tab { border: 1px solid #d8a7b8; background: #fff7f9; color: #6b3a4a; border-radius: 999px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+.ranking-tab-active { background: #e58aa5; color: #fff; border-color: #e58aa5; font-weight: 700; }
