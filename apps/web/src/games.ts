@@ -25,4 +25,12 @@ export const games: GameDefinition[] = [
     image: '/images/azuki-sleeping.svg',
     published: true,
   },
+  {
+    id: 'azuki-rhythm',
+    title: 'あずきリズム',
+    description:
+      '夜のジャズバーでスネアを叩くリズムゲーム。中心がドン、縁がカッ。2曲から選べるよ。',
+    image: '/images/azuki-sleeping.svg',
+    published: true,
+  },
 ];
