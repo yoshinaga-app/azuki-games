@@ -41,4 +41,12 @@ export const games: GameDefinition[] = [
     image: '/images/thumb-roguelite.svg',
     published: true,
   },
+  {
+    id: 'azuki-block',
+    title: 'あずきブロック',
+    description:
+      '落ちてくるブロックを積んで列を消そう。おやつ爆発と、お題フィーバーで一気に消す爽快パズル。',
+    image: '/images/thumb-block.svg',
+    published: true,
+  },
 ];
