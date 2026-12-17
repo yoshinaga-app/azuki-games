@@ -1,10 +1,14 @@
 import { neon } from '@neondatabase/serverless';
 import { ICON_180_BASE64 } from './icon180';
 import { ICON_512_BASE64 } from './icon512';
+import { VersusRoom } from './versus';
+
+export { VersusRoom };
 
 interface Env {
   DATABASE_URL?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
+  VERSUS_ROOM: DurableObjectNamespace;
 }
 
 function pngFromBase64(b64: string): Response {
@@ -122,6 +126,30 @@ async function handleRanking(gameId: string, env: Env): Promise<Response> {
   }
 }
 
+async function handleVersus(request: Request, env: Env): Promise<Response> {
+  if (request.headers.get('Upgrade') !== 'websocket') {
+    return json({ error: 'expected_websocket' }, 426);
+  }
+  const url = new URL(request.url);
+  const roomParam = url.searchParams.get('room') ?? '';
+  let code: string;
+  let role: string;
+  if (roomParam === 'new') {
+    code = String(1000 + Math.floor(Math.random() * 9000));
+    role = 'host';
+  } else if (/^\d{4}$/.test(roomParam)) {
+    code = roomParam;
+    role = 'guest';
+  } else {
+    return json({ error: 'invalid_room' }, 400);
+  }
+  const stub = env.VERSUS_ROOM.get(env.VERSUS_ROOM.idFromName(code));
+  const doUrl = new URL(request.url);
+  doUrl.searchParams.set('role', role);
+  doUrl.searchParams.set('code', code);
+  return stub.fetch(new Request(doUrl.toString(), request));
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -130,6 +158,9 @@ export default {
     }
     if (url.pathname === '/icons/icon-512.png') {
       return pngFromBase64(ICON_512_BASE64);
+    }
+    if (url.pathname === '/api/versus') {
+      return handleVersus(request, env);
     }
     if (url.pathname === '/api/scores' && request.method === 'POST') {
       return handleScores(request, env);

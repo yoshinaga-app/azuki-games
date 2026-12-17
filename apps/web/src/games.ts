@@ -65,4 +65,12 @@ export const games: GameDefinition[] = [
     image: '/images/thumb-sweet-shooter.svg',
     published: true,
   },
+  {
+    id: 'azuki-dot-shooter-versus',
+    title: 'あずきドットシューター対戦',
+    description:
+      '2台のスマホで同じ的を奪い合うリアルタイム対戦。部屋コードを入れて、60秒で点数を競おう！',
+    image: '/images/thumb-dot-shooter-versus.svg',
+    published: true,
+  },
 ];

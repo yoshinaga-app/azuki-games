@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>あずきドットシューター対戦</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#2b183f}
+  body{
+    display:flex;align-items:center;justify-content:center;
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  #wrap{position:relative;width:min(100vw,calc((100dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))) * 0.5714));aspect-ratio:160/280;max-height:100dvh}
+  canvas{width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:crosshair;background:#7ed6ff}
+  #sound{
+    position:absolute;top:8px;right:8px;width:40px;height:40px;border:3px solid #2b183f;border-radius:0;
+    background:#fff3b0;color:#2b183f;font-size:18px;font-weight:900;box-shadow:3px 3px 0 #2b183f;cursor:pointer;padding:0;
+  }
+  #sound:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2b183f}
+  .ovl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(43,24,63,0.72);z-index:5}
+  .ovl.hidden{display:none}
+  .panel{background:#fff7e6;border:4px solid #2b183f;box-shadow:6px 6px 0 #2b183f;padding:18px 16px;width:86%;max-width:300px;text-align:center;color:#2b183f}
+  .panel h1{font-size:19px;margin:0 0 4px;line-height:1.35}
+  .panel p{margin:6px 0;font-size:13px;font-weight:700}
+  .vbtn{display:block;width:100%;margin:10px 0 0;padding:12px 8px;font:inherit;font-weight:900;font-size:16px;color:#fff;background:#ff4757;border:3px solid #2b183f;box-shadow:3px 3px 0 #2b183f;cursor:pointer}
+  .vbtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2b183f}
+  .vbtn.blue{background:#35c4d8}
+  .vbtn:disabled{opacity:0.45}
+  .joinrow{display:flex;gap:8px;margin-top:10px}
+  .joinrow input{flex:1;min-width:0;font:inherit;font-weight:900;font-size:18px;text-align:center;padding:10px 4px;border:3px solid #2b183f;background:#fff;color:#2b183f}
+  .joinrow button{flex:0 0 38%;font:inherit;font-weight:900;font-size:15px;color:#fff;background:#35c4d8;border:3px solid #2b183f;box-shadow:3px 3px 0 #2b183f;cursor:pointer}
+  #roomCode{font-size:40px;font-weight:900;letter-spacing:8px;color:#ff4757;margin:2px 0}
+  .myscore{color:#ff4757}.oppscore{color:#1b7f9e}
+  #toast{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:#2b183f;color:#fff;font-weight:900;font-size:12px;padding:6px 12px;z-index:6;white-space:nowrap}
+  #toast.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="320" height="560" aria-label="あずきドットシューター。タップした場所に弾が飛び、押し続けると連射します"></canvas>
+  <button id="sound" type="button" aria-label="音のオン・オフ">♪</button>
+  <div id="toast" class="hidden"></div>
+  <div id="lobby" class="ovl">
+    <div class="panel" id="lobbyMain">
+      <h1>あずきドットシューター<br>たいせん</h1>
+      <p>2にんで おなじ まとを うばいあおう!</p>
+      <button class="vbtn" id="createBtn" type="button">へやをつくる</button>
+      <div class="joinrow">
+        <input id="codeInput" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4けたコード">
+        <button id="joinBtn" type="button">はいる</button>
+      </div>
+      <p id="lobbyMsg"></p>
+    </div>
+    <div class="panel hidden" id="lobbyWait">
+      <p>へやのコード</p>
+      <div id="roomCode">----</div>
+      <p id="waitMsg">あいてを まっているよ…</p>
+      <button class="vbtn hidden" id="startBtn" type="button">ゲームスタート!</button>
+    </div>
+  </div>
+  <div id="vsResult" class="ovl hidden">
+    <div class="panel">
+      <h1 id="vsResultTitle">けっか</h1>
+      <p>じぶん <span class="myscore" id="vsMyScore">0</span> てん</p>
+      <p>あいて <span class="oppscore" id="vsOppScore">0</span> てん</p>
+      <p id="vsResultDetail"></p>
+      <button class="vbtn" id="rematchBtn" type="button">もういちど たたかう</button>
+      <p id="rematchMsg"></p>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('game'), ctx=cv.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+var W=160,H=280;
+/* render at 2x internal resolution: game logic stays in 160x280 units,
+   sprites keep their chunky dot look, text/numbers draw twice as fine */
+var SCALE=2;
+var soundBtn=document.getElementById('sound');
+var soundOn=true;
+
+/* ---------- pixel sprites (finer dot art, 20px wide) ---------- */
+var PAL={
+  '.':null,'K':'#2b183f','W':'#ffffff','C':'#fff1d6','B':'#b5651d','b':'#7a3f16',
+  'P':'#ff6fae','p':'#ffb3d1','R':'#ff4757','O':'#ff9f2e','Y':'#ffd93d','G':'#5ed46a',
+  'g':'#2ea85c','T':'#35c4d8','t':'#1b7f9e','V':'#8b5cf6','v':'#5b2ea6','N':'#5a3421',
+  'n':'#8a5a33','S':'#ffe3ec','E':'#ff8fab'
+};
+function sprite(rows){return rows;}
+var SPR={
+donut:sprite([
+"....KKKKKKKKKKKK....",
+"..KKPPPPPPPPPPPPKK..",
+".KPPPPPPPPPPPPPPPPK.",
+"KPPPKPPPPPPPPPKPPPPK",
+"KPPPPPPPPPPPPPPPPPPK",
+"KPpPPPPPPPPPPPPPPpPK",
+"KPpPPPPKKKKPPPPPPpPK",
+"KPPPPPP......PPPPPPK",
+"KPPPPPP......PPPPPPK",
+"KPPPPPPK....KPPPPPPK",
+"KPpPPPPPKKKKPPPPpPPK",
+"KPPPPPPPPPPPPPPPPPPK",
+".KPPpPPPPPPPPPPpPPK.",
+"..KKPPPPPPPPPPPPKK..",
+"....KKKKKKKKKKKK....",
+"...KPPK......KPPK...",
+"..KKKK........KKKK.."]),
+candy:sprite([
+"KKK..............KKK",
+"KPPPK..........KPPPK",
+"KPPPPK........KPPPPK",
+".KPPPPK.K..K.KPPPPK.",
+"..KPPPKRRRRRRKPPPK..",
+"...KKKRRWWRRRRKKK...",
+".....KRWWRRWRRK.....",
+"....KRRRRRRRRRRK....",
+"....KRWRRRRWRRRK....",
+"....KRRRRRRRRRRK....",
+"....KRRWRRRWRRRK....",
+".....KRRRRRRRRK.....",
+"...KKKRRRRRRRRKKK...",
+"..KPPPKKKKKKKKPPPK..",
+".KPPPPK......KPPPPK.",
+"KPPPPK........KPPPPK",
+"KPPPK..........KPPPK",
+"KKK..............KKK"]),
+gummy:sprite([
+"....KKKK....KKKK....",
+"..KKGGGGKKKKGGGGKK..",
+".KGGGGGGGGGGGGGGGGK.",
+".KGGKGGGGGGGGGGKGGK.",
+"KGGGGGGGGGGGGGGGGGGK",
+"KGGGGGKKGGGGKKGGGGGK",
+"KGGGGGGGGGGGGGGGGGGK",
+".KGGGGGGGKKGGGGGGGK.",
+".KGGGGGGGGGGGGGGGGK.",
+"KGGGGGGGGGGGGGGGGGGK",
+"KGgGGGGGGGGGGGGGGgGK",
+"KGgGGGGGGGGGGGGGGgGK",
+".KGGGGGGGGGGGGGGGGK.",
+".KGGGgGGGGGGGGgGGGK.",
+"..KGGGGGGGGGGGGGGK..",
+"..KGGGGK....KGGGGK..",
+"..KGGGGK....KGGGGK..",
+"...KKKK......KKKK..."]),
+choco:sprite([
+".KKKKKKKKKKKKKKKKKK.",
+"KNNNNNNNNNNNNNNNNNNK",
+"KNnnWWNNnnnNNWWnnNNK",
+"KNnnnKNNnnnKNNnnnNNK",
+"KNNNNNNNNNNNNNNNNNNK",
+"KbbbbbbbbbbbbbbbbbbK",
+"KNNNNNNNNNNNNNNNNNNK",
+"KNnnnKNNnnnKNNnnnNNK",
+"KNnnnKNNnnnKNNnnnNNK",
+"KNNNNNNNNNNNNNNNNNNK",
+"KbbbbbbbbbbbbbbbbbbK",
+"KNNNNNNNNNNNNNNNNNNK",
+"KNnnnKNNnnnKNNnnnNNK",
+".KKKKKKKKKKKKKKKKKK.",
+"..KNNK........KNNK..",
+"...KKK........KKK..."]),
+cake:sprite([
+".......KKKK.........",
+"......KRRRRK........",
+".....KRRRRRRK.......",
+".....KRWRRRRK.......",
+"......KRRRRK........",
+".......KgK..........",
+"...KKKKKKKKKKKKKK...",
+"..KWWWWWWWWWWWWWWK..",
+".KWPWKPWPWPWPPKWPPK.",
+"KPPPPPPPPPPPPPPPPPPK",
+"KSSSSSSSSSSSSSSSSSSK",
+"KSKSSKSSKSSKSSKSSKSK",
+"KSSSSSSSSSSSSSSSSSSK",
+".KKKKKKKKKKKKKKKKKK.",
+"..KSSK........KSSK..",
+"...KKK........KKK..."])
+};
+/* size <-> score: bigger target plate = more points */
+var ENEMY_TYPES=[
+ {key:'donut',score:100,hp:1,scale:1.1,spd:20},
+ {key:'candy',score:100,hp:1,scale:1.1,spd:27},
+ {key:'gummy',score:150,hp:1,scale:1.3,spd:18},
+ {key:'choco',score:200,hp:2,scale:1.6,spd:15},
+ {key:'cake', score:300,hp:2,scale:1.6,spd:14}
+];
+function drawSprite(rows,x,y,scale,flash,tint){
+  scale=scale||1;
+  for(var j=0;j<rows.length;j++){
+    var row=rows[j];
+    for(var i=0;i<row.length;i++){
+      var c=PAL[row[i]];
+      if(!c)continue;
+      ctx.fillStyle=flash?'#ffffff':(tint&&row[i]!=='K'&&row[i]!=='W'?tint:c);
+      ctx.fillRect(Math.round(x+i*scale),Math.round(y+j*scale),Math.ceil(scale),Math.ceil(scale));
+    }
+  }
+}
+/* Each sweet-bug holds its target plate in front of itself: the plate rings are
+   stamped into the sprite itself, with two paws gripping the plate's edges. */
+function stampTarget(rows,cx,cy,r,paw){
+  var out=[];
+  for(var j=0;j<rows.length;j++){
+    var row=rows[j].split('');
+    for(var i=0;i<row.length;i++){
+      var dx=i-cx,dy=j-cy,d=Math.sqrt(dx*dx+dy*dy);
+      if(d<=r){
+        var f=d/r;
+        row[i]=f>0.84?'K':(f>0.62?'W':(f>0.40?'R':(f>0.18?'W':'R')));
+      }
+    }
+    out.push(row);
+  }
+  var py=Math.round(cy);
+  if(out[py]){out[py][Math.round(cx-r)]=paw;out[py][Math.round(cx+r)]=paw;}
+  return out.map(function(rw){return rw.join('');});
+}
+SPR.donut=stampTarget(SPR.donut,9.5,8,5.6,'p');
+SPR.candy=stampTarget(SPR.candy,9.5,9,5.6,'P');
+SPR.gummy=stampTarget(SPR.gummy,9.5,9,5.6,'g');
+SPR.choco=stampTarget(SPR.choco,9.5,7.5,5.4,'n');
+SPR.cake=stampTarget(SPR.cake,9.5,7.5,5.4,'E');
+
+/* Azuki: chocolate-dapple dachshund lying down sideways — head + long low body,
+   tucked short legs and a wagging tail. Her whole silhouette stays within the
+   blaster's height (top edge y=208) so she never hides the bottom shelf. */
+function drawAzuki(recoil,t){
+  var bob=Math.round(Math.sin(t*2.2)*0.5);
+  var D='#4a2c17',D2='#3a2110',M='#9b8570',m='#b8a58e',A='#d9a05b',a='#ecc491',NOSE='#241118';
+  function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y+bob),Math.round(w),Math.round(h));}
+  // wagging tail at the far end of the body
+  var wag=Math.round(Math.sin(t*6)*1.5);
+  R(100,213+wag,13,5,'#2b183f');R(102,214+wag,10,3,D);
+  // long low body stretched out sideways
+  R(30,216,74,18,'#2b183f');
+  R(32,218,70,14,D);
+  // dapple patches along the back
+  R(48,219,12,6,M);R(70,224,10,5,m);R(86,219,8,5,M);
+  R(32,229,70,3,D2);
+  // short legs tucked under the body, tan paws peeking out
+  R(38,233,13,4,'#2b183f');R(40,234,10,3,A);
+  R(76,233,13,4,'#2b183f');R(78,234,10,3,A);
+  // head resting low at the front, face toward the player
+  R(4,210,9,25,'#2b183f');R(6,212,6,21,D);R(6,227,6,6,M);   // left droopy ear
+  R(37,210,9,23,'#2b183f');R(39,212,6,19,D);R(39,225,6,6,M); // right droopy ear
+  R(11,209,28,26,'#2b183f');
+  R(13,211,24,22,D);
+  // dapple patches on the forehead
+  R(24,212,9,5,M);R(14,215,6,4,m);
+  // tan points above the eyes
+  R(16,218,6,3,A);R(28,218,6,3,A);
+  // big dark eyes, glancing toward the aim
+  var ex=drawAzuki.eyeDx||0;
+  R(16+ex,221,6,7,NOSE);R(28+ex,221,6,7,NOSE);
+  R(17+ex,222,2,2,'#ffffff');R(29+ex,222,2,2,'#ffffff');
+  // tan muzzle, low on the face
+  R(16,227,18,7,A);R(20,229,10,4,a);
+  // big dark nose + mouth + tongue
+  R(20,224,10,6,NOSE);R(22,225,3,2,'#ffffff');
+  R(24,231,2,2,NOSE);R(25,232,4,3,'#ff8fab');
+  // cheeks
+  R(13,226,3,3,'#ff8fab');R(34,226,3,3,'#ff8fab');
+  // front paw stretched out along the body toward the blaster
+  R(44,226,17,6,A);R(44,230,17,2,D2);
+  // candy blaster on a fixed turret stand (same muzzle point as before)
+  var rx=Math.round(recoil*3);
+  R(118,226,10,12,'#2b183f');R(120,228,6,10,'#8a5a33');       // stand
+  R(108-rx,212,32,15,'#2b183f');
+  R(110-rx,214,28,11,'#35c4d8');
+  R(110-rx,214,28,4,'#ff6fae');
+  R(136-rx,213,7,13,'#2b183f');R(137-rx,214,5,11,'#ffd93d'); // muzzle ring
+  R(116-rx,208,7,5,'#2b183f');R(117-rx,209,5,3,'#ff6fae');   // candy sight
+  if(recoil>0.55){
+    ctx.fillStyle='#fff3b0';
+    ctx.fillRect(146,219+bob,7,3);ctx.fillRect(149,215+bob,3,10);ctx.fillRect(145,224+bob,5,2);
+    ctx.fillStyle='#ff9f2e';ctx.fillRect(148,220+bob,4,3);
+  }
+}
+drawAzuki.eyeDx=0;
+/* booth counter the turret sits on (drawn over Azuki's lower body: she sits behind it) */
+function drawCounter(){
+  rect(0,236,W,7,'#fff7e6');rect(0,236,W,2,'#2b183f');
+  rect(0,243,W,3,'#ffd93d');
+  for(var x=0;x<W;x+=16){
+    rect(x,246,8,34,'#ff8fab');rect(x+8,246,8,34,'#fff7e6');
+  }
+  rect(0,278,W,2,'#2b183f');
+}
+
+/* ---------- audio: chiptune blips ---------- */
+var AC=null,master=null,bgmTimer=0,bgmStep=0;
+function audio(){
+  if(!AC){
+    var C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return null;
+    AC=new C();master=AC.createGain();master.gain.value=0.5;master.connect(AC.destination);
+  }
+  if(AC.state==='suspended')AC.resume();
+  return AC;
+}
+function tone(f0,f1,dur,type,vol,when){
+  if(!soundOn||!audio())return;
+  var t0=AC.currentTime+(when||0);
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||'square';o.frequency.setValueAtTime(f0,t0);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t0+dur);
+  g.gain.setValueAtTime(vol||0.12,t0);
+  g.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+  o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dur+0.02);
+}
+function noise(dur,vol){
+  if(!soundOn||!audio())return;
+  var n=Math.floor(AC.sampleRate*dur),buf=AC.createBuffer(1,n,AC.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  var s=AC.createBufferSource();s.buffer=buf;
+  var g=AC.createGain();g.gain.value=vol||0.18;
+  var f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=1800;
+  s.connect(f);f.connect(g);g.connect(master);s.start();
+}
+var sfx={
+  shoot:function(){tone(920+Math.random()*160,320,0.07,'square',0.05);},
+  hit:function(){tone(520,880,0.06,'square',0.08);},
+  pop:function(combo){var base=440+Math.min(combo,20)*28;tone(base,base*2,0.12,'square',0.13);tone(base*1.5,base*3,0.1,'triangle',0.1,0.03);noise(0.12,0.12);},
+  big:function(){tone(180,40,0.35,'sawtooth',0.16);noise(0.3,0.22);tone(660,1320,0.2,'square',0.12,0.05);},
+  gold:function(){[880,1174,1568,2093].forEach(function(f,i){tone(f,f,0.12,'square',0.1,i*0.06);});},
+  start:function(){[523,659,784,1046].forEach(function(f,i){tone(f,f,0.14,'square',0.11,i*0.09);});},
+  end:function(){[784,659,523,784,1046].forEach(function(f,i){tone(f,f,0.18,'triangle',0.13,i*0.13);});}
+};
+/* simple cheerful loop */
+var BGM=[523,0,659,0,784,0,659,0,587,0,698,0,880,0,784,0,523,0,659,0,784,0,1046,0,880,784,659,587,523,0,0,0];
+function bgmTick(dt){
+  if(state!=='play'||!soundOn)return;
+  bgmTimer-=dt;
+  if(bgmTimer<=0){
+    bgmTimer=0.16;
+    var f=BGM[bgmStep%BGM.length];
+    if(f)tone(f,f,0.13,'triangle',0.045);
+    if(bgmStep%4===0)tone(f?f/2:131,(f?f/2:131),0.15,'square',0.025);
+    bgmStep++;
+  }
+}
+soundBtn.addEventListener('click',function(e){
+  e.stopPropagation();soundOn=!soundOn;
+  soundBtn.textContent=soundOn?'♪':'×';
+  soundBtn.style.opacity=soundOn?'1':'0.55';
+  if(soundOn)audio();
+});
+
+/* ---------- game state ---------- */
+var state='title'; // title | play | result
+var score=0,best=0,combo=0,maxCombo=0,comboTimer=0,kills=0,shots=0;
+var timeLeft=60,elapsed=0,spawnTimer=0,fireTimer=0,recoil=0,shake=0,hitStop=0,flashT=0;
+var enemies=[],bullets=[],parts=[],popups=[];
+var pointer={down:false,x:80,y:100,id:null};
+var titleT=0,resultT=0;
+var GUN={x:144,y:221};
+
+function reset(){
+  score=0;combo=0;maxCombo=0;comboTimer=0;kills=0;shots=0;
+  timeLeft=60;elapsed=0;spawnTimer=0.2;fireTimer=0;recoil=0;shake=0;hitStop=0;
+  enemies=[];bullets=[];parts=[];popups=[];bgmStep=0;bgmTimer=0;
+}
+function startGame(){reset();state='play';audio();sfx.start();burst(80,140,'#ffd93d',16,75);}
+function rank(){
+  if(score>=18000)return'S';
+  if(score>=12000)return'A';
+  if(score>=7000)return'B';
+  if(score>=3000)return'C';
+  return'D';
+}
+
+/* ---------- spawning ---------- */
+function spawn(){
+  var toughChance=elapsed<18?0:(elapsed<38?0.14:0.24);
+  var goldChance=0.05;
+  var r=Math.random();
+  var e;
+  if(r<goldChance){
+    e={key:'donut',score:500,hp:1,maxhp:1,scale:1.6,tough:false,gold:true};
+  }else if(r<goldChance+toughChance){
+    var base=ENEMY_TYPES[(Math.random()*ENEMY_TYPES.length)|0];
+    e={key:base.key,score:800,hp:4,maxhp:4,scale:2.2,tough:true,gold:false};
+  }else{
+    var b=ENEMY_TYPES[(Math.random()*ENEMY_TYPES.length)|0];
+    // early game: mostly 1hp sweets so it feels great right away
+    if(elapsed<10&&b.hp>1)b=ENEMY_TYPES[(Math.random()*3)|0];
+    e={key:b.key,score:b.score,hp:b.hp,maxhp:b.hp,scale:b.scale,tough:false,gold:false};
+  }
+  var rows=SPR[e.key];
+  e.w=rows[0].length*e.scale;
+  e.h=rows.length*e.scale;
+  // pop up from behind one of the gallery shelves
+  var RAILS=[92,146,200];
+  var rail=RAILS[(Math.random()*RAILS.length)|0];
+  e.y=rail+3-e.h;
+  var x=8+Math.random()*Math.max(1,W-16-e.w);
+  for(var t=0;t<4;t++){
+    var clash=false;
+    for(var i=0;i<enemies.length;i++){
+      var o=enemies[i];
+      if(Math.abs((o.y+o.h)-(e.y+e.h))<4&&Math.abs(o.x-x)<e.w*0.85){clash=true;break;}
+    }
+    if(!clash)break;
+    x=8+Math.random()*Math.max(1,W-16-e.w);
+  }
+  e.x=x;
+  e.mode='up';e.mt=0;e.dy=e.h+8;
+  e.stay=e.gold?1.8:(e.tough?6.5:3.8+Math.random()*2.2);
+  e.flash=0;e.age=0;e.wob=Math.random()*6.28;
+  enemies.push(e);
+}
+function burst(x,y,color,n,power){
+  for(var i=0;i<n;i++){
+    var a=Math.random()*6.283,s=(0.25+Math.random()*0.75)*(power||70);
+    parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-28,life:0.45+Math.random()*0.45,t:0,
+      size:Math.random()<0.3?3:2,color:color,grav:190});
+  }
+}
+function confetti(x,y){
+  var cols=['#ff6fae','#ffd93d','#35c4d8','#5ed46a','#ff9f2e','#ffffff'];
+  for(var i=0;i<22;i++){
+    var a=Math.random()*6.283,s=32+Math.random()*82;
+    parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-44,life:0.6+Math.random()*0.5,t:0,
+      size:2,color:cols[(Math.random()*cols.length)|0],grav:165});
+  }
+}
+function popup(x,y,txt,color,big,fx){
+  fx=fx||{};
+  popups.push({x:x,y:y,text:txt,color:color||'#ffffff',t:0,big:!!big,
+    life:fx.life||0.85,mega:!!fx.mega,rainbow:!!fx.rainbow});
+}
+
+/* ---------- shooting ---------- */
+function fire(){
+  var tx=pointer.x,ty=Math.min(pointer.y,224);
+  var dx=tx-GUN.x,dy=ty-GUN.y,d=Math.hypot(dx,dy)||1;
+  var sp=430;
+  bullets.push({x:GUN.x,y:GUN.y,vx:dx/d*sp,vy:dy/d*sp,tx:tx,ty:ty,travel:0,max:d});
+  shots++;recoil=1;sfx.shoot();
+  // muzzle sparks
+  for(var i=0;i<2;i++)parts.push({x:GUN.x,y:GUN.y,vx:dx/d*50+(Math.random()-0.5)*38,vy:dy/d*50+(Math.random()-0.5)*38,life:0.12,t:0,size:2,color:'#fff3b0',grav:0});
+}
+function explodeAt(x,y){
+  burst(x,y,'#fff3b0',5,52);
+  // splash radius: forgiving & satisfying
+  var R=16,hitAny=false;
+  if(VS.active&&VS.connected){
+    var ids=[];
+    for(var i=enemies.length-1;i>=0;i--){
+      var e=enemies[i],cx=e.x+e.w/2,cy=e.y+(e.dy||0)+e.h/2;
+      var rr=R+e.w*0.34;
+      if((cx-x)*(cx-x)+(cy-y)*(cy-y)<=rr*rr){hitAny=true;if(e.id!=null)ids.push(e.id);}
+    }
+    if(ids.length)vsSend({type:'hit',ids:ids});
+    return;
+  }
+  for(var i=enemies.length-1;i>=0;i--){
+    var e=enemies[i],cx=e.x+e.w/2,cy=e.y+(e.dy||0)+e.h/2;
+    var rr=R+e.w*0.34;
+    if((cx-x)*(cx-x)+(cy-y)*(cy-y)<=rr*rr){
+      hitAny=true;
+      damage(e,i,cx,cy);
+    }
+  }
+  if(!hitAny){ /* no punishment for missing */ }
+}
+function damage(e,idx,cx,cy){
+  e.hp--;e.flash=0.09;
+  if(e.hp>0){
+    sfx.hit();shake=Math.max(shake,1);
+    burst(cx,cy,'#ffffff',6,60);
+    popup(cx,cy-15,'HIT!','#fff3b0');
+    e.x+= (cx<80?3:-3); // little knockback
+    return;
+  }
+  enemies.splice(idx,1);
+  kills++;combo++;comboTimer=2.6;
+  if(combo>maxCombo)maxCombo=combo;
+  var mult=1+Math.min(4,(combo/6)|0); // x1..x5
+  var pts=e.score*mult;
+  score+=pts;
+  confetti(cx,cy);
+  burst(cx,cy,e.gold?'#ffd93d':(e.tough?'#c4a5ff':'#ff8fab'),e.tough?26:14,e.tough?106:78);
+  popup(cx,cy-17,'+'+pts,e.gold?'#ffd93d':'#ffffff',e.tough||e.gold);
+  if(combo>0&&combo%10===0){
+    // milestone fanfare: colour escalates with the combo count, rainbow at 50+
+    var mCol=combo>=40?'#35c4d8':(combo>=30?'#8b5cf6':(combo>=20?'#ff6fae':'#ff9f2e'));
+    popup(80,72,'★ '+combo+' COMBO! ★',mCol,true,{life:1.5,mega:true,rainbow:combo>=50});
+    confetti(80,66);confetti(46,84);confetti(114,84);
+    shake=Math.max(shake,2.2);
+    sfx.gold();
+  }
+  shake=Math.max(shake,e.tough?3:1.4);
+  hitStop=Math.max(hitStop,e.tough?0.055:0.022);
+  flashT=e.tough?0.08:0.03;
+  if(e.gold)sfx.gold();else if(e.tough)sfx.big();else sfx.pop(combo);
+}
+
+/* ---------- update ---------- */
+function update(dt){
+  titleT+=dt;
+  recoil=Math.max(0,recoil-dt*9);
+  shake=Math.max(0,shake-dt*14);
+  flashT=Math.max(0,flashT-dt);
+  // particles / popups / rings always animate
+  var i,p;
+  for(i=parts.length-1;i>=0;i--){p=parts[i];p.t+=dt;if(p.t>=p.life){parts.splice(i,1);continue;}
+    p.vy+=p.grav*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}
+  for(i=popups.length-1;i>=0;i--){p=popups[i];p.t+=dt;p.y-=dt*(p.mega?13:21);if(p.t>(p.life||0.85))popups.splice(i,1);}
+
+  if(state==='result'){resultT+=dt;return;}
+  if(state!=='play')return;
+
+  elapsed+=dt;timeLeft-=dt;
+  bgmTick(dt);
+  if(timeLeft<=0){
+    timeLeft=0;
+    if(VS.active&&!VS.ended){
+      // the server's end message is authoritative; give it a moment
+      VS.endWait+=dt;
+      if(VS.endWait<3)return;
+      VS.ended=true;
+      vsOnEnd({winner:score===VS.oppScore?'draw':(score>VS.oppScore?VS.role:(VS.role==='host'?'guest':'host')),
+        scores:{host:VS.role==='host'?score:VS.oppScore,guest:VS.role==='host'?VS.oppScore:score},
+        kills:{host:VS.role==='host'?VS.myKills:VS.oppKills,guest:VS.role==='host'?VS.oppKills:VS.myKills},
+        maxCombo:{host:0,guest:0}});
+      return;
+    }
+    state='result';resultT=0;
+    if(score>best)best=score;
+    sfx.end();confetti(42,90);confetti(118,90);confetti(80,58);
+    return;
+  }
+  if(combo>0){comboTimer-=dt;if(comboTimer<=0)combo=0;}
+
+  // spawn: in versus, both players get the same server-made table
+  if(VS.active){
+    while(VS.spawnIdx<VS.spawns.length&&VS.spawns[VS.spawnIdx].at<=elapsed){
+      vsSpawnFromNet(VS.spawns[VS.spawnIdx]);VS.spawnIdx++;
+    }
+  }else{
+    var maxOn=elapsed<20?4:(elapsed<42?5:6);
+    spawnTimer-=dt;
+    if(spawnTimer<=0&&enemies.length<maxOn){
+      spawn();
+      var base=elapsed<20?1.05:(elapsed<42?0.85:0.68);
+      spawnTimer=base*(0.75+Math.random()*0.5);
+    }
+  }
+  // enemies pop up from the shelves, stay a while, then drop back down
+  for(i=enemies.length-1;i>=0;i--){
+    var e=enemies[i];e.age+=dt;e.flash=Math.max(0,e.flash-dt);e.mt+=dt;
+    if(e.mode==='up'){
+      var t=Math.min(1,e.mt/0.3);
+      var c1=1.70158,c3=c1+1;
+      var f=1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2); // easeOutBack: pops past the top, then settles
+      e.dy=(1-f)*(e.h+8);
+      if(t>=1){e.mode='stay';e.mt=0;e.dy=0;}
+    }else if(e.mode==='stay'){
+      e.dy=0;
+      if(e.mt>=e.stay){e.mode='down';e.mt=0;}
+    }else{
+      var t2=Math.min(1,e.mt/0.26);
+      e.dy=t2*t2*(e.h+8);
+      if(t2>=1){enemies.splice(i,1);continue;}
+    }
+  }
+  // firing: hold to autofire
+  fireTimer-=dt;
+  if(pointer.down&&fireTimer<=0){
+    fire();
+    fireTimer=combo>=12?0.105:0.13;
+  }
+  // bullets
+  for(i=bullets.length-1;i>=0;i--){
+    var b=bullets[i],step=Math.hypot(b.vx,b.vy)*dt;
+    b.x+=b.vx*dt;b.y+=b.vy*dt;b.travel+=step;
+    // trail
+    parts.push({x:b.x,y:b.y,vx:0,vy:10,life:0.14,t:0,size:2,color:'#ffd93d',grav:0});
+    var done=false;
+    for(var j=enemies.length-1;j>=0;j--){
+      var en=enemies[j],cx=en.x+en.w/2,cy=en.y+(en.dy||0)+en.h/2,rr=en.w*0.42+4;
+      if((cx-b.x)*(cx-b.x)+(cy-b.y)*(cy-b.y)<=rr*rr){explodeAt(b.x,b.y);done=true;break;}
+    }
+    if(done){bullets.splice(i,1);continue;}
+    if(b.travel>=b.max){explodeAt(b.tx,b.ty);bullets.splice(i,1);}
+  }
+  drawAzuki.eyeDx=pointer.x<56?-1:(pointer.x>104?1:0);
+}
+
+/* ---------- drawing ---------- */
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
+var noShadow=false;
+function text(str,x,y,size,color,align){
+  ctx.font='900 '+size+'px "Hiragino Maru Gothic ProN",sans-serif';
+  ctx.textAlign=align||'center';ctx.textBaseline='middle';
+  if(!noShadow){ctx.fillStyle='#2b183f';ctx.fillText(str,x+1,y+1);}
+  ctx.fillStyle=color||'#fff';ctx.fillText(str,x,y);
+}
+function drawBG(){
+  // booth back wall (fixed gallery — nothing scrolls)
+  var bands=['#54306e','#4c2a66','#45255e','#3e2057','#37204f'];
+  for(var i=0;i<bands.length;i++)rect(0,24+i*44,W,44,bands[i]);
+  // polka-dot stars on the wall
+  ctx.fillStyle='rgba(255,243,176,0.35)';
+  for(var gy=44;gy<230;gy+=22){
+    for(var gx=((gy/22)%2)?14:4;gx<W;gx+=28){
+      ctx.fillRect(gx,gy,2,2);
+    }
+  }
+  // twinkling sparkles
+  var tw=[[22,58],[136,50],[76,96],[148,120],[14,150],[104,160]];
+  for(var s=0;s<tw.length;s++){
+    if(((titleT*1.4+s*0.7)%2)<1.4){
+      var sx=tw[s][0],sy=tw[s][1];
+      ctx.fillStyle='#fff3b0';
+      ctx.fillRect(sx-3,sy,7,1);ctx.fillRect(sx,sy-3,1,7);
+    }
+  }
+  // gallery rails the targets slide along
+  [92,146,200].forEach(function(ry){
+    rect(0,ry,W,3,'#8a5a33');rect(0,ry,W,1,'#c98d4b');
+  });
+  // side curtains
+  rect(0,24,6,212,'#2b183f');rect(154,24,6,212,'#2b183f');
+  rect(6,24,2,212,'#ffd93d');rect(152,24,2,212,'#ffd93d');
+  // striped awning valance under the HUD
+  for(var ax=0;ax<W;ax+=16){
+    rect(ax,24,8,13,'#ff4757');rect(ax+8,24,8,13,'#fff7e6');
+    rect(ax,37,8,3,'#e03444');rect(ax+8,37,8,3,'#ffe9c9');
+  }
+}
+function drawHUD(){
+  rect(0,0,W,24,'#2b183f');
+  text('SCORE',26,7,8,'#ffb3d1');
+  text(String(score),26,17,11,'#ffffff');
+  // time bar
+  rect(58,5,48,7,'#4a2c6d');
+  var tw=Math.max(0,48*timeLeft/60);
+  rect(58,5,tw,7,timeLeft<=10?'#ff4757':'#ffd93d');
+  text(Math.ceil(timeLeft)+'',82,18,10,timeLeft<=10?'#ff8fab':'#ffffff');
+  if(combo>=2){
+    var pop=1+Math.max(0,comboTimer-2.45)*2;
+    text(combo+' COMBO',134,10,Math.round(10*pop),'#ffd93d');
+    var mult=1+Math.min(4,(combo/6)|0);
+    if(mult>1)text('x'+mult,134,20,8,'#ff8fab');
+  }
+}
+function drawCrosshair(){
+  if(state!=='play'||!pointer.down)return;
+  var x=Math.round(pointer.x),y=Math.round(Math.min(pointer.y,224));
+  var c='#ff4757';
+  rect(x-8,y-1,6,2,c);rect(x+3,y-1,6,2,c);rect(x-1,y-8,2,6,c);rect(x-1,y+3,2,6,c);
+  rect(x-1,y-1,2,2,'#ffffff');
+}
+function drawEnemy(e){
+  var bobY=Math.sin(e.age*7+e.wob)*1.2;
+  var dy=(e.dy||0)+bobY;
+  if(e.tough){
+    // purple aura blocks
+    var a=0.5+Math.sin(titleT*10)*0.5;
+    ctx.globalAlpha=0.35+a*0.3;
+    rect(e.x-4,e.y-4+dy,e.w+8,e.h+8,'#8b5cf6');
+    ctx.globalAlpha=1;
+  }
+  if(e.gold&&((titleT*8)|0)%2===0)rect(e.x-3,e.y-3+dy,e.w+6,e.h+6,'#fff3b0');
+  drawSprite(SPR[e.key],e.x,e.y+dy,e.scale,e.flash>0,e.tough?'#b388ff':(e.gold?'#ffcf3d':null));
+  // score printed on the plate the bug is holding (big plates only)
+  var cx=e.x+e.w/2,cy=e.y+dy+e.h/2;
+  if(e.w*0.30>=9)text(String(e.score),cx,cy+0.5,Math.max(7,Math.round(e.w*0.30*0.72)),'#ffffff');
+  // hp gauge for tough / 2hp
+  if(e.maxhp>1&&e.hp<e.maxhp){
+    var gw=e.w;
+    rect(e.x,e.y-7+dy,gw,5,'#2b183f');
+    rect(e.x+1,e.y-6+dy,(gw-2)*e.hp/e.maxhp,3,'#5ed46a');
+  }
+}
+function draw(){
+  ctx.setTransform(SCALE,0,0,SCALE,0,0);
+  ctx.save();
+  if(shake>0)ctx.translate(Math.round((Math.random()-0.5)*shake*2),Math.round((Math.random()-0.5)*shake*2));
+  drawBG();
+
+  if(state==='title'){
+    noShadow=true;
+    drawAzuki(0,titleT);
+    drawCounter();
+    // sample targets: a small one and a big high-value one
+    drawSprite(SPR.donut,8,190+Math.sin(titleT*2.4)*2,1.1,false,null);
+    var cb=Math.sin(titleT*2.4+1.4)*2;
+    drawSprite(SPR.cake,116,184+cb,1.6,false,null);
+    text('300',132,197+cb,10,'#ffffff');
+    rect(8,28,144,92,'#2b183f');
+    rect(11,31,138,86,'#fff7e6');
+    text('あずき',80,48,20,'#ff4757');
+    text('ドットシューター',80,70,15,'#2b183f');
+    text('★ 試作版 ★',80,88,9,'#ff9f2e');
+    if(best>0)text('BEST '+best,80,106,9,'#8b5cf6');
+    rect(14,126,132,24,'#2b183f');
+    rect(16,128,128,20,'#ffffff');
+    text('おしたところに たまがとぶよ',80,134,8,'#2b183f');
+    text('おしっぱなしで れんしゃ!',80,143,8,'#ff4757');
+    rect(14,156,132,19,'#2b183f');
+    rect(16,158,128,15,'#fff3b0');
+    text('おおきい まとほど たかとくてん!',80,166,8,'#2b183f');
+    var blink=(titleT*1.6)%1<0.72;
+    if(blink)text('タップでスタート!',80,262,12,'#ffffff');
+    noShadow=false;
+    ctx.restore();return;
+  }
+
+  // enemies
+  enemies.forEach(drawEnemy);
+  // bullets
+  bullets.forEach(function(b){
+    rect(b.x-2,b.y-2,5,5,'#ffd93d');rect(b.x-1,b.y-1,3,3,'#ffffff');
+  });
+  drawAzuki(recoil,titleT);
+  drawCounter();
+  // particles
+  parts.forEach(function(p){
+    ctx.globalAlpha=Math.max(0,1-p.t/p.life);
+    rect(p.x,p.y,p.size,p.size,p.color);
+    ctx.globalAlpha=1;
+  });
+  drawCrosshair();
+  // popups
+  popups.forEach(function(p){
+    var L=p.life||0.85;
+    ctx.globalAlpha=p.t>L-0.25?Math.max(0,1-(p.t-(L-0.25))/0.25):1;
+    var col=p.rainbow?('hsl('+Math.floor((titleT*320)%360)+',100%,60%)'):p.color;
+    var sz=p.big?13:9;
+    if(p.mega)sz=Math.round(16+Math.sin(p.t*16)*2); // pulsing fanfare size
+    text(p.text,p.x,p.y,sz,col);
+    ctx.globalAlpha=1;
+  });
+  if(flashT>0){ctx.globalAlpha=flashT*2.2;rect(0,0,W,H,'#ffffff');ctx.globalAlpha=1;}
+  drawHUD();
+
+  if(state==='play'&&VS.active){
+    rect(104,26,54,13,'#2b183f');
+    text('あいて '+VS.oppScore,131,33,8,'#35c4d8');
+  }
+  if(state==='result'&&!VS.active){
+    ctx.globalAlpha=0.55;rect(0,0,W,H,'#2b183f');ctx.globalAlpha=1;
+    rect(12,40,136,132,'#2b183f');
+    rect(15,43,130,126,'#fff7e6');
+    text('タイムアップ!',80,56,13,'#ff4757');
+    text('SCORE',80,76,8,'#8b5cf6');
+    text(String(score),80,94,22,'#2b183f');
+    // rank stamp
+    var sc=Math.min(1,resultT*3),rs=Math.round(34*sc);
+    if(rs>4){
+      ctx.save();ctx.translate(126,82);ctx.rotate(0.22);
+      rect(-15,-15,30,30,'#ff4757');rect(-13,-13,26,26,'#fff7e6');
+      text(rank(),0,1,rs,'#ff4757');ctx.restore();
+    }
+    text('たおした '+kills+' こ',80,120,10,'#2b183f');
+    text('さいだい '+maxCombo+' COMBO',80,136,10,'#2b183f');
+    text('BEST '+best,80,154,9,'#ff9f2e');
+    if(resultT>0.7&&(titleT*1.6)%1<0.75)text('タップでもういちど!',80,262,12,'#ffffff');
+  }
+  ctx.restore();
+}
+
+/* ---------- input ---------- */
+function toGame(ev){
+  var r=cv.getBoundingClientRect();
+  return {x:(ev.clientX-r.left)/r.width*W,y:(ev.clientY-r.top)/r.height*H};
+}
+cv.addEventListener('pointerdown',function(ev){
+  ev.preventDefault();
+  var p=toGame(ev);
+  audio();
+  if(state==='title'){return;}
+  if(state==='result'){return;}
+  pointer.down=true;pointer.id=ev.pointerId;pointer.x=p.x;pointer.y=p.y;fireTimer=0;
+});
+cv.addEventListener('pointermove',function(ev){
+  if(!pointer.down||ev.pointerId!==pointer.id)return;
+  ev.preventDefault();
+  var p=toGame(ev);pointer.x=p.x;pointer.y=p.y;
+});
+function endPointer(ev){
+  if(ev.pointerId===pointer.id){pointer.down=false;pointer.id=null;}
+}
+cv.addEventListener('pointerup',endPointer);
+cv.addEventListener('pointercancel',endPointer);
+cv.addEventListener('contextmenu',function(ev){ev.preventDefault();});
+
+
+/* ---------- versus (online 2P) ---------- */
+var VS={ws:null,role:null,code:null,color:'#ff4757',oppColor:'#35c4d8',active:false,connected:false,
+  spawns:[],spawnIdx:0,oppScore:0,oppKills:0,myKills:0,ended:false,endWait:0,peerHere:false};
+var ROWLEN={donut:17,candy:18,gummy:18,choco:16,cake:16};
+function $(id){return document.getElementById(id);}
+var toastTimer=null;
+function toast(msg,ms){
+  var t=$('toast');t.textContent=msg;t.classList.remove('hidden');
+  if(toastTimer)clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.add('hidden');},ms||2600);
+}
+function vsSend(o){
+  if(VS.ws&&VS.ws.readyState===1)VS.ws.send(JSON.stringify(o));
+}
+function vsConnect(room){
+  var proto=location.protocol==='https:'?'wss:':'ws:';
+  var ws=new WebSocket(proto+'//'+location.host+'/api/versus?room='+encodeURIComponent(room));
+  VS.ws=ws;
+  ws.onopen=function(){VS.connected=true;};
+  ws.onclose=function(){
+    VS.connected=false;
+    if(state==='play'&&!VS.ended)toast('つうしんが きれました。このまま さいごまで あそべます');
+    if(!VS.role)$('lobbyMsg').textContent='つうしんできませんでした';
+  };
+  ws.onerror=function(){};
+  ws.onmessage=function(ev){
+    var m;try{m=JSON.parse(ev.data);}catch(e){return;}
+    vsOnMessage(m);
+  };
+}
+function vsOnMessage(m){
+  if(m.type==='created'||m.type==='joined'){
+    VS.role=m.role;VS.code=m.code;VS.color=m.color;
+    VS.oppColor=(m.role==='host')?'#35c4d8':'#ff4757';
+    $('lobbyMain').classList.add('hidden');
+    $('lobbyWait').classList.remove('hidden');
+    $('roomCode').textContent=m.code;
+    if(m.role==='guest'){$('waitMsg').textContent='ホストの スタートを まっているよ…';}
+    return;
+  }
+  if(m.type==='peerJoined'){
+    VS.peerHere=true;
+    $('waitMsg').textContent='あいてが きたよ!';
+    if(VS.role==='host')$('startBtn').classList.remove('hidden');
+    return;
+  }
+  if(m.type==='peerLeft'){
+    VS.peerHere=false;VS.connected=false;
+    if(state==='play'&&!VS.ended)toast('あいての つうしんが きれました');
+    return;
+  }
+  if(m.type==='start'){
+    VS.spawns=m.spawns||[];VS.spawnIdx=0;
+    VS.active=true;VS.ended=false;VS.endWait=0;VS.oppScore=0;VS.oppKills=0;VS.myKills=0;
+    $('lobby').classList.add('hidden');
+    $('vsResult').classList.add('hidden');
+    startGame();
+    return;
+  }
+  if(m.type==='hp'){
+    for(var i=0;i<enemies.length;i++){
+      var e=enemies[i];
+      if(e.id===m.id){e.hp=m.hp;e.flash=0.09;
+        if(m.by===VS.role){sfx.hit();popup(e.x+e.w/2,e.y+(e.dy||0)+e.h/2-15,'HIT!','#fff3b0');}
+        break;}
+    }
+    return;
+  }
+  if(m.type==='killed'){
+    vsOnKilled(m);
+    return;
+  }
+  if(m.type==='end'){
+    vsOnEnd(m);
+    return;
+  }
+}
+function vsSpawnFromNet(d){
+  var rows=SPR[d.key];
+  var e={id:d.id,key:d.key,score:d.score,hp:d.hp,maxhp:d.hp,scale:d.scale,tough:d.tough,gold:d.gold};
+  e.w=rows[0].length*e.scale;e.h=rows.length*e.scale;
+  e.y=d.rail+3-e.h;e.x=d.x;
+  e.mode='up';e.mt=0;e.dy=e.h+8;e.stay=d.stay;
+  e.flash=0;e.age=0;e.wob=(d.id*1.7)%6.28;
+  enemies.push(e);
+}
+function vsOnKilled(m){
+  var idx=-1,e=null;
+  for(var i=0;i<enemies.length;i++){if(enemies[i].id===m.id){idx=i;e=enemies[i];break;}}
+  var mine=(m.by===VS.role);
+  if(mine){score=m.scores[VS.role];VS.myKills++;}
+  else{VS.oppScore=m.scores[m.by];VS.oppKills++;}
+  if(!e)return;
+  var cx=e.x+e.w/2,cy=e.y+(e.dy||0)+e.h/2;
+  enemies.splice(idx,1);
+  var killerColor=mine?VS.color:VS.oppColor;
+  burst(cx,cy,killerColor,e.tough?26:14,e.tough?106:78);
+  confetti(cx,cy);
+  if(mine){
+    combo=m.combo;comboTimer=2.6;if(m.maxCombo>maxCombo)maxCombo=m.maxCombo;
+    popup(cx,cy-17,'+'+m.pts,e.gold?'#ffd93d':'#ffffff',e.tough||e.gold);
+    if(combo>0&&combo%10===0){
+      var mCol=combo>=40?'#35c4d8':(combo>=30?'#8b5cf6':(combo>=20?'#ff6fae':'#ff9f2e'));
+      popup(80,72,'★ '+combo+' COMBO! ★',mCol,true,{life:1.5,mega:true,rainbow:combo>=50});
+      confetti(80,66);confetti(46,84);confetti(114,84);
+      shake=Math.max(shake,2.2);sfx.gold();
+    }
+    shake=Math.max(shake,e.tough?3:1.4);
+    hitStop=Math.max(hitStop,e.tough?0.055:0.022);
+    flashT=e.tough?0.08:0.03;
+    if(e.gold)sfx.gold();else if(e.tough)sfx.big();else sfx.pop(combo);
+  }else{
+    popup(cx,cy-17,'とられた!','#35c4d8',e.tough);
+    shake=Math.max(shake,1);
+    sfx.hit();
+  }
+}
+function vsOnEnd(m){
+  VS.ended=true;state='result';resultT=0;
+  if(score>best)best=score;
+  sfx.end();
+  var mine=m.scores[VS.role],opp=m.scores[VS.role==='host'?'guest':'host'];
+  score=mine;VS.oppScore=opp;
+  $('vsMyScore').textContent=String(mine);
+  $('vsOppScore').textContent=String(opp);
+  $('vsResultTitle').textContent=(m.winner==='draw')?'ひきわけ!':(m.winner===VS.role?'かち!':'まけ…');
+  $('vsResultDetail').textContent='たおした '+m.kills[VS.role]+' こ / あいて '+m.kills[VS.role==='host'?'guest':'host']+' こ';
+  $('rematchMsg').textContent='';
+  $('vsResult').classList.remove('hidden');
+}
+$('createBtn').addEventListener('click',function(){
+  audio();$('lobbyMsg').textContent='へやを つくっているよ…';
+  vsConnect('new');
+});
+$('joinBtn').addEventListener('click',function(){
+  audio();
+  var code=($('codeInput').value||'').replace(/[^0-9]/g,'');
+  if(code.length!==4){$('lobbyMsg').textContent='4けたの コードを いれてね';return;}
+  $('lobbyMsg').textContent='へやを さがしているよ…';
+  vsConnect(code);
+});
+$('startBtn').addEventListener('click',function(){vsSend({type:'start'});});
+$('rematchBtn').addEventListener('click',function(){
+  $('rematchMsg').textContent='あいてを まっているよ…';
+  vsSend({type:'rematch'});
+});
+
+/* ---------- main loop ---------- */
+var last=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(hitStop>0){hitStop-=dt;dt*=0.12;}
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

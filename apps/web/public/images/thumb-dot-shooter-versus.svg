@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270">
+  <rect width="480" height="270" fill="#45255e"/>
+  <rect width="480" height="46" fill="#2b183f"/>
+  <g fill="#fff3b0" opacity="0.5">
+    <rect x="30" y="70" width="6" height="6"/><rect x="440" y="80" width="6" height="6"/>
+    <rect x="90" y="120" width="6" height="6"/><rect x="390" y="140" width="6" height="6"/>
+    <rect x="200" y="66" width="6" height="6"/><rect x="300" y="110" width="6" height="6"/>
+  </g>
+  <rect x="0" y="118" width="480" height="7" fill="#8a5a33"/>
+  <rect x="0" y="196" width="480" height="7" fill="#8a5a33"/>
+  <!-- target bug left (pink donut holding a target plate) -->
+  <g>
+    <circle cx="110" cy="86" r="30" fill="#ff8fab" stroke="#2b183f" stroke-width="5"/>
+    <circle cx="110" cy="86" r="21" fill="#ffffff"/>
+    <circle cx="110" cy="86" r="13" fill="#ff4757"/>
+    <circle cx="110" cy="86" r="6" fill="#ffffff"/>
+    <circle cx="98" cy="72" r="4" fill="#2b183f"/><circle cx="122" cy="72" r="4" fill="#2b183f"/>
+  </g>
+  <!-- target bug right (cake holding a target plate) -->
+  <g>
+    <circle cx="370" cy="164" r="34" fill="#ffe3ec" stroke="#2b183f" stroke-width="5"/>
+    <circle cx="370" cy="164" r="24" fill="#ffffff"/>
+    <circle cx="370" cy="164" r="15" fill="#35c4d8"/>
+    <circle cx="370" cy="164" r="7" fill="#ffffff"/>
+    <circle cx="356" cy="148" r="4" fill="#2b183f"/><circle cx="384" cy="148" r="4" fill="#2b183f"/>
+  </g>
+  <!-- VS badge -->
+  <g transform="rotate(-8 240 128)">
+    <rect x="188" y="102" width="104" height="52" fill="#ffd93d" stroke="#2b183f" stroke-width="5"/>
+    <text x="240" y="141" font-family="sans-serif" font-size="36" font-weight="900" fill="#ff4757" text-anchor="middle">VS</text>
+  </g>
+  <!-- azuki face + blaster along the bottom -->
+  <rect x="0" y="238" width="480" height="32" fill="#fff7e6"/>
+  <rect x="0" y="238" width="480" height="5" fill="#2b183f"/>
+  <g>
+    <rect x="52" y="196" width="16" height="34" rx="7" fill="#4a2c17"/>
+    <rect x="104" y="196" width="16" height="34" rx="7" fill="#4a2c17"/>
+    <circle cx="86" cy="212" r="24" fill="#4a2c17"/>
+    <circle cx="76" cy="206" r="4.5" fill="#241118"/><circle cx="96" cy="206" r="4.5" fill="#241118"/>
+    <ellipse cx="86" cy="220" rx="10" ry="7" fill="#d9a05b"/>
+    <ellipse cx="86" cy="216" rx="5" ry="4" fill="#241118"/>
+  </g>
+  <g>
+    <rect x="330" y="212" width="86" height="20" rx="6" fill="#35c4d8" stroke="#2b183f" stroke-width="4"/>
+    <rect x="330" y="212" width="86" height="8" rx="4" fill="#ff6fae"/>
+    <rect x="410" y="209" width="14" height="26" rx="4" fill="#ffd93d" stroke="#2b183f" stroke-width="4"/>
+  </g>
+  <text x="240" y="32" font-family="sans-serif" font-size="24" font-weight="900" fill="#ffffff" text-anchor="middle">あずきドットシューター対戦</text>
+</svg>

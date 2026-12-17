@@ -1,15 +1,1 @@
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "azuki-games",
-  "main": "src/worker.ts",
-  "compatibility_date": "2026-12-15",
-  "assets": {
-    "directory": "apps/web/dist",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/apple-touch-icon.png", "/favicon.png", "/icons/*"]
-  },
-  "observability": {
-    "enabled": true
-  }
-}
+{"$schema":"node_modules/wrangler/config-schema.json","assets":{"binding":"ASSETS","directory":"apps/web/dist","not_found_handling":"single-page-application","run_worker_first":["/api/*","/apple-touch-icon.png","/favicon.png","/icons/*"]},"compatibility_date":"2026-12-15","durable_objects":{"bindings":[{"class_name":"VersusRoom","name":"VERSUS_ROOM"}]},"main":"src/worker.ts","migrations":[{"new_sqlite_classes":["VersusRoom"],"tag":"v1"}],"name":"azuki-games","observability":{"enabled":true}}
