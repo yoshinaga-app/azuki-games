@@ -57,4 +57,12 @@ export const games: GameDefinition[] = [
     image: '/images/thumb-coin.svg',
     published: true,
   },
+  {
+    id: 'azuki-sweet-shooter',
+    title: 'あずきスウィートシューター',
+    description:
+      'お菓子の車で4つのエリアを巡り、バグ化したお菓子を相棒の弾で元に戻そう。最後はキャンディ大王戦！',
+    image: '/images/thumb-sweet-shooter.svg',
+    published: true,
+  },
 ];

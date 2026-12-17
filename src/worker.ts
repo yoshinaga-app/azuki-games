@@ -31,6 +31,7 @@ const KNOWN_GAMES: Record<string, { title: string; description: string }> = {
   'azuki-block': { title: 'あずきブロック', description: '落下型ブロックパズル。' },
   'azuki-coin': { title: 'あずきコイン落とし', description: 'コインプッシャー＋スロット。' },
   'azuki-shooter': { title: 'あずきシューター', description: 'ライドで5つのエリアを巡る長押し連射シューティング。' },
+  'azuki-sweet-shooter': { title: 'あずきスウィートシューター', description: 'お菓子の国を巡る相棒シューティング。' },
 };
 
 async function handleScores(request: Request, env: Env): Promise<Response> {
