@@ -172,6 +172,8 @@
   .stageList .row { display:flex; justify-content:space-between; gap:10px; font-size:13.5px; font-weight:800;
     background:rgba(255,253,247,.75); border:1.5px solid #e9d7b8; border-radius:10px; padding:5px 11px; }
   .stageList .row b { font-variant-numeric:tabular-nums; color:#c2452d; }
+
+  /* ---------- versus result ---------- */
   .versus { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; margin-top:12px; }
   .versus .vsBox { background:#fffdf7; border:2.5px solid #4a2f22; border-radius:16px; padding:9px 6px 8px; }
   .versus .vsBox.win { background:#ffd166; box-shadow:0 4px 0 #4a2f22; }
@@ -234,7 +236,7 @@
     <canvas id="game"></canvas>
     <div id="banner"><span class="bSub" id="bannerSub"></span><div class="bMain" id="bannerMain"></div><div class="bNote" id="bannerNote"></div></div>
 
-        <div class="overlay show" id="titleOverlay">
+    <div class="overlay show" id="titleOverlay">
       <div class="card" id="lobbyMain">
         <div class="kicker">2にん対戦ライドシューティング</div>
         <h1>あずきシューター対戦</h1>
@@ -265,9 +267,6 @@
       </div>
     </div>
 
-<div id="countOverlay"><div id="countNum">3</div></div>
-    <div id="toast" class="hidden"></div>
-
     <div class="overlay" id="pauseOverlay">
       <div class="card">
         <div class="kicker">ひと休み</div>
@@ -283,6 +282,8 @@
     <div class="overlay" id="resultOverlay">
       <div class="card" id="resultCard"></div>
     </div>
+    <div id="countOverlay"><div id="countNum">3</div></div>
+    <div id="toast" class="hidden"></div>
   </div>
 </div>
 <script>
@@ -317,7 +318,7 @@ var STAGES = [
     targets: [
       { kind: "star", pts: 200, r: 28, w: 3.4 }, { kind: "bone", pts: 300, r: 25, w: 2.6 },
       { kind: "gem", pts: 500, r: 22, w: 2 }, { kind: "rocket", pts: 1000, r: 20, w: 1.1 } ] },
-  { name: "ペンギン海賊団の入り江", sub: "STAGE 3", note: "樽は3回当てると800点。ペンペンに注意", time: 20, spawn: 0.54, max: 6, speed: 1.05,
+  { name: "ペンギン海賊団の入り江", sub: "STAGE 3", note: "樽は3回当てると800点", time: 20, spawn: 0.54, max: 6, speed: 1.05,
     sky: ["#7fc8d8", "#eaf6e3"], hill: "#5b9a8a", ground: "#eed9a8",
     targets: [
       { kind: "coin", pts: 200, r: 27, w: 3.4 }, { kind: "shell", pts: 300, r: 26, w: 2.6 },
@@ -338,8 +339,6 @@ var STAGES = [
 /* ================= 状態 ================= */
 var state = "title"; // title / ready / play / move / result / paused
 var prevState = "play";
-var mode = "solo";   // solo / versus
-var player = 1;
 var results = [];    // {score, stageScores, maxCombo, hits, shots}
 var stageIdx = 0, stageTime = 0, stateT = 0;
 var score = 0, stageScores = [], combo = 0, maxCombo = 0, comboT = 0;
@@ -350,10 +349,8 @@ var aim = { x: 195, y: 240, seen: false };
 /* 長押し連射 */
 var FIRE_INTERVAL = 1 / 7; /* 毎秒7発 */
 var firing = false, activePointer = null, fireT = 0, muzzleT = 0;
-var penguinGraceUntil = -9; /* 誤射直後の短い猶予（連続ペナルティ防止） */
 function stopFiring() { firing = false; activePointer = null; fireT = 0; }
 var moveFrom = 0, lastCountSec = -1;
-var stagePlayT = 0;
 
 var el = {};
 ["scoreVal","whoLabel","stageSub","stageName","timeBar","comboVal","multVal","comboBox",
@@ -944,21 +941,6 @@ function drawTarget(tg, t) {
   var x = tg.x, y = tg.y + Math.sin(t * tg.bobF + tg.seed) * tg.bobA;
   tg.drawX = x; tg.drawY = y;
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y);
-  if (tg.kind === "penguin") {
-    ellipse(x, y + tg.r * 0.82, tg.r * 1.05, tg.r * 0.34, 0, "#f0a8bc");
-    ellipse(x, y + tg.r * 0.74, tg.r * 0.92, tg.r * 0.28, 0, "#f7c3d2");
-    drawPenguin(x, y, tg.r / 21, t);
-    if (elapsed < penguinGraceUntil) {
-      /* 誤射直後の猶予中はピンクの輪で「今はセーフ」を知らせる */
-      ctx.save(); ctx.globalAlpha = 0.55 + Math.sin(t * 10) * 0.2;
-      ctx.strokeStyle = "#e58aa0"; ctx.lineWidth = 3.5; ctx.setLineDash([7, 6]);
-      ctx.beginPath(); ctx.arc(x, y, tg.r + 7, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
-    var hy = y - tg.r - 12 + Math.sin(t * 4 + tg.seed) * 2.5;
-    heartPath(x, hy, 8); ctx.fillStyle = "#e85d7f"; ctx.fill();
-    ctx.strokeStyle = "#fff8ec"; ctx.lineWidth = 2; ctx.stroke();
-  } else {
     /* 的のプレート */
     ctx.save();
     ctx.shadowColor = "rgba(36,26,22,.35)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
@@ -983,7 +965,6 @@ function drawTarget(tg, t) {
     ctx.strokeStyle = "#fffaf0"; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = "#fff8ec"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, x, y + tg.r + 1);
-  }
   ctx.restore();
 }
 
@@ -1097,9 +1078,11 @@ function resetRun() {
   score = 0; stageScores = [0, 0, 0, 0, 0]; combo = 0; maxCombo = 0; comboT = 0;
   hits = 0; shots = 0; fever = 0; feverT = 0; stageIdx = 0;
   targets = []; particles = []; popups = []; rings = []; tracers = []; mood = 0;
-  penguinGraceUntil = -9; stopFiring();
+  stopFiring();
 }
-function beginMatch() {
+function startGame() {
+  initAudio();
+  results = [];
   el.titleOverlay.classList.remove("show");
   el.resultOverlay.classList.remove("show");
   resetRun();
@@ -1110,7 +1093,7 @@ function beginStage(idx, first) {
   stageTime = STAGES[idx].time;
   targets = []; spawnT = 0.35; lastCountSec = -1; fireT = 0;
   stagePlayT = 0; VS.spawnPtr = 0;
-  VS.stageSpawns = VS.spawns.filter(function (s) { return s.stage === idx; });
+  VS.stageSpawns = VS.spawns.filter(function (sv) { return sv.stage === idx; });
   state = "ready"; stateT = first ? 2.1 : 1.5;
   showBanner(STAGES[idx].sub, STAGES[idx].name, STAGES[idx].note);
   sfx.jingle();
@@ -1148,7 +1131,43 @@ function stageRows(r) {
   }).join("");
 }
 
+
+function goTitle() {
+  window.location.reload();
+}
+
 /* ================= 的の出現 ================= */
+function spawnTarget() {
+  var st = STAGES[stageIdx];
+  var roll = Math.random();
+  var def;
+  if (roll < 0.028) {
+    def = { kind: "paw", pts: 2000, r: 19 };
+  } else {
+    var totalW = st.targets.reduce(function (s, d) { return s + d.w; }, 0);
+    var pickW = Math.random() * totalW;
+    def = st.targets[0];
+    for (var i = 0; i < st.targets.length; i++) {
+      pickW -= st.targets[i].w;
+      if (pickW <= 0) { def = st.targets[i]; break; }
+    }
+  }
+  var margin = def.r + 8;
+  var x = rand(margin, W - margin);
+  var y = rand(64 + def.r * 0.4, H - 168);
+  var fast = def.pts >= 1000 || def.kind === "paw";
+  var ang = rand(0, Math.PI * 2);
+  var spd = (fast ? rand(46, 78) : rand(8, 34)) * st.speed;
+  targets.push({
+    kind: def.kind, pts: def.pts, r: def.r,
+    hp: def.hp || 1, maxHp: def.hp || 1,
+    x: x, y: y, drawX: x, drawY: y,
+    vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd * 0.55,
+    age: 0, life: fast ? rand(1.9, 2.5) : rand(2.6, 3.8),
+    bobF: rand(2, 3.6), bobA: rand(3, 8), seed: rand(0, 20)
+  });
+}
+
 /* ================= 射撃 ================= */
 function burst(x, y, n, cols) {
   for (var i = 0; i < n; i++) {
@@ -1196,21 +1215,7 @@ function shoot(x, y, auto) {
 /* ================= 更新 ================= */
 function update(dt) {
   elapsed += dt;
-  if (VS.countAt > 0) {
-    var remain = VS.countAt - Date.now();
-    if (remain <= 0) {
-      VS.countAt = 0;
-      document.getElementById("countOverlay").classList.remove("show");
-      beginMatch();
-    } else {
-      var n = Math.max(1, Math.min(3, Math.ceil(remain / 1000)));
-      if (n !== VS.countShown) {
-        VS.countShown = n;
-        document.getElementById("countNum").textContent = String(n);
-        sfx.count();
-      }
-    }
-  }
+  if (VS.counting) vsTickCountdown();
   recoil = Math.max(0, recoil - dt * 7);
   if (moodT > 0) { moodT -= dt; if (moodT <= 0) mood = 0; }
   particles = particles.filter(function (p) {
@@ -1396,10 +1401,35 @@ window.addEventListener("pointercancel", releasePointer);
 window.addEventListener("blur", stopFiring);
 canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
+document.getElementById("createBtn").addEventListener("click", function () {
+  initAudio();
+  document.getElementById("lobbyMsg").textContent = "へやを つくっているよ…";
+  vsConnect("new");
+});
+document.getElementById("joinBtn").addEventListener("click", function () {
+  initAudio();
+  var code = (document.getElementById("codeInput").value || "").replace(/[^0-9]/g, "");
+  if (code.length !== 4) { document.getElementById("lobbyMsg").textContent = "4けたの コードを いれてね"; return; }
+  document.getElementById("lobbyMsg").textContent = "へやを さがしているよ…";
+  vsConnect(code);
+});
+document.getElementById("startBtn").addEventListener("click", function () { vsSend({ type: "start" }); });
+
+document.getElementById("resumeBtn").addEventListener("click", function () {
+  initAudio();
+  el.pauseOverlay.classList.remove("show");
+  if (state === "paused") state = prevState;
+});
+document.getElementById("quitBtn").addEventListener("click", goTitle);
+
+
+
 /* ================= 対戦（オンライン2P） ================= */
+var stagePlayT = 0;
 var VS = { ws: null, role: null, code: null, active: false, connected: false,
   spawns: [], stageSpawns: [], spawnPtr: 0, endMsg: null, endFallback: null,
-  countAt: 0, countShown: 0, peerHere: false, myKills: 0, lastMilestone: 0 };
+  counting: false, countStart: 0, countShown: 0, countFallback: null,
+  peerHere: false, myKills: 0, lastMilestone: 0 };
 var toastTimer = null;
 function toast(msg, ms) {
   var t = document.getElementById("toast");
@@ -1425,6 +1455,40 @@ function vsConnect(room) {
     var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     vsOnMessage(m);
   };
+}
+function vsBeginCountdown() {
+  /* 端末側で数える方式: サーバーの開始時刻と端末の時計のずれに影響されない */
+  VS.counting = true;
+  VS.countStart = performance.now();
+  VS.countShown = 0;
+  document.getElementById("countNum").textContent = "3";
+  document.getElementById("countOverlay").classList.add("show");
+  if (VS.countFallback) clearTimeout(VS.countFallback);
+  VS.countFallback = setTimeout(vsForceBegin, 6000); /* 保険: 進まなくても必ず始まる */
+}
+function vsTickCountdown() {
+  var ms = performance.now() - VS.countStart;
+  if (ms >= 3200) { vsForceBegin(); return; }
+  var n = 3 - Math.floor(ms / 1000);
+  if (n < 1) n = 1;
+  if (n !== VS.countShown) {
+    VS.countShown = n;
+    document.getElementById("countNum").textContent = String(n);
+    sfx.count();
+  }
+}
+function vsForceBegin() {
+  if (!VS.counting) return;
+  VS.counting = false;
+  if (VS.countFallback) { clearTimeout(VS.countFallback); VS.countFallback = null; }
+  document.getElementById("countOverlay").classList.remove("show");
+  beginMatch();
+}
+function beginMatch() {
+  el.titleOverlay.classList.remove("show");
+  el.resultOverlay.classList.remove("show");
+  resetRun();
+  beginStage(0, true);
 }
 function vsOnMessage(m) {
   if (m.type === "created" || m.type === "joined") {
@@ -1452,9 +1516,7 @@ function vsOnMessage(m) {
     if (VS.endFallback) { clearTimeout(VS.endFallback); VS.endFallback = null; }
     el.titleOverlay.classList.remove("show");
     el.resultOverlay.classList.remove("show");
-    VS.countAt = m.startAt; VS.countShown = 0;
-    document.getElementById("countNum").textContent = "3";
-    document.getElementById("countOverlay").classList.add("show");
+    vsBeginCountdown();
     return;
   }
   if (m.type === "hp") {
@@ -1534,27 +1596,60 @@ function vsOnKilled(m) {
     sfx.miss();
   }
 }
-document.getElementById("createBtn").addEventListener("click", function () {
-  initAudio();
-  document.getElementById("lobbyMsg").textContent = "へやを つくっているよ…";
-  vsConnect("new");
-});
-document.getElementById("joinBtn").addEventListener("click", function () {
-  initAudio();
-  var code = (document.getElementById("codeInput").value || "").replace(/[^0-9]/g, "");
-  if (code.length !== 4) { document.getElementById("lobbyMsg").textContent = "4けたの コードを いれてね"; return; }
-  document.getElementById("lobbyMsg").textContent = "へやを さがしているよ…";
-  vsConnect(code);
-});
-document.getElementById("startBtn").addEventListener("click", function () { vsSend({ type: "start" }); });
+function showEndWaiting() {
+  el.resultCard.innerHTML =
+    '<div class="kicker">ライド終了</div>' +
+    '<p class="lead">けっかを しゅうけい中…</p>';
+  el.resultOverlay.classList.add("show");
+}
+function showVsFallback() {
+  el.resultCard.innerHTML =
+    '<div class="kicker">ライド終了</div>' +
+    '<div class="finalScore"><small>あなたの SCORE</small><b>' + fmt(score) + '</b><span class="unit">点</span></div>' +
+    '<p class="lead">あいての けっかを うけとれませんでした</p>' +
+    '<div class="btnRow"><button class="btn" id="titleBtn">タイトルにもどる</button></div>';
+  el.resultOverlay.classList.add("show");
+  var tb = document.getElementById("titleBtn");
+  if (tb) tb.addEventListener("click", goTitle);
+}
+function showVsResult(m) {
+  var me = VS.role === "guest" ? "guest" : "host";
+  var op = me === "host" ? "guest" : "host";
+  var myScore = m.scores[me], opScore = m.scores[op];
+  var draw = m.winner === "draw";
+  var iWin = m.winner === me;
+  var msg = draw ? "ひきわけ！" : (iWin ? "あなたの かち！" : "あいての かち");
+  var html =
+    '<div class="kicker">たいせん けっか</div>' +
+    '<div class="versus">' +
+      '<div class="vsBox' + (iWin ? " win" : "") + '"><small>あなた</small><b>' + fmt(myScore) + '</b></div>' +
+      '<div class="vs">VS</div>' +
+      '<div class="vsBox' + (!draw && !iWin ? " win" : "") + '"><small>あいて</small><b>' + fmt(opScore) + '</b></div>' +
+    '</div>' +
+    '<div class="winMsg">' + msg + '</div>' +
+    '<div class="stats">' +
+      '<div class="stat"><small>当てた的（あなた）</small><b>' + m.kills[me] + '</b></div>' +
+      '<div class="stat"><small>最大コンボ（あなた）</small><b>' + m.maxCombo[me] + '</b></div>' +
+    '</div>' +
+    '<div class="stageList">' + stageRows({ stageScores: m.stageScores[me] }) + '</div>' +
+    '<div class="btnRow">';
+  if (VS.role === "host") {
+    html += '<button class="btn" id="rematchBtn">もういちど たたかう</button>';
+  } else {
+    html += '<p class="lead">もういちど たたかうときは、ホストが スタートを おしてね</p>';
+  }
+  html += '<button class="btn ghost" id="titleBtn">タイトルにもどる</button></div>';
+  el.resultCard.innerHTML = html;
+  el.resultOverlay.classList.add("show");
+  var rb = document.getElementById("rematchBtn");
+  if (rb) rb.addEventListener("click", function () {
+    rb.disabled = true; rb.textContent = "あいてを まっているよ…";
+    vsSend({ type: "start" });
+  });
+  var tb = document.getElementById("titleBtn");
+  if (tb) tb.addEventListener("click", goTitle);
+}
 
-/* 対戦は両者同時進行のためポーズなし（ボタンも非表示） */
-document.getElementById("resumeBtn").addEventListener("click", function () {
-  initAudio();
-  el.pauseOverlay.classList.remove("show");
-  if (state === "paused") state = prevState;
-});
-document.getElementById("quitBtn").addEventListener("click", goTitle);
 /* ================= 起動 ================= */
 resize();
 requestAnimationFrame(function () { resize(); updateHud(); });
