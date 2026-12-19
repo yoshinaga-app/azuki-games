@@ -95,6 +95,8 @@ interface PlayerStats {
   combo: number;
   maxCombo: number;
   kills: number;
+  shots: number;
+  hits: number;
   lastComboAt: number;
   fever: number; // gauge 0..100
   feverUntil: number; // epoch ms, 0 when inactive
@@ -267,7 +269,7 @@ function generateSpaceSpawns(): SpawnEntry[] {
 
 function freshStats(): PlayerStats {
   return {
-    score: 0, combo: 0, maxCombo: 0, kills: 0, lastComboAt: 0,
+    score: 0, combo: 0, maxCombo: 0, kills: 0, shots: 0, hits: 0, lastComboAt: 0,
     fever: 0, feverUntil: 0, stageScores: [0, 0, 0, 0, 0],
   };
 }
@@ -435,6 +437,8 @@ export class ShooterVersusRoom {
       score: st.score,
       combo: st.combo,
       maxCombo: st.maxCombo,
+      shots: st.shots,
+      hits: st.hits,
       fever: active ? 100 : Math.round(st.fever),
       feverLeft: active ? Math.round(((st.feverUntil - now) / 1000) * 10) / 10 : 0,
     });
@@ -461,6 +465,13 @@ export class ShooterVersusRoom {
       }
       return;
     }
+    if (msg.type === 'shot' && this.playing) {
+      const nowS = Date.now();
+      if (nowS >= this.startAt && nowS <= this.startAt + this.totalSeconds() * 1000 + 500) {
+        this.stats[role].shots++;
+      }
+      return;
+    }
     if (msg.type === 'hit' && this.playing) {
       const now = Date.now();
       if (now < this.startAt || now > this.startAt + this.totalSeconds() * 1000 + 500) return;
@@ -483,6 +494,7 @@ export class ShooterVersusRoom {
       if (target.kind === 'boss') {
         if (target.hp > 0) {
           const pts = 10 * mult;
+          st.hits++;
           st.score += pts;
           st.stageScores[target.stage] += pts;
           this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts });
@@ -493,6 +505,7 @@ export class ShooterVersusRoom {
         // Co-op boss down: BOTH players receive the same flat bonus.
         target.dead = true;
         this.bossDown = true;
+        st.hits++;
         st.kills++;
         for (const r of ['host', 'guest'] as const) {
           this.stats[r].score += BOSS_BONUS;
@@ -512,7 +525,7 @@ export class ShooterVersusRoom {
           { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'star', pts: 300, r: 24 },
         ];
         let fi = 0;
-        for (let t = tNow + 0.3; t < stageTime - 0.2; t += 0.45) {
+        for (let t = tNow + 0.3; t < stageTime - 0.2; t += 0.1) {
           bonus.push(spaceSpawn(this.nextId++, BOSS_STAGE, t, festKinds[fi++ % festKinds.length], 1.15));
         }
         for (const b of bonus) {
@@ -526,6 +539,7 @@ export class ShooterVersusRoom {
       }
       if (target.hp > 0) {
         // barrel chip: small points for every hit, like the solo game
+        st.hits++;
         const pts = 100 * mult;
         st.score += pts;
         st.stageScores[target.stage] += pts;
@@ -535,6 +549,7 @@ export class ShooterVersusRoom {
         return;
       }
       target.dead = true;
+      st.hits++;
       const pts = target.pts * mult;
       st.score += pts;
       st.stageScores[target.stage] += pts;
@@ -570,6 +585,8 @@ export class ShooterVersusRoom {
       winner,
       scores: { host: host.score, guest: guest.score },
       kills: { host: host.kills, guest: guest.kills },
+      shots: { host: host.shots, guest: guest.shots },
+      hits: { host: host.hits, guest: guest.hits },
       maxCombo: { host: host.maxCombo, guest: guest.maxCombo },
       stageScores: { host: host.stageScores, guest: guest.stageScores },
     });

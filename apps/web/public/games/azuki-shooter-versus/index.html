@@ -1376,6 +1376,7 @@ function shoot(x, y, auto) {
   if (state !== "play") return;
   if (elapsed - lastShotAt < 0.09) return;
   lastShotAt = elapsed; shots++; recoil = 1; muzzleT = 0.055;
+  vsSend({ type: "shot" });
   aim.x = x; aim.y = y; aim.seen = true;
   sfx.shoot(auto);
   var mz = blasterMuzzle(x, y);
@@ -1852,6 +1853,8 @@ function showVsResult(m) {
     '<div class="stats">' +
       '<div class="stat"><small>当てた的（あなた）</small><b>' + m.kills[me] + '</b></div>' +
       '<div class="stat"><small>最大コンボ（あなた）</small><b>' + m.maxCombo[me] + '</b></div>' +
+      '<div class="stat"><small>命中率（あなた）</small><b>' + (m.shots && m.shots[me] ? Math.round(m.hits[me] / m.shots[me] * 100) : 0) + '%</b></div>' +
+      '<div class="stat"><small>命中率（あいて）</small><b>' + (m.shots && m.shots[op] ? Math.round(m.hits[op] / m.shots[op] * 100) : 0) + '%</b></div>' +
     '</div>' +
     (m.course === "space"
       ? '<div class="winMsg">' + (m.bossDown ? "協力ボス撃破！ お祭りフィーバー！" : "ボスには あと少し…") + '</div>'
