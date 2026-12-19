@@ -1140,14 +1140,9 @@ function drawTarget(tg, t) {
     ctx.strokeStyle = "rgba(74,47,34,.16)"; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(x, y, tg.r - 9, 0, Math.PI * 2); ctx.stroke();
     if (tg.kind === "boss") {
-      var bw = tg.r * 2, bh = 9, bx = x - bw / 2, by = y - tg.r - 18;
-      rr(bx - 2, by - 2, bw + 4, bh + 4, 6); ctx.fillStyle = "rgba(36,26,22,.55)"; ctx.fill();
-      rr(bx, by, bw, bh, 4); ctx.fillStyle = "rgba(255,250,240,.35)"; ctx.fill();
+      var bw = tg.r * 2, bh = 7, bx = x - bw / 2, by = y - tg.r - 16;
       var bf = Math.max(0, tg.hp / tg.maxHp);
-      if (bf > 0) { rr(bx, by, bw * bf, bh, 4); ctx.fillStyle = bf > 0.35 ? "#e8a13a" : "#e86a4e"; ctx.fill(); }
-      ctx.font = "900 11px 'Hiragino Maru Gothic ProN', sans-serif";
-      ctx.fillStyle = "#fff8ec"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText("協力ボス", x, by - 4);
+      if (bf > 0) { rr(bx, by, bw * bf, bh, 3.5); ctx.fillStyle = bf > 0.35 ? "#e8a13a" : "#e86a4e"; ctx.fill(); }
     } else if (tg.hp > 1 || tg.maxHp > 1) {
       for (var i = 0; i < tg.maxHp; i++) {
         circle(x + (i - (tg.maxHp - 1) / 2) * 13, y - tg.r - 8, 4.6, i < tg.hp ? "#e86a4e" : "rgba(74,47,34,.25)");
