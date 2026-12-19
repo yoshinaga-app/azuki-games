@@ -169,6 +169,7 @@ function generateSpawns(): SpawnEntry[] {
 // shared HP; defeating it grants BOTH players the same flat bonus and
 // turns the rest of the stage into a dense bonus-target festival.
 const BOSS_HP = 300;
+const GHOST_BOSS_HP = 225;
 const BOSS_BONUS = 3000;
 const BOSS_STAGE = 4;
 
@@ -334,7 +335,7 @@ function generateGhostSpawns(): SpawnEntry[] {
     const st = GHOST_STAGES[sIdx];
     if (sIdx === BOSS_STAGE) {
       spawns.push({
-        id: id++, stage: sIdx, t: 1.0, kind: 'gboss', pts: BOSS_BONUS, r: 56, hp: BOSS_HP,
+        id: id++, stage: sIdx, t: 1.0, kind: 'gboss', pts: BOSS_BONUS, r: 56, hp: GHOST_BOSS_HP,
         x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: st.time - 0.5,
         bobF: 1.0, bobA: 8, seed: 5,
       });

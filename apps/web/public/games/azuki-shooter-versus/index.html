@@ -853,6 +853,16 @@ function drawScene(idx, ox, t) {
 }
 
 /* ================= スペースライドの背景 ================= */
+function drawMiniGhost(x, y) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(-4, 4.4); ctx.lineTo(-4, -0.6);
+  ctx.arc(0, -0.6, 4, Math.PI, 0);
+  ctx.lineTo(4, 4.4); ctx.lineTo(2, 3); ctx.lineTo(0, 4.4); ctx.lineTo(-2, 3); ctx.closePath();
+  ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.fill();
+  circle(-1.4, -0.8, 0.8, "#33415e"); circle(1.4, -0.8, 0.8, "#33415e");
+  ctx.restore();
+}
 function drawGhostScene(t) {
   var st = activeStages()[stageIdx] || activeStages()[0];
   var g = ctx.createLinearGradient(0, 0, 0, H);
@@ -1607,10 +1617,11 @@ function update(dt) {
   popups = popups.filter(function (p) { p.age += dt; p.y -= 44 * dt; return p.age < 0.95; });
   rings = rings.filter(function (r) { r.age += dt; return r.age < 0.28; });
   tracers = tracers.filter(function (tr) { tr.age += dt; return tr.age < 0.1; });
+  trapPulse = Math.max(0, trapPulse - dt * 2.6);
   captures = captures.filter(function (cp) {
     cp.age += dt;
     if (cp.age >= 0.38 && !cp.done) {
-      cp.done = true;
+      cp.done = true; trapPulse = 1;
       burst(W / 2, H - 88, cp.mine ? 26 : 14, ["#b490e0", "#ffd166", "#fff6d8"]);
       if (cp.mine) sfx.big(); else sfx.miss();
     }
@@ -1700,19 +1711,40 @@ function render() {
     sorted.forEach(function (tg) { drawTarget(tg, t); });
     /* 捕獲アニメ（お化けがトラップへ吸い込まれる） */
     if (VS.course === "ghost") {
-      /* トラップ（画面下中央） */
+      /* 掃除機のダストボックス（画面下中央） */
       var trpY = H - 88;
       ctx.save();
-      ctx.globalAlpha = 0.85;
-      rr(W / 2 - 30, trpY - 10, 60, 20, 8); ctx.fillStyle = "#3a2a5e"; ctx.fill();
-      ctx.strokeStyle = "#b490e0"; ctx.lineWidth = 2.4; ctx.stroke();
-      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 4);
-      circle(W / 2, trpY, 5, "#ffd166");
+      var pulse = 1 + 0.13 * trapPulse;
+      ctx.translate(W / 2, trpY); ctx.scale(pulse, pulse); ctx.translate(-W / 2, -trpY);
+      rr(W / 2 - 32, trpY - 13, 64, 27, 9); ctx.fillStyle = "rgba(190,215,245,0.30)"; ctx.fill();
+      ctx.strokeStyle = "#9fc6ee"; ctx.lineWidth = 2.4; ctx.stroke();
+      rr(W / 2 - 34, trpY - 20, 68, 9, 4); ctx.fillStyle = "#5b7fa6"; ctx.fill();
+      ctx.strokeStyle = "#46648a"; ctx.lineWidth = 1.6; ctx.stroke();
+      /* 吸い口の渦 */
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 5);
+      ctx.strokeStyle = "#bfe0ff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(W / 2, trpY - 22, 6 + 1.6 * Math.sin(t * 5), t * 3, t * 3 + 4.2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      /* 捕まえたお化けが中にたまる */
+      var shown = Math.min(6, VS.myKills);
+      for (var gi = 0; gi < shown; gi++) {
+        drawMiniGhost(W / 2 - 22 + gi * 9 + Math.sin(t * 3 + gi * 1.7) * 1.1, trpY + 5 + Math.cos(t * 2.4 + gi) * 1.1);
+      }
       ctx.restore();
       captures.forEach(function (cp) {
         var pr = Math.min(1, cp.age / 0.38);
         var ex = cp.x0 + (W / 2 - cp.x0) * pr * pr;
         var ey = cp.y0 + (trpY - cp.y0) * pr * pr + Math.sin(pr * 9) * 16 * (1 - pr);
+        /* 吸い込みの流れ */
+        ctx.save();
+        ctx.strokeStyle = "rgba(160,210,255,0.55)"; ctx.lineWidth = 2;
+        for (var si = -1; si <= 1; si++) {
+          ctx.beginPath();
+          ctx.moveTo(ex + si * 3, ey + si * 3);
+          ctx.quadraticCurveTo((ex + W / 2) / 2 + si * 8, (ey + trpY) / 2, W / 2 + si * 4, trpY - 20);
+          ctx.stroke();
+        }
+        ctx.restore();
         ctx.save();
         ctx.translate(ex, ey); ctx.rotate(pr * 5);
         drawIcon(cp.kind, 0, 0, Math.max(2, cp.r * (1 - pr * 0.85)), t, cp.seed);
@@ -2061,6 +2093,7 @@ function vsSpawnTarget(d) {
   });
 }
 var captures = [];
+var trapPulse = 0;
 function vsOnKilled(m) {
   var idx = -1, tg = null;
   for (var i = 0; i < targets.length; i++) {
