@@ -922,7 +922,7 @@ function drawGhostScene(t) {
 }
 
 function drawVacuumStream(t) {
-  if (!(typeof VS !== "undefined" && VS.mode && VS.course === "ghost" && VS.vacId && firing)) return;
+  if (!(typeof VS !== "undefined" && VS.active && VS.course === "ghost" && VS.vacId && firing)) return;
   var tg = null;
   for (var i = 0; i < targets.length; i++) if (targets[i].id === VS.vacId) { tg = targets[i]; break; }
   if (!tg) return;
@@ -1378,7 +1378,7 @@ function drawRide(t, cartX, big) {
   ctx.restore();
 }
 function drawBlaster(t) {
-  if (typeof VS !== "undefined" && VS.mode && VS.course === "ghost") { drawVacuumRig(t); return; }
+  if (typeof VS !== "undefined" && VS.active && VS.course === "ghost") { drawVacuumRig(t); return; }
   var bx = W - 58, by = H - 46;
   var ang = Math.atan2(aim.y - by, aim.x - bx);
   ang = clamp(ang, -Math.PI * 0.92, -Math.PI * 0.08);
@@ -1620,7 +1620,7 @@ function update(dt) {
   } else if (state === "play") {
     /* 長押し連射：押している間、照準位置へ一定間隔で撃ち続ける */
     if (firing) {
-      if (VS.mode && VS.course === "ghost") {
+      if (VS.active && VS.course === "ghost") {
         vsVacuumTick(dt);
       } else {
         fireT += dt;
