@@ -3,7 +3,7 @@ import type { GameDefinition } from '@azuki-games/game-sdk';
 export const games: GameDefinition[] = [
   {
     id: 'azuki-shooter-versus',
-    title: 'あずきシューター対戦',
+    title: 'あずきシューターVS',
     description:
       '2台のスマホで同じライドに乗り、同じ的を奪い合うリアルタイム対戦。コース2のスペースライドでは最後に2人で協力ボス！',
     image: '/images/thumb-shooter-versus.svg',

@@ -96,9 +96,15 @@ h2 {
   background: #f6e3da;
 }
 
+.game-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
 .game-card-body h3 {
   margin: 2px 0 6px;
   font-size: 1.05rem;
+  overflow-wrap: anywhere;
 }
 
 .game-card-body p {
@@ -230,3 +236,8 @@ h2 {
 .nickname-presets button { background: #fff; color: #6b3a4a; }
 .nickname-saved { color: #b04a6a; font-size: 14px; }
 .nickname-note { color: #8a6a74; font-size: 13px; margin: 10px 0 0; }
+
+/* 横スクロール防止（長いタイトル等でページが左右に動かないように） */
+html, body {
+  overflow-x: hidden;
+}

@@ -1453,6 +1453,17 @@ function update(dt) {
     }
     targets = targets.filter(function (tg) {
       tg.age += dt;
+      if (tg.kind === "boss") {
+        /* ボスは画面全体をランダムに動き回る */
+        tg.moveT = (tg.moveT || 0) - dt;
+        if (tg.moveT <= 0) {
+          var tx = rand(tg.r + 10, W - tg.r - 10), ty = rand(76, H * 0.6);
+          var dx = tx - tg.x, dy = ty - tg.y, dl = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+          var spd = 165;
+          tg.vx = dx / dl * spd; tg.vy = dy / dl * spd;
+          tg.moveT = rand(0.9, 1.5);
+        }
+      }
       tg.x += tg.vx * dt; tg.y += tg.vy * dt;
       if (tg.x < tg.r + 4) { tg.x = tg.r + 4; tg.vx = Math.abs(tg.vx); }
       if (tg.x > W - tg.r - 4) { tg.x = W - tg.r - 4; tg.vx = -Math.abs(tg.vx); }
@@ -1852,7 +1863,6 @@ function showVsResult(m) {
     '<div class="winMsg">' + msg + '</div>' +
     '<div class="stats">' +
       '<div class="stat"><small>当てた的（あなた）</small><b>' + m.kills[me] + '</b></div>' +
-      '<div class="stat"><small>最大コンボ（あなた）</small><b>' + m.maxCombo[me] + '</b></div>' +
       '<div class="stat"><small>命中率（あなた）</small><b>' + (m.shots && m.shots[me] ? Math.round(m.hits[me] / m.shots[me] * 100) : 0) + '%</b></div>' +
       '<div class="stat"><small>命中率（あいて）</small><b>' + (m.shots && m.shots[op] ? Math.round(m.hits[op] / m.shots[op] * 100) : 0) + '%</b></div>' +
     '</div>' +
