@@ -274,26 +274,26 @@ function generateSpaceSpawns(): SpawnEntry[] {
 // final tick takes the points.
 const GHOST_STAGES: StageDef[] = [
   { time: 20, spawn: 0.85, max: 6, speed: 0.85, targets: [
-    { kind: 'ghostS', pts: 100, r: 22, hp: 3, w: 46 },
-    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 36 },
-    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 18 } ] },
+    { kind: 'ghostS', pts: 100, r: 22, hp: 2, w: 46 },
+    { kind: 'ghost', pts: 200, r: 27, hp: 3, w: 36 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 3, w: 18 } ] },
   { time: 20, spawn: 0.8, max: 7, speed: 0.95, targets: [
-    { kind: 'ghostS', pts: 100, r: 22, hp: 3, w: 34 },
-    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 34 },
-    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 20 },
-    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 12 } ] },
+    { kind: 'ghostS', pts: 100, r: 22, hp: 2, w: 34 },
+    { kind: 'ghost', pts: 200, r: 27, hp: 3, w: 34 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 3, w: 20 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 8, w: 12 } ] },
   { time: 20, spawn: 0.75, max: 8, speed: 1.05, targets: [
-    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 30 },
-    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 34 },
-    { kind: 'ghostS', pts: 150, r: 22, hp: 3, w: 20 },
-    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 16 } ] },
+    { kind: 'ghost', pts: 200, r: 27, hp: 3, w: 30 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 3, w: 34 },
+    { kind: 'ghostS', pts: 150, r: 22, hp: 2, w: 20 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 8, w: 16 } ] },
   { time: 20, spawn: 0.7, max: 8, speed: 1.12, targets: [
-    { kind: 'ghost', pts: 300, r: 27, hp: 6, w: 30 },
-    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 28 },
-    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 24 },
-    { kind: 'ghostS', pts: 150, r: 22, hp: 3, w: 18 } ] },
+    { kind: 'ghost', pts: 300, r: 27, hp: 3, w: 30 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 3, w: 28 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 8, w: 24 },
+    { kind: 'ghostS', pts: 150, r: 22, hp: 2, w: 18 } ] },
   { time: 34, spawn: 0.7, max: 8, speed: 1.1, targets: [
-    { kind: 'ghost', pts: 200, r: 26, hp: 6, w: 1 } ] },
+    { kind: 'ghost', pts: 200, r: 26, hp: 3, w: 1 } ] },
 ];
 
 const PLAY_START_GHOST: number[] = (() => {
@@ -340,8 +340,8 @@ function generateGhostSpawns(): SpawnEntry[] {
       });
       for (let t = 4; t < st.time - 1; t += 1.5) {
         const def = Math.random() < 0.5
-          ? { kind: 'ghost', pts: 200, r: 27, hp: 6 }
-          : { kind: 'ghostF', pts: 300, r: 24, hp: 5 };
+          ? { kind: 'ghost', pts: 200, r: 27, hp: 3 }
+          : { kind: 'ghostF', pts: 300, r: 24, hp: 3 };
         spawns.push(ghostSpawn(id++, sIdx, t, def, st.speed));
       }
       continue;
@@ -356,7 +356,7 @@ function generateGhostSpawns(): SpawnEntry[] {
         const roll = Math.random();
         let def: { kind: string; pts: number; r: number; hp?: number };
         if (roll < 0.028) {
-          def = { kind: 'goldG', pts: 2000, r: 21, hp: 4 };
+          def = { kind: 'goldG', pts: 2000, r: 21, hp: 2 };
         } else {
           const totalW = st.targets.reduce((sum, d) => sum + d.w, 0);
           let pickW = Math.random() * totalW;
@@ -638,8 +638,8 @@ export class ShooterVersusRoom {
         const bonus: SpawnEntry[] = [];
         const festKinds = isGhostCourse
           ? [
-              { kind: 'goldG', pts: 500, r: 21, hp: 4 }, { kind: 'ghostB', pts: 500, r: 34, hp: 10 },
-              { kind: 'goldG', pts: 500, r: 21, hp: 4 }, { kind: 'ghostF', pts: 300, r: 24, hp: 5 },
+              { kind: 'goldG', pts: 500, r: 21, hp: 2 }, { kind: 'ghostB', pts: 500, r: 34, hp: 6 },
+              { kind: 'goldG', pts: 500, r: 21, hp: 2 }, { kind: 'ghostF', pts: 300, r: 24, hp: 3 },
             ]
           : [
               { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'planet', pts: 500, r: 24 },
@@ -660,9 +660,8 @@ export class ShooterVersusRoom {
         return;
       }
       if (target.hp > 0) {
-        if (isVacuum) {
-          // Vacuuming only drains the capture gauge: no points until the
-          // ghost is actually captured.
+        if (isVacuum || target.kind.startsWith('ghost') || target.kind === 'goldG') {
+          // Ghosts give no chip points: points only when captured.
           this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts: 0 });
           await this.persist();
           return;

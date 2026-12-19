@@ -367,15 +367,15 @@ var SPACE_STAGES = [
     sky: ["#2b1030", "#6d2436"], hill: "#2a3260", ground: "#232a4d", targets: [] }
 ];
 var GHOST_STAGES = [
-  { name: "屋敷の玄関", sub: "STAGE 1", note: "おばけ屋敷に到着。長押しでお化けを吸い込もう", time: 20, spawn: 0.58, max: 6, speed: 0.95,
+  { name: "屋敷の玄関", sub: "STAGE 1", note: "おばけ屋敷に到着。撃って弱らせて捕まえよう", time: 20, spawn: 0.58, max: 6, speed: 0.95,
     sky: ["#171233", "#3a2a5e"], hill: "#241a44", ground: "#1c1433", targets: [] },
   { name: "図書室と廊下", sub: "STAGE 2", note: "本の間からお化けがひょっこり", time: 20, spawn: 0.55, max: 6, speed: 1.05,
     sky: ["#120e2a", "#2e2150"], hill: "#20163c", ground: "#181130", targets: [] },
   { name: "真夜中の墓場", sub: "STAGE 3", note: "逃げ足の速いお化けに注意", time: 20, spawn: 0.53, max: 6, speed: 1.1,
     sky: ["#0d1a2e", "#274058"], hill: "#16283e", ground: "#101c2c", targets: [] },
-  { name: "恐怖ホテルのロビー", sub: "STAGE 4", note: "大きなお化けは2人で吸うと早い", time: 20, spawn: 0.5, max: 7, speed: 1.2,
+  { name: "恐怖ホテルのロビー", sub: "STAGE 4", note: "大きなお化けは2人で撃つと早い", time: 20, spawn: 0.5, max: 7, speed: 1.2,
     sky: ["#1c1030", "#4a2547"], hill: "#2c1a3e", ground: "#20122e", targets: [] },
-  { name: "最上階のボス部屋", sub: "FINAL STAGE", note: "大ゴーストがあらわれる！2人で吸い込もう", time: 34, spawn: 0.5, max: 7, speed: 1.2,
+  { name: "最上階のボス部屋", sub: "FINAL STAGE", note: "大ゴーストがあらわれる！2人で撃って捕まえよう", time: 34, spawn: 0.5, max: 7, speed: 1.2,
     sky: ["#240f33", "#5e2144"], hill: "#33173f", ground: "#22102c", targets: [] }
 ];
 function activeStages() {
@@ -1271,6 +1271,9 @@ function drawTarget(tg, t) {
   var ease = 1 + 2.2 * Math.pow(pop - 1, 3) + 1.2 * Math.pow(pop - 1, 2);
   var shrink = life - age < 0.35 ? Math.max(0, (life - age) / 0.35) : 1;
   var s = Math.max(0.01, ease) * shrink;
+  if ((tg.kind === "goldG" || tg.kind.indexOf("ghost") === 0) && tg.maxHp > 1) {
+    s *= 0.72 + 0.28 * (tg.hp / tg.maxHp); /* 弱ると小さくなる */
+  }
   var x = tg.x, y = tg.y + Math.sin(t * tg.bobF + tg.seed) * tg.bobA;
   if ((tg.kind === "gboss" || tg.kind === "goldG" || tg.kind.indexOf("ghost") === 0) && tg.hp < tg.maxHp) {
     x += Math.sin(t * 42 + tg.seed) * 2.4; /* 吸われて暴れる */
@@ -1378,7 +1381,6 @@ function drawRide(t, cartX, big) {
   ctx.restore();
 }
 function drawBlaster(t) {
-  if (typeof VS !== "undefined" && VS.active && VS.course === "ghost") { drawVacuumRig(t); return; }
   var bx = W - 58, by = H - 46;
   var ang = Math.atan2(aim.y - by, aim.x - bx);
   ang = clamp(ang, -Math.PI * 0.92, -Math.PI * 0.08);
@@ -1605,6 +1607,15 @@ function update(dt) {
   popups = popups.filter(function (p) { p.age += dt; p.y -= 44 * dt; return p.age < 0.95; });
   rings = rings.filter(function (r) { r.age += dt; return r.age < 0.28; });
   tracers = tracers.filter(function (tr) { tr.age += dt; return tr.age < 0.1; });
+  captures = captures.filter(function (cp) {
+    cp.age += dt;
+    if (cp.age >= 0.38 && !cp.done) {
+      cp.done = true;
+      burst(W / 2, H - 88, cp.mine ? 26 : 14, ["#b490e0", "#ffd166", "#fff6d8"]);
+      if (cp.mine) sfx.big(); else sfx.miss();
+    }
+    return cp.age < 0.42;
+  });
   muzzleT = Math.max(0, muzzleT - dt);
 
   if (state === "ready") {
@@ -1620,15 +1631,11 @@ function update(dt) {
   } else if (state === "play") {
     /* 長押し連射：押している間、照準位置へ一定間隔で撃ち続ける */
     if (firing) {
-      if (VS.active && VS.course === "ghost") {
-        vsVacuumTick(dt);
-      } else {
-        fireT += dt;
-        while (fireT >= FIRE_INTERVAL) {
-          fireT -= FIRE_INTERVAL;
-          shoot(aim.x, aim.y, true);
-          if (state !== "play") break;
-        }
+      fireT += dt;
+      while (fireT >= FIRE_INTERVAL) {
+        fireT -= FIRE_INTERVAL;
+        shoot(aim.x, aim.y, true);
+        if (state !== "play") break;
       }
     }
     stageTime -= dt;
@@ -1691,6 +1698,27 @@ function render() {
     /* 的（小さいものを手前に） */
     var sorted = targets.slice().sort(function (a, b) { return b.r - a.r; });
     sorted.forEach(function (tg) { drawTarget(tg, t); });
+    /* 捕獲アニメ（お化けがトラップへ吸い込まれる） */
+    if (VS.course === "ghost") {
+      /* トラップ（画面下中央） */
+      var trpY = H - 88;
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      rr(W / 2 - 30, trpY - 10, 60, 20, 8); ctx.fillStyle = "#3a2a5e"; ctx.fill();
+      ctx.strokeStyle = "#b490e0"; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 4);
+      circle(W / 2, trpY, 5, "#ffd166");
+      ctx.restore();
+      captures.forEach(function (cp) {
+        var pr = Math.min(1, cp.age / 0.38);
+        var ex = cp.x0 + (W / 2 - cp.x0) * pr * pr;
+        var ey = cp.y0 + (trpY - cp.y0) * pr * pr + Math.sin(pr * 9) * 16 * (1 - pr);
+        ctx.save();
+        ctx.translate(ex, ey); ctx.rotate(pr * 5);
+        drawIcon(cp.kind, 0, 0, Math.max(2, cp.r * (1 - pr * 0.85)), t, cp.seed);
+        ctx.restore();
+      });
+    }
     /* 残り時間の大きな数字 */
     if (state === "play" && stageTime <= 3.05 && stageTime > 0) {
       ctx.save();
@@ -1710,7 +1738,6 @@ function render() {
       drawRide(t, W * 0.4, true);
     }
     drawTracers();
-    drawVacuumStream(t);
     drawCrosshair(t);
   }
   /* 射撃リング */
@@ -2033,6 +2060,7 @@ function vsSpawnTarget(d) {
     age: 0, life: d.life, bobF: d.bobF, bobA: d.bobA * sy, seed: d.seed
   });
 }
+var captures = [];
 function vsOnKilled(m) {
   var idx = -1, tg = null;
   for (var i = 0; i < targets.length; i++) {
@@ -2041,6 +2069,12 @@ function vsOnKilled(m) {
   if (!tg) return;
   targets.splice(idx, 1);
   var cx = tg.drawX, cy = tg.drawY;
+  if (VS.course === "ghost" && (tg.kind === "gboss" || tg.kind === "goldG" || tg.kind.indexOf("ghost") === 0)) {
+    captures.push({ kind: tg.kind, seed: tg.seed, x0: cx, y0: cy, r: tg.r, age: 0, done: false, mine: m.by === VS.role });
+    popup(cx, cy - tg.r - 14, "+" + fmt(m.pts), m.by === VS.role ? "#7a4fd0" : "#35c4d8", m.pts >= 800 ? 27 : 20);
+    if (m.by === VS.role) { VS.myKills++; mood = 1; moodT = 0.9; }
+    return;
+  }
   if (m.by === VS.role) {
     VS.myKills++;
     mood = 1; moodT = 0.9;
