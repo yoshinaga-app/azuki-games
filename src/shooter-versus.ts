@@ -267,6 +267,113 @@ function generateSpaceSpawns(): SpawnEntry[] {
   return spawns;
 }
 
+// ---- Course 3: Ghost Hunt (hold-to-vacuum) ---------------------------
+// Same 5-stage flow. Targets are ghosts; hp = vacuum ticks needed to
+// capture (the client sends about 11 ticks/sec while the player holds
+// the aim on a ghost). Capture progress is shared; whoever lands the
+// final tick takes the points.
+const GHOST_STAGES: StageDef[] = [
+  { time: 20, spawn: 0.85, max: 6, speed: 0.85, targets: [
+    { kind: 'ghostS', pts: 100, r: 22, hp: 3, w: 46 },
+    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 36 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 18 } ] },
+  { time: 20, spawn: 0.8, max: 7, speed: 0.95, targets: [
+    { kind: 'ghostS', pts: 100, r: 22, hp: 3, w: 34 },
+    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 34 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 20 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 12 } ] },
+  { time: 20, spawn: 0.75, max: 8, speed: 1.05, targets: [
+    { kind: 'ghost', pts: 200, r: 27, hp: 6, w: 30 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 34 },
+    { kind: 'ghostS', pts: 150, r: 22, hp: 3, w: 20 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 16 } ] },
+  { time: 20, spawn: 0.7, max: 8, speed: 1.12, targets: [
+    { kind: 'ghost', pts: 300, r: 27, hp: 6, w: 30 },
+    { kind: 'ghostF', pts: 300, r: 24, hp: 5, w: 28 },
+    { kind: 'ghostB', pts: 800, r: 34, hp: 16, w: 24 },
+    { kind: 'ghostS', pts: 150, r: 22, hp: 3, w: 18 } ] },
+  { time: 34, spawn: 0.7, max: 8, speed: 1.1, targets: [
+    { kind: 'ghost', pts: 200, r: 26, hp: 6, w: 1 } ] },
+];
+
+const PLAY_START_GHOST: number[] = (() => {
+  const out: number[] = [];
+  let t = READY_FIRST;
+  for (let i = 0; i < GHOST_STAGES.length; i++) {
+    out.push(t);
+    t += GHOST_STAGES[i].time + MOVE_TIME + READY_NEXT;
+  }
+  return out;
+})();
+const GHOST_TOTAL_SECONDS = PLAY_START_GHOST[GHOST_STAGES.length - 1] + GHOST_STAGES[GHOST_STAGES.length - 1].time;
+
+function ghostSpawn(id: number, stage: number, t: number, def: { kind: string; pts: number; r: number; hp?: number }, speed: number): SpawnEntry {
+  const margin = def.r + 8;
+  const x = rand(margin, FIELD_W - margin);
+  const y = rand(64 + def.r * 0.4, FIELD_H - 168);
+  const fast = def.kind === 'ghostF' || def.kind === 'goldG';
+  const ang = rand(0, Math.PI * 2);
+  const spd = (fast ? rand(52, 88) : rand(10, 34)) * speed;
+  return {
+    id, stage, t: Math.round(t * 100) / 100, kind: def.kind, pts: def.pts, r: def.r,
+    hp: def.hp || 1,
+    x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+    vx: Math.round(Math.cos(ang) * spd * 10) / 10,
+    vy: Math.round(Math.sin(ang) * spd * 0.55 * 10) / 10,
+    life: Math.round((fast ? rand(3.2, 4.4) : rand(4.6, 6.4)) * 100) / 100,
+    bobF: Math.round(rand(1.4, 2.4) * 100) / 100,
+    bobA: Math.round(rand(6, 12) * 10) / 10,
+    seed: Math.round(rand(0, 20) * 10) / 10,
+  };
+}
+
+function generateGhostSpawns(): SpawnEntry[] {
+  const spawns: SpawnEntry[] = [];
+  let id = 1;
+  for (let sIdx = 0; sIdx < GHOST_STAGES.length; sIdx++) {
+    const st = GHOST_STAGES[sIdx];
+    if (sIdx === BOSS_STAGE) {
+      spawns.push({
+        id: id++, stage: sIdx, t: 1.0, kind: 'gboss', pts: BOSS_BONUS, r: 56, hp: BOSS_HP,
+        x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: st.time - 0.5,
+        bobF: 1.0, bobA: 8, seed: 5,
+      });
+      for (let t = 4; t < st.time - 1; t += 1.5) {
+        const def = Math.random() < 0.5
+          ? { kind: 'ghost', pts: 200, r: 27, hp: 6 }
+          : { kind: 'ghostF', pts: 300, r: 24, hp: 5 };
+        spawns.push(ghostSpawn(id++, sIdx, t, def, st.speed));
+      }
+      continue;
+    }
+    let t = 0.35;
+    while (t < st.time - 0.2) {
+      let active = 0;
+      for (const e of spawns) {
+        if (e.stage === sIdx && e.t <= t && t < e.t + e.life) active++;
+      }
+      if (active < st.max * 2) {
+        const roll = Math.random();
+        let def: { kind: string; pts: number; r: number; hp?: number };
+        if (roll < 0.028) {
+          def = { kind: 'goldG', pts: 2000, r: 21, hp: 4 };
+        } else {
+          const totalW = st.targets.reduce((sum, d) => sum + d.w, 0);
+          let pickW = Math.random() * totalW;
+          def = st.targets[0];
+          for (const d of st.targets) {
+            pickW -= d.w;
+            if (pickW <= 0) { def = d; break; }
+          }
+        }
+        spawns.push(ghostSpawn(id++, sIdx, t, def, st.speed));
+      }
+      t += (st.spawn / 2.5) * rand(0.75, 1.2);
+    }
+  }
+  return spawns;
+}
+
 function freshStats(): PlayerStats {
   return {
     score: 0, combo: 0, maxCombo: 0, kills: 0, shots: 0, hits: 0, lastComboAt: 0,
@@ -390,14 +497,14 @@ export class ShooterVersusRoom {
   }
 
   private totalSeconds(): number {
-    return this.course === 'space' ? SPACE_TOTAL_SECONDS : TOTAL_SECONDS;
+    return this.course === 'ghost' ? GHOST_TOTAL_SECONDS : this.course === 'space' ? SPACE_TOTAL_SECONDS : TOTAL_SECONDS;
   }
 
   private async startGame(course: string): Promise<void> {
-    this.course = course === 'space' ? 'space' : 'park';
+    this.course = course === 'space' || course === 'ghost' ? course : 'park';
     this.bossDown = false;
     this.stats = { host: freshStats(), guest: freshStats() };
-    const spawns = this.course === 'space' ? generateSpaceSpawns() : generateSpawns();
+    const spawns = this.course === 'ghost' ? generateGhostSpawns() : this.course === 'space' ? generateSpaceSpawns() : generateSpawns();
     this.nextId = spawns.reduce((mx, s) => Math.max(mx, s.id), 0) + 1;
     this.targets = new Map(
       spawns.map((s) => [s.id, {
@@ -472,26 +579,29 @@ export class ShooterVersusRoom {
       }
       return;
     }
-    if (msg.type === 'hit' && this.playing) {
+    if ((msg.type === 'hit' || msg.type === 'vacuum') && this.playing) {
       const now = Date.now();
       if (now < this.startAt || now > this.startAt + this.totalSeconds() * 1000 + 500) return;
       const id = Number(msg.id);
       const target = this.targets.get(id);
       if (!target || target.dead) return;
       // the target must actually be on screen on the shooter's side
-      const stageOffset = this.course === 'space' ? PLAY_START_SPACE[target.stage] : PLAY_START[target.stage];
+      const stageOffset = this.course === 'ghost' ? PLAY_START_GHOST[target.stage] : this.course === 'space' ? PLAY_START_SPACE[target.stage] : PLAY_START[target.stage];
       const spawnAbs = this.startAt + (stageOffset + target.t) * 1000;
       if (now < spawnAbs - 300 || now > spawnAbs + target.life * 1000 + 800) return;
 
       const st = this.stats[role];
+      const isVacuum = msg.type === 'vacuum';
       if (now - st.lastComboAt > 2600) st.combo = 0;
-      st.combo++;
-      st.lastComboAt = now;
-      if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+      if (!isVacuum) {
+        st.combo++;
+        st.lastComboAt = now;
+        if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+      }
       const mult = this.multFor(st, now);
 
       target.hp--;
-      if (target.kind === 'boss') {
+      if (target.kind === 'boss' || target.kind === 'gboss') {
         if (target.hp > 0) {
           const pts = 10 * mult;
           st.hits++;
@@ -507,6 +617,11 @@ export class ShooterVersusRoom {
         this.bossDown = true;
         st.hits++;
         st.kills++;
+        if (isVacuum) {
+          st.combo++;
+          st.lastComboAt = now;
+          if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+        }
         for (const r of ['host', 'guest'] as const) {
           this.stats[r].score += BOSS_BONUS;
           this.stats[r].stageScores[target.stage] += BOSS_BONUS;
@@ -517,16 +632,23 @@ export class ShooterVersusRoom {
         this.sendYou('guest');
         // Festival: dense, gorgeous bonus targets for the rest of the
         // boss stage.
-        const stageTime = SPACE_STAGES[BOSS_STAGE].time;
-        const tNow = (now - this.startAt) / 1000 - PLAY_START_SPACE[BOSS_STAGE];
+        const isGhostCourse = this.course === 'ghost';
+        const stageTime = (isGhostCourse ? GHOST_STAGES : SPACE_STAGES)[BOSS_STAGE].time;
+        const tNow = (now - this.startAt) / 1000 - (isGhostCourse ? PLAY_START_GHOST : PLAY_START_SPACE)[BOSS_STAGE];
         const bonus: SpawnEntry[] = [];
-        const festKinds = [
-          { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'planet', pts: 500, r: 24 },
-          { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'star', pts: 300, r: 24 },
-        ];
+        const festKinds = isGhostCourse
+          ? [
+              { kind: 'goldG', pts: 500, r: 21, hp: 4 }, { kind: 'ghostB', pts: 500, r: 34, hp: 10 },
+              { kind: 'goldG', pts: 500, r: 21, hp: 4 }, { kind: 'ghostF', pts: 300, r: 24, hp: 5 },
+            ]
+          : [
+              { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'planet', pts: 500, r: 24 },
+              { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'star', pts: 300, r: 24 },
+            ];
+        const festSpawn = isGhostCourse ? ghostSpawn : spaceSpawn;
         let fi = 0;
         for (let t = tNow + 0.3; t < stageTime - 0.2; t += 0.1) {
-          bonus.push(spaceSpawn(this.nextId++, BOSS_STAGE, t, festKinds[fi++ % festKinds.length], 1.15));
+          bonus.push(festSpawn(this.nextId++, BOSS_STAGE, t, festKinds[fi++ % festKinds.length], 1.15));
         }
         for (const b of bonus) {
           this.targets.set(b.id, {
@@ -538,6 +660,13 @@ export class ShooterVersusRoom {
         return;
       }
       if (target.hp > 0) {
+        if (isVacuum) {
+          // Vacuuming only drains the capture gauge: no points until the
+          // ghost is actually captured.
+          this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts: 0 });
+          await this.persist();
+          return;
+        }
         // barrel chip: small points for every hit, like the solo game
         st.hits++;
         const pts = 100 * mult;
@@ -550,7 +679,12 @@ export class ShooterVersusRoom {
       }
       target.dead = true;
       st.hits++;
-      const pts = target.pts * mult;
+      if (isVacuum) {
+        st.combo++;
+        st.lastComboAt = now;
+        if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+      }
+      const pts = target.pts * (isVacuum ? this.multFor(st, now) : mult);
       st.score += pts;
       st.stageScores[target.stage] += pts;
       st.kills++;
