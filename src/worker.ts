@@ -2,13 +2,15 @@ import { neon } from '@neondatabase/serverless';
 import { ICON_180_BASE64 } from './icon180';
 import { ICON_512_BASE64 } from './icon512';
 import { VersusRoom } from './versus';
+import { ShooterVersusRoom } from './shooter-versus';
 
-export { VersusRoom };
+export { VersusRoom, ShooterVersusRoom };
 
 interface Env {
   DATABASE_URL?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   VERSUS_ROOM: DurableObjectNamespace;
+  VERSUS_ROOM_SHOOTER: DurableObjectNamespace;
 }
 
 function pngFromBase64(b64: string): Response {
@@ -143,7 +145,11 @@ async function handleVersus(request: Request, env: Env): Promise<Response> {
   } else {
     return json({ error: 'invalid_room' }, 400);
   }
-  const stub = env.VERSUS_ROOM.get(env.VERSUS_ROOM.idFromName(code));
+  // game=shooter uses its own Durable Object namespace so shooter rooms
+  // and dot-shooter rooms can never collide on the same 4-digit code.
+  const namespace =
+    url.searchParams.get('game') === 'shooter' ? env.VERSUS_ROOM_SHOOTER : env.VERSUS_ROOM;
+  const stub = namespace.get(namespace.idFromName(code));
   const doUrl = new URL(request.url);
   doUrl.searchParams.set('role', role);
   doUrl.searchParams.set('code', code);

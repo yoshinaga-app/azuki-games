@@ -73,4 +73,12 @@ export const games: GameDefinition[] = [
     image: '/images/thumb-dot-shooter-versus.svg',
     published: true,
   },
+  {
+    id: 'azuki-shooter-versus',
+    title: 'あずきシューター対戦',
+    description:
+      '2台のスマホで同じライドに乗り、同じ的を奪い合うリアルタイム対戦。2人で遊ぶならこちら！約2分・5ステージで点数を競おう。',
+    image: '/images/thumb-shooter-versus.svg',
+    published: true,
+  },
 ];

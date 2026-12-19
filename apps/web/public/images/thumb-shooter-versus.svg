@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a8dcf2"/>
+      <stop offset="1" stop-color="#fdf3d8"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#sky)"/>
+  <!-- hills and ground -->
+  <path d="M0 208 Q120 168 240 200 T480 196 V270 H0 Z" fill="#9cc48a"/>
+  <rect y="232" width="480" height="38" fill="#e8cf9f"/>
+  <!-- bunting -->
+  <path d="M0 18 Q120 52 240 22 T480 26" fill="none" stroke="#4a2f22" stroke-width="3"/>
+  <g>
+    <path d="M52 30 l10 20 l10 -18 z" fill="#e86a4e"/>
+    <path d="M118 38 l10 20 l10 -19 z" fill="#ffd166"/>
+    <path d="M186 32 l10 20 l10 -19 z" fill="#5b8f93"/>
+    <path d="M300 30 l10 20 l10 -19 z" fill="#d9536f"/>
+    <path d="M368 32 l10 20 l10 -19 z" fill="#8d7fc0"/>
+    <path d="M428 32 l10 20 l10 -18 z" fill="#e86a4e"/>
+  </g>
+  <!-- target: balloon (left) -->
+  <g>
+    <ellipse cx="104" cy="104" rx="34" ry="40" fill="#e86a4e"/>
+    <ellipse cx="92" cy="88" rx="10" ry="14" fill="#f2937d"/>
+    <path d="M104 144 l-5 10 h10 z" fill="#4a2f22"/>
+    <path d="M104 154 q-8 14 0 26 q8 12 0 24" fill="none" stroke="#4a2f22" stroke-width="3"/>
+    <circle cx="104" cy="104" r="41" fill="none" stroke="#fffaf0" stroke-width="4"/>
+  </g>
+  <!-- target: golden paw (center) -->
+  <g fill="#e8a13a" stroke="#4a2f22" stroke-width="3">
+    <ellipse cx="240" cy="128" rx="24" ry="19"/>
+    <circle cx="216" cy="106" r="8"/>
+    <circle cx="232" cy="98" r="8"/>
+    <circle cx="248" cy="98" r="8"/>
+    <circle cx="264" cy="106" r="8"/>
+  </g>
+  <!-- target: star (right) -->
+  <g>
+    <path d="M376 62 l11 24 l26 3 l-19 17 l5 26 l-23 -13 l-23 13 l5 -26 l-19 -17 l26 -3 z" fill="#ffd166" stroke="#4a2f22" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="376" cy="100" r="41" fill="none" stroke="#fffaf0" stroke-width="4"/>
+  </g>
+  <!-- crosshair red (player 1) -->
+  <g stroke="#c2452d" stroke-width="5" stroke-linecap="round">
+    <circle cx="104" cy="104" r="24" fill="none"/>
+    <path d="M104 66 v14 M104 128 v14 M66 104 h14 M128 104 h14"/>
+  </g>
+  <circle cx="104" cy="104" r="4" fill="#c2452d"/>
+  <!-- crosshair blue (player 2) -->
+  <g stroke="#2f7fa8" stroke-width="5" stroke-linecap="round">
+    <circle cx="376" cy="100" r="24" fill="none"/>
+    <path d="M376 62 v14 M376 124 v14 M338 100 h14 M400 100 h14"/>
+  </g>
+  <circle cx="376" cy="100" r="4" fill="#2f7fa8"/>
+  <!-- VS badge -->
+  <g>
+    <circle cx="240" cy="216" r="34" fill="#c2452d" stroke="#4a2f22" stroke-width="4"/>
+    <text x="240" y="229" text-anchor="middle" font-family="'Hiragino Maru Gothic ProN',sans-serif" font-weight="900" font-size="30" fill="#fff8ec">VS</text>
+  </g>
+  <!-- ride carts -->
+  <g>
+    <rect x="36" y="222" width="86" height="26" rx="12" fill="#e86a4e" stroke="#4a2f22" stroke-width="3"/>
+    <circle cx="58" cy="252" r="8" fill="#4a2f22"/>
+    <circle cx="100" cy="252" r="8" fill="#4a2f22"/>
+    <rect x="352" y="222" width="86" height="26" rx="12" fill="#5b8f93" stroke="#4a2f22" stroke-width="3"/>
+    <circle cx="374" cy="252" r="8" fill="#4a2f22"/>
+    <circle cx="416" cy="252" r="8" fill="#4a2f22"/>
+  </g>
+</svg>

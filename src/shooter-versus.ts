@@ -1,0 +1,419 @@
+// Azuki Shooter — versus mode room (Durable Object + WebSocket)
+// One room per 4-digit code, separate namespace from the dot-shooter rooms.
+// The server generates one shared spawn table for the whole 5-stage ride
+// (same stage data / target rules as the solo game, minus the penguin
+// penalty target), judges hits by message arrival order, and tracks each
+// player's score / combo / fever with the solo game's rules. During play
+// the server never broadcasts either player's total score; each player
+// only receives their own stats in a private "you" message. Both totals
+// are revealed in the final "end" message.
+
+interface ShooterVersusEnv {
+  VERSUS_ROOM_SHOOTER: DurableObjectNamespace;
+}
+
+interface StageDef {
+  time: number;
+  spawn: number;
+  max: number;
+  speed: number;
+  targets: { kind: string; pts: number; r: number; w: number; hp?: number }[];
+}
+
+// Mirrors STAGES in games/azuki-shooter/index.html (name/colors are client-side).
+const STAGES: StageDef[] = [
+  { time: 20, spawn: 0.62, max: 5, speed: 0.75, targets: [
+    { kind: 'balloon', pts: 100, r: 34, w: 4 }, { kind: 'ball', pts: 200, r: 29, w: 3 },
+    { kind: 'cupcake', pts: 300, r: 27, w: 2.4 }, { kind: 'bone', pts: 500, r: 23, w: 1.6 } ] },
+  { time: 20, spawn: 0.56, max: 6, speed: 1.0, targets: [
+    { kind: 'star', pts: 200, r: 28, w: 3.4 }, { kind: 'bone', pts: 300, r: 25, w: 2.6 },
+    { kind: 'gem', pts: 500, r: 22, w: 2 }, { kind: 'rocket', pts: 1000, r: 20, w: 1.1 } ] },
+  { time: 20, spawn: 0.54, max: 6, speed: 1.05, targets: [
+    { kind: 'coin', pts: 200, r: 27, w: 3.4 }, { kind: 'shell', pts: 300, r: 26, w: 2.6 },
+    { kind: 'barrel', pts: 800, r: 40, w: 1.5, hp: 3 }, { kind: 'gem', pts: 1000, r: 20, w: 1.1 } ] },
+  { time: 20, spawn: 0.5, max: 7, speed: 1.15, targets: [
+    { kind: 'heart', pts: 200, r: 26, w: 2.4 }, { kind: 'star', pts: 300, r: 26, w: 3 },
+    { kind: 'firework', pts: 500, r: 24, w: 2.2 }, { kind: 'bell', pts: 1000, r: 20, w: 1.1 } ] },
+  { time: 22, spawn: 0.44, max: 8, speed: 1.25, targets: [
+    { kind: 'balloon', pts: 200, r: 30, w: 2.6 }, { kind: 'coin', pts: 300, r: 26, w: 2.6 },
+    { kind: 'firework', pts: 500, r: 24, w: 2.2 }, { kind: 'barrel', pts: 800, r: 38, w: 1.2, hp: 3 },
+    { kind: 'bell', pts: 1000, r: 20, w: 1.2 } ] },
+];
+
+// Canonical play-field size (the solo game designs around 390x560 and
+// scales targets into each device's actual stage size on the client).
+const FIELD_W = 390;
+const FIELD_H = 560;
+const READY_FIRST = 2.1;
+const READY_NEXT = 1.5;
+const MOVE_TIME = 3.0;
+const COUNTDOWN_MS = 3500;
+
+// Absolute offset (seconds from match start) at which each stage's play begins.
+const PLAY_START: number[] = (() => {
+  const out: number[] = [];
+  let t = READY_FIRST;
+  for (let i = 0; i < STAGES.length; i++) {
+    out.push(t);
+    t += STAGES[i].time + MOVE_TIME + READY_NEXT;
+  }
+  return out;
+})();
+const TOTAL_SECONDS = PLAY_START[STAGES.length - 1] + STAGES[STAGES.length - 1].time;
+
+interface SpawnEntry {
+  id: number;
+  stage: number;
+  t: number; // seconds into the stage's play phase
+  kind: string;
+  pts: number;
+  r: number;
+  hp: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  bobF: number;
+  bobA: number;
+  seed: number;
+}
+
+interface TargetState {
+  id: number;
+  stage: number;
+  t: number;
+  kind: string;
+  pts: number;
+  hp: number;
+  dead: boolean;
+  life: number;
+}
+
+interface PlayerStats {
+  score: number;
+  combo: number;
+  maxCombo: number;
+  kills: number;
+  lastComboAt: number;
+  fever: number; // gauge 0..100
+  feverUntil: number; // epoch ms, 0 when inactive
+  stageScores: number[];
+}
+
+function rand(a: number, b: number): number {
+  return a + Math.random() * (b - a);
+}
+
+function generateSpawns(): SpawnEntry[] {
+  const spawns: SpawnEntry[] = [];
+  let id = 1;
+  for (let s = 0; s < STAGES.length; s++) {
+    const st = STAGES[s];
+    let t = 0.35;
+    while (t < st.time - 0.2) {
+      // respect the solo game's on-screen cap so a perfect run stays possible
+      let active = 0;
+      for (const e of spawns) {
+        if (e.stage === s && e.t <= t && t < e.t + e.life) active++;
+      }
+      if (active < st.max) {
+        const roll = Math.random();
+        let def: { kind: string; pts: number; r: number; hp?: number };
+        if (roll < 0.028) {
+          def = { kind: 'paw', pts: 2000, r: 19 };
+        } else {
+          const totalW = st.targets.reduce((sum, d) => sum + d.w, 0);
+          let pickW = Math.random() * totalW;
+          def = st.targets[0];
+          for (const d of st.targets) {
+            pickW -= d.w;
+            if (pickW <= 0) { def = d; break; }
+          }
+        }
+        const margin = def.r + 8;
+        const x = rand(margin, FIELD_W - margin);
+        const y = rand(64 + def.r * 0.4, FIELD_H - 168);
+        const fast = def.pts >= 1000 || def.kind === 'paw';
+        const ang = rand(0, Math.PI * 2);
+        const spd = (fast ? rand(46, 78) : rand(8, 34)) * st.speed;
+        spawns.push({
+          id: id++,
+          stage: s,
+          t: Math.round(t * 100) / 100,
+          kind: def.kind,
+          pts: def.pts,
+          r: def.r,
+          hp: def.hp || 1,
+          x: Math.round(x * 10) / 10,
+          y: Math.round(y * 10) / 10,
+          vx: Math.round(Math.cos(ang) * spd * 10) / 10,
+          vy: Math.round(Math.sin(ang) * spd * 0.55 * 10) / 10,
+          life: Math.round((fast ? rand(1.9, 2.5) : rand(2.6, 3.8)) * 100) / 100,
+          bobF: Math.round(rand(2, 3.6) * 100) / 100,
+          bobA: Math.round(rand(3, 8) * 10) / 10,
+          seed: Math.round(rand(0, 20) * 10) / 10,
+        });
+      }
+      t += st.spawn * rand(0.75, 1.2);
+    }
+  }
+  return spawns;
+}
+
+function freshStats(): PlayerStats {
+  return {
+    score: 0, combo: 0, maxCombo: 0, kills: 0, lastComboAt: 0,
+    fever: 0, feverUntil: 0, stageScores: [0, 0, 0, 0, 0],
+  };
+}
+
+export class ShooterVersusRoom {
+  private ctx: DurableObjectState;
+  private roles = new Map<WebSocket, string>();
+  private playing = false;
+  private startAt = 0;
+  private targets = new Map<number, TargetState>();
+  private stats: Record<string, PlayerStats> = { host: freshStats(), guest: freshStats() };
+
+  constructor(ctx: DurableObjectState) {
+    this.ctx = ctx;
+    ctx.blockConcurrencyWhile(async () => {
+      const saved = await ctx.storage.get<{
+        playing: boolean;
+        startAt: number;
+        stats: Record<string, PlayerStats>;
+        targets: [number, TargetState][];
+      }>('game');
+      if (saved) {
+        this.playing = saved.playing;
+        this.startAt = saved.startAt;
+        this.stats = saved.stats;
+        this.targets = new Map(saved.targets);
+      }
+    });
+  }
+
+  private sockets(): WebSocket[] {
+    return this.ctx.getWebSockets();
+  }
+
+  private roleOf(ws: WebSocket): string | null {
+    const att = ws.deserializeAttachment() as { role?: string } | null;
+    return att?.role ?? this.roles.get(ws) ?? null;
+  }
+
+  private socketOf(role: string): WebSocket | null {
+    for (const ws of this.sockets()) {
+      if (this.roleOf(ws) === role) return ws;
+    }
+    return null;
+  }
+
+  private broadcast(body: unknown): void {
+    const msg = JSON.stringify(body);
+    for (const ws of this.sockets()) {
+      try { ws.send(msg); } catch { /* socket gone */ }
+    }
+  }
+
+  private send(ws: WebSocket, body: unknown): void {
+    try { ws.send(JSON.stringify(body)); } catch { /* socket gone */ }
+  }
+
+  private async persist(): Promise<void> {
+    await this.ctx.storage.put('game', {
+      playing: this.playing,
+      startAt: this.startAt,
+      stats: this.stats,
+      targets: [...this.targets.entries()],
+    });
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const role = url.searchParams.get('role');
+    const code = url.searchParams.get('code') ?? '';
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      return new Response('expected websocket', { status: 426 });
+    }
+    const existing = this.sockets()
+      .map((ws) => this.roleOf(ws))
+      .filter(Boolean) as string[];
+    if (role === 'host' && existing.includes('host')) {
+      return new Response('room already has a host', { status: 409 });
+    }
+    if (role === 'guest') {
+      if (!existing.includes('host')) {
+        return new Response('room not found', { status: 404 });
+      }
+      if (existing.includes('guest')) {
+        return new Response('room is full', { status: 409 });
+      }
+    }
+    if (role !== 'host' && role !== 'guest') {
+      return new Response('invalid role', { status: 400 });
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ role });
+    this.roles.set(server, role);
+    const color = role === 'host' ? '#ff4757' : '#35c4d8';
+    if (role === 'host') {
+      this.send(server, { type: 'created', code, role, color });
+    } else {
+      this.send(server, { type: 'joined', code, role, color });
+      for (const ws of this.sockets()) {
+        if (ws !== server) this.send(ws, { type: 'peerJoined' });
+      }
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private async startGame(): Promise<void> {
+    this.stats = { host: freshStats(), guest: freshStats() };
+    const spawns = generateSpawns();
+    this.targets = new Map(
+      spawns.map((s) => [s.id, {
+        id: s.id, stage: s.stage, t: s.t, kind: s.kind, pts: s.pts, hp: s.hp, dead: false, life: s.life,
+      }]),
+    );
+    this.playing = true;
+    this.startAt = Date.now() + COUNTDOWN_MS;
+    await this.persist();
+    await this.ctx.storage.setAlarm(this.startAt + TOTAL_SECONDS * 1000 + 1500);
+    this.broadcast({ type: 'start', startAt: this.startAt, duration: TOTAL_SECONDS, spawns });
+  }
+
+  // Fever state for a player at `now`; lazily resets the gauge once a
+  // fever has expired, mirroring the solo game (fever gauge empties).
+  private feverActive(st: PlayerStats, now: number): boolean {
+    if (st.feverUntil > 0 && now >= st.feverUntil) {
+      st.feverUntil = 0;
+      st.fever = 0;
+    }
+    return st.feverUntil > 0;
+  }
+
+  private multFor(st: PlayerStats, now: number): number {
+    const m = 1 + Math.min(2, Math.floor(st.combo / 15));
+    return this.feverActive(st, now) ? m * 2 : m;
+  }
+
+  private sendYou(role: string): void {
+    const ws = this.socketOf(role);
+    if (!ws) return;
+    const st = this.stats[role];
+    const now = Date.now();
+    const active = this.feverActive(st, now);
+    this.send(ws, {
+      type: 'you',
+      score: st.score,
+      combo: st.combo,
+      maxCombo: st.maxCombo,
+      fever: active ? 100 : Math.round(st.fever),
+      feverLeft: active ? Math.round(((st.feverUntil - now) / 1000) * 10) / 10 : 0,
+    });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const role = this.roleOf(ws);
+    if (!role) return;
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return;
+    }
+    if (msg.type === 'start') {
+      if (role === 'host' && !this.playing && this.sockets().length >= 2) {
+        await this.startGame();
+      }
+      return;
+    }
+    if (msg.type === 'rematch') {
+      if (!this.playing && this.sockets().length >= 2) {
+        await this.startGame();
+      }
+      return;
+    }
+    if (msg.type === 'hit' && this.playing) {
+      const now = Date.now();
+      if (now < this.startAt || now > this.startAt + TOTAL_SECONDS * 1000 + 500) return;
+      const id = Number(msg.id);
+      const target = this.targets.get(id);
+      if (!target || target.dead) return;
+      // the target must actually be on screen on the shooter's side
+      const spawnAbs = this.startAt + (PLAY_START[target.stage] + target.t) * 1000;
+      if (now < spawnAbs - 300 || now > spawnAbs + target.life * 1000 + 800) return;
+
+      const st = this.stats[role];
+      if (now - st.lastComboAt > 2600) st.combo = 0;
+      st.combo++;
+      st.lastComboAt = now;
+      if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+      const mult = this.multFor(st, now);
+
+      target.hp--;
+      if (target.hp > 0) {
+        // barrel chip: small points for every hit, like the solo game
+        const pts = 100 * mult;
+        st.score += pts;
+        st.stageScores[target.stage] += pts;
+        this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts });
+        this.sendYou(role);
+        await this.persist();
+        return;
+      }
+      target.dead = true;
+      const pts = target.pts * mult;
+      st.score += pts;
+      st.stageScores[target.stage] += pts;
+      st.kills++;
+      // fever gauge (solo rules: heart +16, big target (800+) +9, otherwise
+      // +4.5; no gain while a fever is running). Reaching 100 starts an
+      // 8-second fever with double points.
+      if (target.kind === 'heart') {
+        st.fever = Math.min(100, st.fever + 16);
+      } else if (!this.feverActive(st, now)) {
+        st.fever = Math.min(100, st.fever + (target.pts >= 800 ? 9 : 4.5));
+      }
+      if (st.fever >= 100 && st.feverUntil === 0) {
+        st.feverUntil = now + 8000;
+      }
+      this.broadcast({ type: 'killed', id, by: role, pts });
+      this.sendYou(role);
+      await this.persist();
+    }
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.playing) return;
+    this.playing = false;
+    await this.persist();
+    const { host, guest } = this.stats;
+    const winner =
+      host.score === guest.score ? 'draw' : host.score > guest.score ? 'host' : 'guest';
+    this.broadcast({
+      type: 'end',
+      winner,
+      scores: { host: host.score, guest: guest.score },
+      kills: { host: host.kills, guest: guest.kills },
+      maxCombo: { host: host.maxCombo, guest: guest.maxCombo },
+      stageScores: { host: host.stageScores, guest: guest.stageScores },
+    });
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    this.roles.delete(ws);
+    this.broadcast({ type: 'peerLeft' });
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.roles.delete(ws);
+    this.broadcast({ type: 'peerLeft' });
+  }
+}
+
+export type { ShooterVersusEnv };
