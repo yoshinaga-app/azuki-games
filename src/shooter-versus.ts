@@ -119,7 +119,7 @@ function generateSpawns(): SpawnEntry[] {
       for (const e of spawns) {
         if (e.stage === s && e.t <= t && t < e.t + e.life) active++;
       }
-      if (active < st.max) {
+      if (active < st.max * 3) {
         const roll = Math.random();
         let def: { kind: string; pts: number; r: number; hp?: number };
         if (roll < 0.028) {
@@ -157,7 +157,7 @@ function generateSpawns(): SpawnEntry[] {
           seed: Math.round(rand(0, 20) * 10) / 10,
         });
       }
-      t += st.spawn * rand(0.75, 1.2);
+      t += (st.spawn / 3) * rand(0.75, 1.2);
     }
   }
   return spawns;
@@ -234,7 +234,7 @@ function generateSpaceSpawns(): SpawnEntry[] {
         x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: st.time - 0.5,
         bobF: 1.2, bobA: 6, seed: 3,
       });
-      for (let t = 4; t < st.time - 1; t += 4.5) {
+      for (let t = 4; t < st.time - 1; t += 1.5) {
         spawns.push(spaceSpawn(id++, sIdx, t, { kind: 'robot', pts: 200, r: 26 }, st.speed));
       }
       continue;
@@ -245,7 +245,7 @@ function generateSpaceSpawns(): SpawnEntry[] {
       for (const e of spawns) {
         if (e.stage === sIdx && e.t <= t && t < e.t + e.life) active++;
       }
-      if (active < st.max) {
+      if (active < st.max * 3) {
         const roll = Math.random();
         let def: { kind: string; pts: number; r: number; hp?: number };
         if (roll < 0.028) {
@@ -261,7 +261,7 @@ function generateSpaceSpawns(): SpawnEntry[] {
         }
         spawns.push(spaceSpawn(id++, sIdx, t, def, st.speed));
       }
-      t += st.spawn * rand(0.75, 1.2);
+      t += (st.spawn / 3) * rand(0.75, 1.2);
     }
   }
   return spawns;

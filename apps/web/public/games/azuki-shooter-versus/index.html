@@ -206,6 +206,11 @@
     padding: 8px 14px; border-radius: 99px; max-width: 92%; text-align: center;
   }
   #toast.hidden { display: none; }
+  /* タイトル画面の横スライド防止 */
+  html, body { overflow-x: hidden; }
+  .overlay { overflow-x: hidden; }
+  .card { overflow-x: hidden; }
+  .card h1 { font-size: 29px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
   .courseRow { display: flex; gap: 8px; margin-top: 12px; }
   .courseBtn {
     flex: 1; font: inherit; font-weight: 900; font-size: 15px; line-height: 1.35;
