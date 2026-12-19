@@ -161,6 +161,97 @@ function generateSpawns(): SpawnEntry[] {
   return spawns;
 }
 
+// ---- Course 2: Space Ride -------------------------------------------
+// One continuous ~120s ride with no stage breaks. Zones change the target
+// mix over time; at BOSS_T a co-op boss with shared HP appears. Defeating
+// it grants BOTH players the same flat bonus and releases bonus targets
+// for the rest of the ride. Spawns use stage 0 with t = seconds into the
+// ride's play phase (the client runs it as a single 120s stage).
+const SPACE_TOTAL = 120;
+const BOSS_T = 90;
+const BOSS_HP = 300;
+const BOSS_BONUS = 3000;
+
+interface SpaceZone { until: number; spawn: number; speed: number; targets: { kind: string; pts: number; r: number; w: number; hp?: number }[] }
+const SPACE_ZONES: SpaceZone[] = [
+  { until: 24, spawn: 0.58, speed: 0.9, targets: [
+    { kind: 'robot', pts: 200, r: 28, w: 3.4 }, { kind: 'ship', pts: 300, r: 27, w: 2.8 },
+    { kind: 'can', pts: 800, r: 38, w: 1.3, hp: 3 } ] },
+  { until: 48, spawn: 0.55, speed: 1.05, targets: [
+    { kind: 'planet', pts: 300, r: 27, w: 3 }, { kind: 'star', pts: 200, r: 26, w: 2.8 },
+    { kind: 'ship', pts: 500, r: 24, w: 2 } ] },
+  { until: 72, spawn: 0.53, speed: 1.1, targets: [
+    { kind: 'robot', pts: 300, r: 27, w: 2.8 }, { kind: 'planet', pts: 500, r: 24, w: 2.2 },
+    { kind: 'heart', pts: 200, r: 26, w: 1.8 }, { kind: 'goldstar', pts: 1000, r: 21, w: 0.9 } ] },
+  { until: BOSS_T, spawn: 0.5, speed: 1.2, targets: [
+    { kind: 'robot', pts: 500, r: 25, w: 2.8 }, { kind: 'can', pts: 800, r: 36, w: 1.4, hp: 3 },
+    { kind: 'ship', pts: 1000, r: 21, w: 1.2 } ] },
+];
+
+function spaceSpawn(id: number, t: number, def: { kind: string; pts: number; r: number; hp?: number }, speed: number): SpawnEntry {
+  const margin = def.r + 8;
+  const x = rand(margin, FIELD_W - margin);
+  const y = rand(64 + def.r * 0.4, FIELD_H - 168);
+  const fast = def.pts >= 1000 || def.kind === 'goldstar' || def.kind === 'ship';
+  const ang = rand(0, Math.PI * 2);
+  const spd = (fast ? rand(52, 88) : rand(10, 36)) * speed;
+  return {
+    id, stage: 0, t: Math.round(t * 100) / 100, kind: def.kind, pts: def.pts, r: def.r,
+    hp: def.hp || 1,
+    x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+    vx: Math.round(Math.cos(ang) * spd * 10) / 10,
+    vy: Math.round(Math.sin(ang) * spd * 0.55 * 10) / 10,
+    life: Math.round((fast ? rand(2.0, 2.6) : rand(2.6, 3.8)) * 100) / 100,
+    bobF: Math.round(rand(2, 3.6) * 100) / 100,
+    bobA: Math.round(rand(3, 8) * 10) / 10,
+    seed: Math.round(rand(0, 20) * 10) / 10,
+  };
+}
+
+function generateSpaceSpawns(): SpawnEntry[] {
+  const spawns: SpawnEntry[] = [];
+  let id = 1;
+  for (const zone of SPACE_ZONES) {
+    const start = spawns.length && zone !== SPACE_ZONES[0] ? SPACE_ZONES[SPACE_ZONES.indexOf(zone) - 1].until : 0;
+    let t = start + 0.35;
+    while (t < zone.until - 0.2) {
+      let active = 0;
+      for (const e of spawns) {
+        if (e.t <= t && t < e.t + e.life) active++;
+      }
+      if (active < 6) {
+        const roll = Math.random();
+        let def: { kind: string; pts: number; r: number; hp?: number };
+        if (roll < 0.028) {
+          def = { kind: 'goldstar', pts: 2000, r: 19 };
+        } else {
+          const totalW = zone.targets.reduce((sum, d) => sum + d.w, 0);
+          let pickW = Math.random() * totalW;
+          def = zone.targets[0];
+          for (const d of zone.targets) {
+            pickW -= d.w;
+            if (pickW <= 0) { def = d; break; }
+          }
+        }
+        spawns.push(spaceSpawn(id++, t, def, zone.speed));
+      }
+      t += zone.spawn * rand(0.75, 1.2);
+    }
+  }
+  // Co-op boss at BOSS_T, plus a slow trickle of small robots during the
+  // boss zone so there is always something to shoot.
+  spawns.push({
+    id: id++, stage: 0, t: BOSS_T, kind: 'boss', pts: BOSS_BONUS, r: 56, hp: BOSS_HP,
+    x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: SPACE_TOTAL - BOSS_T + 0.5,
+    bobF: 1.2, bobA: 6, seed: 3,
+  });
+  for (let t = BOSS_T + 3; t < SPACE_TOTAL - 1; t += 4.5) {
+    spawns.push(spaceSpawn(id++, t, { kind: 'robot', pts: 200, r: 26 }, 1.1));
+  }
+  spawns.sort((a, b) => a.t - b.t);
+  return spawns;
+}
+
 function freshStats(): PlayerStats {
   return {
     score: 0, combo: 0, maxCombo: 0, kills: 0, lastComboAt: 0,
@@ -173,6 +264,9 @@ export class ShooterVersusRoom {
   private roles = new Map<WebSocket, string>();
   private playing = false;
   private startAt = 0;
+  private course: string = 'park';
+  private bossDown = false;
+  private nextId = 1;
   private targets = new Map<number, TargetState>();
   private stats: Record<string, PlayerStats> = { host: freshStats(), guest: freshStats() };
 
@@ -184,12 +278,18 @@ export class ShooterVersusRoom {
         startAt: number;
         stats: Record<string, PlayerStats>;
         targets: [number, TargetState][];
+        course?: string;
+        bossDown?: boolean;
+        nextId?: number;
       }>('game');
       if (saved) {
         this.playing = saved.playing;
         this.startAt = saved.startAt;
         this.stats = saved.stats;
         this.targets = new Map(saved.targets);
+        this.course = saved.course ?? 'park';
+        this.bossDown = saved.bossDown ?? false;
+        this.nextId = saved.nextId ?? 1;
       }
     });
   }
@@ -227,6 +327,9 @@ export class ShooterVersusRoom {
       startAt: this.startAt,
       stats: this.stats,
       targets: [...this.targets.entries()],
+      course: this.course,
+      bossDown: this.bossDown,
+      nextId: this.nextId,
     });
   }
 
@@ -271,9 +374,16 @@ export class ShooterVersusRoom {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private async startGame(): Promise<void> {
+  private totalSeconds(): number {
+    return this.course === 'space' ? SPACE_TOTAL : TOTAL_SECONDS;
+  }
+
+  private async startGame(course: string): Promise<void> {
+    this.course = course === 'space' ? 'space' : 'park';
+    this.bossDown = false;
     this.stats = { host: freshStats(), guest: freshStats() };
-    const spawns = generateSpawns();
+    const spawns = this.course === 'space' ? generateSpaceSpawns() : generateSpawns();
+    this.nextId = spawns.reduce((mx, s) => Math.max(mx, s.id), 0) + 1;
     this.targets = new Map(
       spawns.map((s) => [s.id, {
         id: s.id, stage: s.stage, t: s.t, kind: s.kind, pts: s.pts, hp: s.hp, dead: false, life: s.life,
@@ -282,8 +392,8 @@ export class ShooterVersusRoom {
     this.playing = true;
     this.startAt = Date.now() + COUNTDOWN_MS;
     await this.persist();
-    await this.ctx.storage.setAlarm(this.startAt + TOTAL_SECONDS * 1000 + 1500);
-    this.broadcast({ type: 'start', startAt: this.startAt, duration: TOTAL_SECONDS, spawns });
+    await this.ctx.storage.setAlarm(this.startAt + this.totalSeconds() * 1000 + 1500);
+    this.broadcast({ type: 'start', course: this.course, startAt: this.startAt, duration: this.totalSeconds(), spawns });
   }
 
   // Fever state for a player at `now`; lazily resets the gauge once a
@@ -328,24 +438,25 @@ export class ShooterVersusRoom {
     }
     if (msg.type === 'start') {
       if (role === 'host' && !this.playing && this.sockets().length >= 2) {
-        await this.startGame();
+        await this.startGame(typeof msg.course === 'string' ? msg.course : 'park');
       }
       return;
     }
     if (msg.type === 'rematch') {
       if (!this.playing && this.sockets().length >= 2) {
-        await this.startGame();
+        await this.startGame(this.course);
       }
       return;
     }
     if (msg.type === 'hit' && this.playing) {
       const now = Date.now();
-      if (now < this.startAt || now > this.startAt + TOTAL_SECONDS * 1000 + 500) return;
+      if (now < this.startAt || now > this.startAt + this.totalSeconds() * 1000 + 500) return;
       const id = Number(msg.id);
       const target = this.targets.get(id);
       if (!target || target.dead) return;
       // the target must actually be on screen on the shooter's side
-      const spawnAbs = this.startAt + (PLAY_START[target.stage] + target.t) * 1000;
+      const stageOffset = this.course === 'space' ? READY_FIRST : PLAY_START[target.stage];
+      const spawnAbs = this.startAt + (stageOffset + target.t) * 1000;
       if (now < spawnAbs - 300 || now > spawnAbs + target.life * 1000 + 800) return;
 
       const st = this.stats[role];
@@ -356,6 +467,43 @@ export class ShooterVersusRoom {
       const mult = this.multFor(st, now);
 
       target.hp--;
+      if (target.kind === 'boss') {
+        if (target.hp > 0) {
+          const pts = 10 * mult;
+          st.score += pts;
+          st.stageScores[0] += pts;
+          this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts });
+          this.sendYou(role);
+          await this.persist();
+          return;
+        }
+        // Co-op boss down: BOTH players receive the same flat bonus.
+        target.dead = true;
+        this.bossDown = true;
+        st.kills++;
+        for (const r of ['host', 'guest'] as const) {
+          this.stats[r].score += BOSS_BONUS;
+          this.stats[r].stageScores[0] += BOSS_BONUS;
+        }
+        this.broadcast({ type: 'killed', id, by: role, pts: BOSS_BONUS });
+        this.broadcast({ type: 'bossDown', bonus: BOSS_BONUS });
+        this.sendYou('host');
+        this.sendYou('guest');
+        // Bonus targets for the rest of the ride.
+        const tNow = (now - this.startAt) / 1000 - READY_FIRST;
+        const bonus: SpawnEntry[] = [];
+        for (let t = tNow + 1; t < SPACE_TOTAL - 0.3; t += 1.15) {
+          bonus.push(spaceSpawn(this.nextId++, t, { kind: 'goldstar', pts: 500, r: 22 }, 1.15));
+        }
+        for (const b of bonus) {
+          this.targets.set(b.id, {
+            id: b.id, stage: b.stage, t: b.t, kind: b.kind, pts: b.pts, hp: b.hp, dead: false, life: b.life,
+          });
+        }
+        if (bonus.length) this.broadcast({ type: 'bonus', spawns: bonus });
+        await this.persist();
+        return;
+      }
       if (target.hp > 0) {
         // barrel chip: small points for every hit, like the solo game
         const pts = 100 * mult;
@@ -397,6 +545,8 @@ export class ShooterVersusRoom {
       host.score === guest.score ? 'draw' : host.score > guest.score ? 'host' : 'guest';
     this.broadcast({
       type: 'end',
+      course: this.course,
+      bossDown: this.bossDown,
       winner,
       scores: { host: host.score, guest: guest.score },
       kills: { host: host.kills, guest: guest.kills },

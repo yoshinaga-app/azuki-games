@@ -206,6 +206,13 @@
     padding: 8px 14px; border-radius: 99px; max-width: 92%; text-align: center;
   }
   #toast.hidden { display: none; }
+  .courseRow { display: flex; gap: 8px; margin-top: 12px; }
+  .courseBtn {
+    flex: 1; font: inherit; font-weight: 900; font-size: 15px; line-height: 1.35;
+    padding: 10px 4px; border: 3px solid #4a2f22; border-radius: 16px;
+    background: #fffdf7; color: #4a2f22; cursor: pointer;
+  }
+  .courseBtn.sel { background: #ffd166; box-shadow: 0 4px 0 #4a2f22; }
 </style>
 </head>
 <body>
@@ -246,6 +253,11 @@
           <div class="rule"><span class="dot" style="background:#e86a4e">的</span><p>小さくて速い的ほど高得点。<b>金の肉球は2000点</b>。連続ヒットでコンボ倍率アップ。マイナスになる的はないよ。</p></div>
           <div class="rule"><span class="dot" style="background:#e8a13a">炎</span><p>ゲージがたまると<b>あずきフィーバー</b>。しばらく得点が2倍になるよ。</p></div>
         </div>
+        <div class="courseRow">
+          <button class="courseBtn sel" id="coursePark">コース1<br>あずきパーク</button>
+          <button class="courseBtn" id="courseSpace">コース2<br>スペースライド</button>
+        </div>
+        <p class="foot">ホストがコースをえらんでね</p>
         <div class="btnRow">
           <button class="btn" id="createBtn">へやをつくる<small>4けたの部屋コードがでるよ</small></button>
         </div>
@@ -336,6 +348,12 @@ var STAGES = [
       { kind: "bell", pts: 1000, r: 20, w: 1.2 } ] }
 ];
 
+var SPACE_STAGE = { name: "スペースライド", sub: "SPACE RIDE", note: "止まらず進む宇宙ライド。最後は2人で協力ボス！", time: 120, spawn: 0.55, max: 6, speed: 1.0,
+  sky: ["#141a3a", "#3a2a5e"], hill: "#2a3260", ground: "#232a4d", targets: [] };
+var SPACE_ZONES = ["発射ドック", "宇宙空間", "惑星の上空", "ロボット工場", "ボスエリア"];
+function spaceZoneAt(t) { return t < 24 ? 0 : t < 48 ? 1 : t < 72 ? 2 : t < 90 ? 3 : 4; }
+function activeStages() { return (typeof VS !== "undefined" && VS.course === "space") ? [SPACE_STAGE] : STAGES; }
+
 /* ================= 状態 ================= */
 var state = "title"; // title / ready / play / move / result / paused
 var prevState = "play";
@@ -374,7 +392,7 @@ function mult() {
 function updateHud() {
   el.scoreVal.textContent = fmt(score);
   el.whoLabel.textContent = "SCORE";
-  var st = STAGES[stageIdx];
+  var st = activeStages()[stageIdx];
   el.stageSub.textContent = st.sub + " / 5";
   el.stageName.textContent = st.name;
   var ratio = state === "play" ? clamp(stageTime / st.time, 0, 1) : 1;
@@ -783,10 +801,79 @@ function drawScene(idx, ox, t) {
   ctx.restore();
 }
 
+/* ================= スペースライドの背景 ================= */
+function drawSpaceScene(t) {
+  var zone = spaceZoneAt(stagePlayT);
+  var skies = [["#101736", "#2c2a55"], ["#0d1440", "#274b6d"], ["#1a2450", "#6d4a7a"], ["#241a3e", "#59354d"], ["#2b1030", "#6d2436"]];
+  var sk = skies[zone];
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, sk[0]); g.addColorStop(1, sk[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  /* 星（決定的な配置でちらつかない） */
+  for (var i = 0; i < 70; i++) {
+    var sx = (i * 97.3) % W, sy = (i * 57.7) % (H - 190);
+    var tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 1.7 + i * 1.3));
+    ctx.globalAlpha = tw;
+    circle(sx, sy, i % 9 === 0 ? 2.2 : 1.3, "#fff8ec");
+  }
+  ctx.globalAlpha = 1;
+  /* ゾーンの景色 */
+  if (zone === 0) {
+    /* 発射ドックの柱と窓 */
+    ctx.fillStyle = "rgba(127,142,163,.35)";
+    for (var d = 0; d < 4; d++) { var dx = ((d * 150 - (t * 60) % 150) + W + 150) % (W + 150) - 75; rr(dx, 60, 26, H - 260, 8); ctx.fill(); }
+    ellipse(W * 0.78, 110, 44, 44, 0, "#31456e");
+    circle(W * 0.78, 110, 30, "#7fb2d9");
+    circle(W * 0.7, 100, 8, "rgba(255,255,255,.5)");
+  } else if (zone === 1) {
+    circle(W * 0.2, 120, 26, "#8d7fc0"); circle(W * 0.17, 112, 7, "rgba(0,0,0,.15)");
+    circle(W * 0.82, 200, 16, "#4f9db4");
+    ellipse(W * 0.62, 90, 30, 12, -0.3, "rgba(255,209,102,.5)");
+  } else if (zone === 2) {
+    /* 惑星の地平線 */
+    ctx.beginPath(); ctx.ellipse(W * 0.5, H + 190, W * 1.15, 300, 0, Math.PI, Math.PI * 2);
+    ctx.fillStyle = "#7a5a9e"; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(W * 0.5, H + 190, W * 1.15, 300, 0, Math.PI, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,209,102,.55)"; ctx.lineWidth = 3; ctx.stroke();
+    circle(W * 0.24, H - 260, 20, "rgba(0,0,0,.16)"); circle(W * 0.7, H - 210, 13, "rgba(0,0,0,.14)");
+    circle(W * 0.85, 100, 20, "#d9d4c5"); circle(W * 0.82, 94, 5, "rgba(0,0,0,.12)");
+  } else if (zone === 3) {
+    /* ロボット工場のシルエット */
+    ctx.fillStyle = "rgba(20,16,40,.6)";
+    var fx = -((t * 46) % 120);
+    for (var f = 0; f < 6; f++) { ctx.fillRect(fx + f * 120, H - 330, 74, 190); ctx.fillRect(fx + f * 120 + 20, H - 362, 14, 34); }
+    ctx.fillStyle = "rgba(255,209,102,.75)";
+    for (var wn = 0; wn < 14; wn++) { var wx = (wn * 83) % W, wy = H - 300 + (wn % 3) * 42; ctx.fillRect(wx, wy, 9, 12); }
+    ctx.save(); ctx.translate(W * 0.82, 120); ctx.rotate(t * 0.7);
+    ctx.strokeStyle = "rgba(232,161,58,.65)"; ctx.lineWidth = 7;
+    for (var gr = 0; gr < 6; gr++) { var ga = gr / 6 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(ga) * 26, Math.sin(ga) * 26); ctx.stroke(); }
+    circle(0, 0, 13, "rgba(232,161,58,.65)"); ctx.restore();
+  } else {
+    /* ボスエリアのゲート */
+    ctx.strokeStyle = "rgba(232,106,78,.8)"; ctx.lineWidth = 6;
+    rr(W * 0.14, 66, W * 0.72, H - 300, 26); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,209,102,.5)"; ctx.lineWidth = 2.4;
+    rr(W * 0.14 + 10, 76, W * 0.72 - 20, H - 320, 20); ctx.stroke();
+    ctx.fillStyle = "rgba(232,106,78," + (0.5 + Math.sin(t * 5) * 0.3) + ")";
+    circle(W * 0.14, 66, 6, "#e86a4e"); circle(W * 0.86, 66, 6, "#e86a4e");
+  }
+  /* 流れる床（ライドのレール） */
+  var floorY = H - 148;
+  ctx.fillStyle = "#1b2142"; ctx.fillRect(0, floorY, W, H - floorY);
+  ctx.fillStyle = "#39406e"; ctx.fillRect(0, floorY, W, 8);
+  ctx.fillStyle = "rgba(159,216,234,.5)";
+  var off = (t * 260) % 56;
+  for (var rl = -1; rl < W / 56 + 1; rl++) { ctx.fillRect(rl * 56 - off, floorY + 26, 30, 5); }
+  ctx.fillStyle = "rgba(255,209,102,.35)";
+  var off2 = (t * 260) % 92;
+  for (var r2 = -1; r2 < W / 92 + 1; r2++) { ctx.fillRect(r2 * 92 - off2, floorY + 58, 44, 4); }
+}
+
 /* ================= 的のアイコン ================= */
 var RING = { balloon:"#e86a4e", ball:"#5b8f93", cupcake:"#d9536f", bone:"#c98a3d", star:"#e8a13a",
   gem:"#4f9db4", rocket:"#c2452d", coin:"#d9a441", shell:"#e58aa0", barrel:"#96684a",
-  heart:"#d9536f", firework:"#8d7fc0", bell:"#d9a441", paw:"#e8a13a" };
+  heart:"#d9536f", firework:"#8d7fc0", bell:"#d9a441", paw:"#e8a13a",
+  robot:"#7f8ea3", ship:"#4f9db4", planet:"#8d7fc0", can:"#5b8f93", goldstar:"#e8a13a", boss:"#c2452d" };
 function drawIcon(kind, x, y, r, t, seed) {
   ctx.save(); ctx.translate(x, y);
   var u = r / 30;
@@ -927,6 +1014,72 @@ function drawIcon(kind, x, y, r, t, seed) {
       ellipse(p[0] * u, p[1] * u, 4.4 * u, 6 * u, p[0] * 0.02, "#e8a13a");
     });
     starPath(13 * u, -14 * u, 5.5 * u); ctx.fillStyle = "#fff6d8"; ctx.fill();
+  } else if (kind === "robot" || kind === "boss") {
+    var angry = kind === "boss";
+    /* アンテナ */
+    ctx.strokeStyle = "#5d6b80"; ctx.lineWidth = 3 * u;
+    ctx.beginPath(); ctx.moveTo(0, -16 * u); ctx.lineTo(0, -23 * u); ctx.stroke();
+    circle(0, -25 * u, 3.6 * u, angry ? "#e86a4e" : "#ffd166");
+    /* 頭 */
+    rr(-16 * u, -16 * u, 32 * u, 30 * u, 6 * u); ctx.fillStyle = angry ? "#8d99ae" : "#aebdd1"; ctx.fill();
+    ctx.strokeStyle = "#5d6b80"; ctx.lineWidth = 2.4 * u; ctx.stroke();
+    /* 目 */
+    if (angry) {
+      ctx.strokeStyle = "#c2452d"; ctx.lineWidth = 3 * u; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-11 * u, -8 * u); ctx.lineTo(-4 * u, -4 * u);
+      ctx.moveTo(11 * u, -8 * u); ctx.lineTo(4 * u, -4 * u); ctx.stroke();
+      circle(-7 * u, -1 * u, 2.6 * u, "#c2452d"); circle(7 * u, -1 * u, 2.6 * u, "#c2452d");
+    } else {
+      circle(-7 * u, -5 * u, 3.2 * u, "#2e3a4d"); circle(7 * u, -5 * u, 3.2 * u, "#2e3a4d");
+      circle(-6 * u, -6 * u, 1.2 * u, "#fff"); circle(8 * u, -6 * u, 1.2 * u, "#fff");
+    }
+    /* 口（ギザギザ or スマイル） */
+    ctx.strokeStyle = "#5d6b80"; ctx.lineWidth = 2.2 * u; ctx.lineCap = "round";
+    if (angry) {
+      ctx.beginPath();
+      for (var gz = -9; gz <= 9; gz += 4.5) { ctx.lineTo(gz * u, (7 + ((gz / 4.5) % 2 === 0 ? 0 : 3)) * u); }
+      ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 4 * u, 6 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
+    /* 耳ダイヤル */
+    circle(-19 * u, -1 * u, 3.4 * u, "#7f8ea3"); circle(19 * u, -1 * u, 3.4 * u, "#7f8ea3");
+    if (angry) { starPath(0, -33 * u, 6 * u); ctx.fillStyle = "#ffd166"; ctx.fill(); }
+  } else if (kind === "ship") {
+    /* UFO */
+    ellipse(0, 4 * u, 19 * u, 8 * u, 0, "#4f9db4");
+    ctx.beginPath(); ctx.arc(0, 2 * u, 10 * u, Math.PI, 0); ctx.closePath();
+    ctx.fillStyle = "rgba(159,216,234,.85)"; ctx.fill();
+    circle(0, -4 * u, 3.4 * u, "#e58aa0");
+    [-12, 0, 12].forEach(function (lx) {
+      circle(lx * u, 6 * u, 2.6 * u, (Math.sin(t * 8 + seed + lx) > 0 ? "#ffd166" : "#f4a93c"));
+    });
+    ctx.strokeStyle = "rgba(127,208,220,.5)"; ctx.lineWidth = 2.4 * u;
+    ctx.beginPath(); ctx.moveTo(-6 * u, 12 * u); ctx.lineTo(0, 22 * u); ctx.lineTo(6 * u, 12 * u); ctx.stroke();
+  } else if (kind === "planet") {
+    var pcol = pickSeed(seed, ["#8d7fc0", "#4f9db4", "#d9536f", "#5b8f93"]);
+    circle(0, 0, 14 * u, pcol);
+    ellipse(-5 * u, -5 * u, 4 * u, 3 * u, 0.4, "rgba(255,255,255,.28)");
+    circle(5 * u, 6 * u, 3 * u, "rgba(0,0,0,.14)"); circle(-7 * u, 8 * u, 2.2 * u, "rgba(0,0,0,.12)");
+    ctx.save(); ctx.rotate(-0.32);
+    ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 3.4 * u;
+    ctx.beginPath(); ctx.ellipse(0, 0, 21 * u, 6.4 * u, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  } else if (kind === "can") {
+    rr(-11 * u, -17 * u, 22 * u, 34 * u, 5 * u); ctx.fillStyle = "#7fc8a9"; ctx.fill();
+    ctx.strokeStyle = "#3f7d63"; ctx.lineWidth = 2.4 * u; ctx.stroke();
+    rr(-11 * u, -17 * u, 22 * u, 7 * u, 3 * u); ctx.fillStyle = "#c8d4dc"; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2 * u, -6 * u); ctx.lineTo(-4 * u, 3 * u); ctx.lineTo(1 * u, 3 * u); ctx.lineTo(-2 * u, 11 * u); ctx.lineTo(5 * u, 1 * u); ctx.lineTo(0 * u, 1 * u);
+    ctx.closePath(); ctx.fillStyle = "#ffd166"; ctx.fill();
+  } else if (kind === "goldstar") {
+    var gp = 1 + Math.sin(t * 9 + seed) * 0.1; ctx.scale(gp, gp);
+    circle(0, 0, 20 * u, "rgba(255,209,102,.4)");
+    starPath(0, 0, 16 * u); ctx.fillStyle = "#ffd166"; ctx.fill();
+    ctx.strokeStyle = "#c98a3d"; ctx.lineWidth = 2.4 * u; ctx.stroke();
+    circle(-4 * u, -2 * u, 1.8 * u, "#4a2f22"); circle(4 * u, -2 * u, 1.8 * u, "#4a2f22");
+    ctx.beginPath(); ctx.arc(0, 2 * u, 4.4 * u, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.strokeStyle = "#4a2f22"; ctx.lineWidth = 1.8 * u; ctx.stroke();
   }
   ctx.restore();
 }
@@ -950,7 +1103,16 @@ function drawTarget(tg, t) {
     ctx.beginPath(); ctx.arc(x, y, tg.r - 2.5, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "rgba(74,47,34,.16)"; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(x, y, tg.r - 9, 0, Math.PI * 2); ctx.stroke();
-    if (tg.hp > 1 || tg.maxHp > 1) {
+    if (tg.kind === "boss") {
+      var bw = tg.r * 2, bh = 9, bx = x - bw / 2, by = y - tg.r - 18;
+      rr(bx - 2, by - 2, bw + 4, bh + 4, 6); ctx.fillStyle = "rgba(36,26,22,.55)"; ctx.fill();
+      rr(bx, by, bw, bh, 4); ctx.fillStyle = "rgba(255,250,240,.35)"; ctx.fill();
+      var bf = Math.max(0, tg.hp / tg.maxHp);
+      if (bf > 0) { rr(bx, by, bw * bf, bh, 4); ctx.fillStyle = bf > 0.35 ? "#e8a13a" : "#e86a4e"; ctx.fill(); }
+      ctx.font = "900 11px 'Hiragino Maru Gothic ProN', sans-serif";
+      ctx.fillStyle = "#fff8ec"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText("協力ボス", x, by - 4);
+    } else if (tg.hp > 1 || tg.maxHp > 1) {
       for (var i = 0; i < tg.maxHp; i++) {
         circle(x + (i - (tg.maxHp - 1) / 2) * 13, y - tg.r - 8, 4.6, i < tg.hp ? "#e86a4e" : "rgba(74,47,34,.25)");
       }
@@ -1090,21 +1252,21 @@ function startGame() {
 }
 function beginStage(idx, first) {
   stageIdx = idx;
-  stageTime = STAGES[idx].time;
+  stageTime = activeStages()[idx].time;
   targets = []; spawnT = 0.35; lastCountSec = -1; fireT = 0;
   stagePlayT = 0; VS.spawnPtr = 0;
   VS.stageSpawns = VS.spawns.filter(function (sv) { return sv.stage === idx; });
   state = "ready"; stateT = first ? 2.1 : 1.5;
-  showBanner(STAGES[idx].sub, STAGES[idx].name, STAGES[idx].note);
+  var _st = activeStages()[idx]; showBanner(_st.sub, _st.name, _st.note);
   sfx.jingle();
   updateHud();
 }
 function endStage() {
   targets = []; fireT = 0; tracers = [];
-  if (stageIdx >= STAGES.length - 1) { finishRun(); return; }
+  if (stageIdx >= activeStages().length - 1) { finishRun(); return; }
   moveFrom = stageIdx;
   state = "move"; stateT = 3.0;
-  showBanner("ライド移動中", "つぎは " + STAGES[stageIdx + 1].name, "ステージ得点 " + fmt(stageScores[stageIdx]) + " 点");
+  showBanner("ライド移動中", "つぎは " + activeStages()[stageIdx + 1].name, "ステージ得点 " + fmt(stageScores[stageIdx]) + " 点");
   sfx.ride();
 }
 function finishRun() {
@@ -1254,6 +1416,14 @@ function update(dt) {
     if (feverT > 0) { feverT -= dt; if (feverT <= 0) { feverT = 0; fever = 0; } }
     /* 対戦版: 出現はサーバーが配った共通テーブルから（両者同じ的） */
     stagePlayT += dt;
+    if (VS.course === "space") {
+      var zn = spaceZoneAt(stagePlayT);
+      if (zn !== VS.zone) {
+        VS.zone = zn;
+        if (stagePlayT > 1) popup(W / 2, 128, SPACE_ZONES[zn], "#9fd8ea", 27);
+        if (zn === 4) popup(W / 2, H * 0.3, "協力ボス あらわる！", "#ffd166", 30);
+      }
+    }
     while (VS.spawnPtr < VS.stageSpawns.length && VS.stageSpawns[VS.spawnPtr].t <= stagePlayT) {
       vsSpawnTarget(VS.stageSpawns[VS.spawnPtr]); VS.spawnPtr++;
     }
@@ -1283,7 +1453,7 @@ function render() {
     drawScene(moveFrom + 1, (1 - ease) * W, t);
     drawRide(t, W * 0.42 + Math.sin(p * Math.PI) * 14, true);
   } else {
-    drawScene(stageIdx, 0, t);
+    if (VS.course === "space") drawSpaceScene(t); else drawScene(stageIdx, 0, t);
     if (feverT > 0 && state === "play") {
       var fg = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, H * 0.72);
       fg.addColorStop(0, "rgba(255,209,102,0)");
@@ -1401,6 +1571,13 @@ window.addEventListener("pointercancel", releasePointer);
 window.addEventListener("blur", stopFiring);
 canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
+function selectCourse(c) {
+  VS.course = c;
+  document.getElementById("coursePark").classList.toggle("sel", c === "park");
+  document.getElementById("courseSpace").classList.toggle("sel", c === "space");
+}
+document.getElementById("coursePark").addEventListener("click", function () { selectCourse("park"); });
+document.getElementById("courseSpace").addEventListener("click", function () { selectCourse("space"); });
 document.getElementById("createBtn").addEventListener("click", function () {
   initAudio();
   document.getElementById("lobbyMsg").textContent = "へやを つくっているよ…";
@@ -1413,7 +1590,7 @@ document.getElementById("joinBtn").addEventListener("click", function () {
   document.getElementById("lobbyMsg").textContent = "へやを さがしているよ…";
   vsConnect(code);
 });
-document.getElementById("startBtn").addEventListener("click", function () { vsSend({ type: "start" }); });
+document.getElementById("startBtn").addEventListener("click", function () { vsSend({ type: "start", course: VS.course }); });
 
 document.getElementById("resumeBtn").addEventListener("click", function () {
   initAudio();
@@ -1427,6 +1604,7 @@ document.getElementById("quitBtn").addEventListener("click", goTitle);
 /* ================= 対戦（オンライン2P） ================= */
 var stagePlayT = 0;
 var VS = { ws: null, role: null, code: null, active: false, connected: false,
+  course: "park", zone: -1, spawnedIds: {},
   spawns: [], stageSpawns: [], spawnPtr: 0, endMsg: null, endFallback: null,
   counting: false, countStart: 0, countShown: 0, countFallback: null,
   peerHere: false, myKills: 0, lastMilestone: 0 };
@@ -1511,6 +1689,7 @@ function vsOnMessage(m) {
     return;
   }
   if (m.type === "start") {
+    VS.course = m.course || "park"; VS.zone = -1; VS.spawnedIds = {};
     VS.spawns = m.spawns || []; VS.stageSpawns = []; VS.spawnPtr = 0;
     VS.active = true; VS.endMsg = null; VS.myKills = 0; VS.lastMilestone = 0;
     if (VS.endFallback) { clearTimeout(VS.endFallback); VS.endFallback = null; }
@@ -1556,6 +1735,20 @@ function vsOnMessage(m) {
     updateHud();
     return;
   }
+  if (m.type === "bonus") {
+    VS.spawns = VS.spawns.concat(m.spawns || []);
+    VS.stageSpawns = VS.stageSpawns.concat(m.spawns || []);
+    VS.stageSpawns.sort(function (a, b) { return a.t - b.t; });
+    VS.spawnPtr = 0;
+    while (VS.spawnPtr < VS.stageSpawns.length && VS.spawnedIds[VS.stageSpawns[VS.spawnPtr].id]) VS.spawnPtr++;
+    return;
+  }
+  if (m.type === "bossDown") {
+    popup(W / 2, H * 0.32, "ボス撃破！ 2人とも +" + fmt(m.bonus) + "点", "#ffd166", 30);
+    burst(W / 2, H * 0.35, 60, ["#ffd166", "#e86a4e", "#9fd8ea", "#fff6d8"]);
+    sfx.fanfare();
+    return;
+  }
   if (m.type === "end") {
     VS.endMsg = m;
     if (VS.endFallback) { clearTimeout(VS.endFallback); VS.endFallback = null; }
@@ -1565,6 +1758,7 @@ function vsOnMessage(m) {
   }
 }
 function vsSpawnTarget(d) {
+  VS.spawnedIds[d.id] = true;
   var sx = W / 390, sy = H / 560;
   targets.push({
     id: d.id, kind: d.kind, pts: d.pts, r: d.r * sx,
@@ -1631,7 +1825,9 @@ function showVsResult(m) {
       '<div class="stat"><small>当てた的（あなた）</small><b>' + m.kills[me] + '</b></div>' +
       '<div class="stat"><small>最大コンボ（あなた）</small><b>' + m.maxCombo[me] + '</b></div>' +
     '</div>' +
-    '<div class="stageList">' + stageRows({ stageScores: m.stageScores[me] }) + '</div>' +
+    (m.course === "space"
+      ? (m.bossDown ? '<div class="winMsg">協力ボス撃破！</div>' : '<div class="winMsg">ボスには あと少し…</div>')
+      : '<div class="stageList">' + stageRows({ stageScores: m.stageScores[me] }) + '</div>') +
     '<div class="btnRow">';
   if (VS.role === "host") {
     html += '<button class="btn" id="rematchBtn">もういちど たたかう</button>';
@@ -1644,7 +1840,7 @@ function showVsResult(m) {
   var rb = document.getElementById("rematchBtn");
   if (rb) rb.addEventListener("click", function () {
     rb.disabled = true; rb.textContent = "あいてを まっているよ…";
-    vsSend({ type: "start" });
+    vsSend({ type: "start", course: VS.course });
   });
   var tb = document.getElementById("titleBtn");
   if (tb) tb.addEventListener("click", goTitle);
