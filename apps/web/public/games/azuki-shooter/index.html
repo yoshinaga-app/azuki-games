@@ -172,13 +172,6 @@
   .stageList .row { display:flex; justify-content:space-between; gap:10px; font-size:13.5px; font-weight:800;
     background:rgba(255,253,247,.75); border:1.5px solid #e9d7b8; border-radius:10px; padding:5px 11px; }
   .stageList .row b { font-variant-numeric:tabular-nums; color:#c2452d; }
-  .versus { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; margin-top:12px; }
-  .versus .vsBox { background:#fffdf7; border:2.5px solid #4a2f22; border-radius:16px; padding:9px 6px 8px; }
-  .versus .vsBox.win { background:#ffd166; box-shadow:0 4px 0 #4a2f22; }
-  .versus .vsBox small { display:block; font-size:11px; font-weight:900; letter-spacing:.1em; color:#a06a42; }
-  .versus .vsBox b { font-size:26px; font-weight:900; font-variant-numeric:tabular-nums; }
-  .versus .vs { font-size:15px; font-weight:900; color:#a06a42; }
-  .winMsg { margin-top:12px; font-size:19px; font-weight:900; color:#c2452d; line-height:1.4; }
 </style>
 </head>
 <body>
@@ -217,12 +210,10 @@
         <p class="lead">ライドに乗って5つのエリアをめぐろう。<br><b>押してる間は連射</b>、指をなぞって的をねらってね。</p>
         <div class="rules">
           <div class="rule"><span class="dot" style="background:#e86a4e">的</span><p>小さくて速い的ほど高得点。<b>金の肉球は2000点</b>。連続ヒットでコンボ倍率アップ。タップ単発でも撃てるよ。</p></div>
-          <div class="rule"><span class="dot" style="background:#d9536f">♥</span><p>ペンギンのぬいぐるみ<b>ペンペンは撃たないで</b>。当たると−300点。連射で続けて誤射しても、ペナルティは1回だけ。</p></div>
           <div class="rule"><span class="dot" style="background:#e8a13a">炎</span><p>ゲージがたまると<b>あずきフィーバー</b>。しばらく得点が2倍になるよ。</p></div>
         </div>
         <div class="btnRow">
           <button class="btn" id="startSolo">ひとりで出発<small>約2分・5ステージ</small></button>
-          <button class="btn sub" id="startVersus">ふたりで交代して競う<small>1人ずつ遊んでスコア対決</small></button>
         </div>
         <div class="foot">わんわんタウン → ほねほねマウンテン → ペンギン海賊団の入り江 → あずき城 → へそ天フィナーレ</div>
       </div>
@@ -277,7 +268,7 @@ var STAGES = [
     targets: [
       { kind: "star", pts: 200, r: 28, w: 3.4 }, { kind: "bone", pts: 300, r: 25, w: 2.6 },
       { kind: "gem", pts: 500, r: 22, w: 2 }, { kind: "rocket", pts: 1000, r: 20, w: 1.1 } ] },
-  { name: "ペンギン海賊団の入り江", sub: "STAGE 3", note: "樽は3回当てると800点。ペンペンに注意", time: 20, spawn: 0.54, max: 6, speed: 1.05,
+  { name: "ペンギン海賊団の入り江", sub: "STAGE 3", note: "樽は3回当てると800点", time: 20, spawn: 0.54, max: 6, speed: 1.05,
     sky: ["#7fc8d8", "#eaf6e3"], hill: "#5b9a8a", ground: "#eed9a8",
     targets: [
       { kind: "coin", pts: 200, r: 27, w: 3.4 }, { kind: "shell", pts: 300, r: 26, w: 2.6 },
@@ -298,8 +289,6 @@ var STAGES = [
 /* ================= 状態 ================= */
 var state = "title"; // title / ready / play / move / result / paused
 var prevState = "play";
-var mode = "solo";   // solo / versus
-var player = 1;
 var results = [];    // {score, stageScores, maxCombo, hits, shots}
 var stageIdx = 0, stageTime = 0, stateT = 0;
 var score = 0, stageScores = [], combo = 0, maxCombo = 0, comboT = 0;
@@ -310,7 +299,6 @@ var aim = { x: 195, y: 240, seen: false };
 /* 長押し連射 */
 var FIRE_INTERVAL = 1 / 7; /* 毎秒7発 */
 var firing = false, activePointer = null, fireT = 0, muzzleT = 0;
-var penguinGraceUntil = -9; /* 誤射直後の短い猶予（連続ペナルティ防止） */
 function stopFiring() { firing = false; activePointer = null; fireT = 0; }
 var moveFrom = 0, lastCountSec = -1;
 
@@ -335,7 +323,7 @@ function mult() {
 
 function updateHud() {
   el.scoreVal.textContent = fmt(score);
-  el.whoLabel.textContent = mode === "versus" ? ("PLAYER " + player + " SCORE") : "SCORE";
+  el.whoLabel.textContent = "SCORE";
   var st = STAGES[stageIdx];
   el.stageSub.textContent = st.sub + " / 5";
   el.stageName.textContent = st.name;
@@ -903,21 +891,6 @@ function drawTarget(tg, t) {
   var x = tg.x, y = tg.y + Math.sin(t * tg.bobF + tg.seed) * tg.bobA;
   tg.drawX = x; tg.drawY = y;
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y);
-  if (tg.kind === "penguin") {
-    ellipse(x, y + tg.r * 0.82, tg.r * 1.05, tg.r * 0.34, 0, "#f0a8bc");
-    ellipse(x, y + tg.r * 0.74, tg.r * 0.92, tg.r * 0.28, 0, "#f7c3d2");
-    drawPenguin(x, y, tg.r / 21, t);
-    if (elapsed < penguinGraceUntil) {
-      /* 誤射直後の猶予中はピンクの輪で「今はセーフ」を知らせる */
-      ctx.save(); ctx.globalAlpha = 0.55 + Math.sin(t * 10) * 0.2;
-      ctx.strokeStyle = "#e58aa0"; ctx.lineWidth = 3.5; ctx.setLineDash([7, 6]);
-      ctx.beginPath(); ctx.arc(x, y, tg.r + 7, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
-    var hy = y - tg.r - 12 + Math.sin(t * 4 + tg.seed) * 2.5;
-    heartPath(x, hy, 8); ctx.fillStyle = "#e85d7f"; ctx.fill();
-    ctx.strokeStyle = "#fff8ec"; ctx.lineWidth = 2; ctx.stroke();
-  } else {
     /* 的のプレート */
     ctx.save();
     ctx.shadowColor = "rgba(36,26,22,.35)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
@@ -942,7 +915,6 @@ function drawTarget(tg, t) {
     ctx.strokeStyle = "#fffaf0"; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = "#fff8ec"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, x, y + tg.r + 1);
-  }
   ctx.restore();
 }
 
@@ -1056,11 +1028,11 @@ function resetRun() {
   score = 0; stageScores = [0, 0, 0, 0, 0]; combo = 0; maxCombo = 0; comboT = 0;
   hits = 0; shots = 0; fever = 0; feverT = 0; stageIdx = 0;
   targets = []; particles = []; popups = []; rings = []; tracers = []; mood = 0;
-  penguinGraceUntil = -9; stopFiring();
+  stopFiring();
 }
-function startGame(m) {
+function startGame() {
   initAudio();
-  mode = m; player = 1; results = [];
+  results = [];
   el.titleOverlay.classList.remove("show");
   el.resultOverlay.classList.remove("show");
   resetRun();
@@ -1132,38 +1104,6 @@ function showResult() {
   var r = results[results.length - 1];
   var acc = r.shots ? Math.round(r.hits / r.shots * 100) : 0;
   var html = "";
-  if (mode === "versus" && results.length === 1) {
-    html =
-      '<div class="kicker">PLAYER 1 フィニッシュ</div>' +
-      '<div class="finalScore"><small>SCORE</small><b>' + fmt(r.score) + '</b><span class="unit">点</span></div>' +
-      '<div><span class="rank">' + rankOf(r.score) + '</span></div>' +
-      '<div class="stats">' +
-        '<div class="stat"><small>最大コンボ</small><b>' + r.maxCombo + '</b></div>' +
-        '<div class="stat"><small>命中率</small><b>' + acc + '%</b></div>' +
-        '<div class="stat"><small>当てた的</small><b>' + r.hits + '</b></div>' +
-      '</div>' +
-      '<p class="lead">スマホを交代して、<br>2人目の番だよ。</p>' +
-      '<div class="btnRow"><button class="btn" id="nextPlayerBtn">PLAYER 2 スタート</button></div>';
-  } else if (mode === "versus" && results.length === 2) {
-    var a = results[0], b = results[1];
-    var win = a.score === b.score ? "引き分け！ふたりとも名シューター" :
-      (a.score > b.score ? "PLAYER 1 の勝ち！" : "PLAYER 2 の勝ち！");
-    html =
-      '<div class="kicker">スコア対決の結果</div>' +
-      '<div class="versus">' +
-        '<div class="vsBox' + (a.score >= b.score ? " win" : "") + '"><small>PLAYER 1</small><b>' + fmt(a.score) + '</b></div>' +
-        '<div class="vs">VS</div>' +
-        '<div class="vsBox' + (b.score >= a.score ? " win" : "") + '"><small>PLAYER 2</small><b>' + fmt(b.score) + '</b></div>' +
-      '</div>' +
-      '<div class="winMsg">' + win + '</div>' +
-      '<div><span class="rank">勝者は ' + rankOf(Math.max(a.score, b.score)) + '</span></div>' +
-      '<div class="stageList">' + stageRows(b) + '</div>' +
-      '<div class="btnRow">' +
-        '<button class="btn" id="retryBtn">もう一回対決</button>' +
-        '<button class="btn ghost" id="copyBtn">結果をコピーして送る</button>' +
-        '<button class="btn ghost" id="titleBtn">タイトルにもどる</button>' +
-      '</div>';
-  } else {
     html =
       '<div class="kicker">ライド終了</div>' +
       '<div class="finalScore"><small>SCORE</small><b>' + fmt(r.score) + '</b><span class="unit">点</span></div>' +
@@ -1179,30 +1119,18 @@ function showResult() {
         '<button class="btn ghost" id="copyBtn">スコアをコピーして送る</button>' +
         '<button class="btn ghost" id="titleBtn">タイトルにもどる</button>' +
       '</div>';
-  }
   el.resultCard.innerHTML = html;
   el.resultOverlay.classList.add("show");
-  var nb = document.getElementById("nextPlayerBtn");
-  if (nb) nb.addEventListener("click", function () {
-    initAudio(); player = 2;
-    el.resultOverlay.classList.remove("show");
-    resetRun(); beginStage(0, true);
-  });
   var rb = document.getElementById("retryBtn");
-  if (rb) rb.addEventListener("click", function () { startGame(mode); });
+  if (rb) rb.addEventListener("click", function () { startGame(); });
   var tb = document.getElementById("titleBtn");
   if (tb) tb.addEventListener("click", goTitle);
   var cb = document.getElementById("copyBtn");
   if (cb) cb.addEventListener("click", function () { copyResult(cb); });
 }
 function copyResult(btn) {
-  var text;
-  if (mode === "versus" && results.length === 2) {
-    text = "あずきシューター対決\nPLAYER 1: " + fmt(results[0].score) + "点\nPLAYER 2: " + fmt(results[1].score) + "点";
-  } else {
-    var r = results[results.length - 1];
-    text = "あずきシューターで " + fmt(r.score) + "点（" + rankOf(r.score) + "）でした！最大コンボ " + r.maxCombo + "。";
-  }
+  var r = results[results.length - 1];
+  var text = "あずきシューターで " + fmt(r.score) + "点（" + rankOf(r.score) + "）でした！最大コンボ " + r.maxCombo + "。";
   function done() { btn.textContent = "コピーしたよ"; setTimeout(function () { btn.textContent = "スコアをコピーして送る"; }, 1800); }
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
@@ -1231,8 +1159,6 @@ function spawnTarget() {
   var def;
   if (roll < 0.028) {
     def = { kind: "paw", pts: 2000, r: 19 };
-  } else if (roll < 0.028 + (stageIdx === 0 ? 0.055 : 0.1)) {
-    def = { kind: "penguin", pts: -300, r: 30 };
   } else {
     var totalW = st.targets.reduce(function (s, d) { return s + d.w; }, 0);
     var pickW = Math.random() * totalW;
@@ -1297,24 +1223,6 @@ function shoot(x, y, auto) {
     return;
   }
   var t2 = targets[hitIdx];
-  if (t2.kind === "penguin") {
-    targets.splice(hitIdx, 1);
-    if (elapsed < penguinGraceUntil) {
-      /* 誤射直後の猶予中：連射で続けて当たってもペナルティは1回だけ */
-      popup(t2.drawX, t2.drawY - 44, "セーフ！", "#d9536f", 18);
-      burst(t2.drawX, t2.drawY, 10, ["#f7c3d2", "#fdfaf4", "#ffd166"]);
-      return;
-    }
-    penguinGraceUntil = elapsed + 1.5;
-    score = Math.max(0, score - 300);
-    stageScores[stageIdx] = Math.max(0, stageScores[stageIdx] - 300);
-    combo = 0; comboT = 0; fever = Math.max(0, fever - 25);
-    mood = -1; moodT = 1.4;
-    popup(t2.drawX, t2.drawY - 44, "ペンペン！ −300", "#c22f4e", 20);
-    burst(t2.drawX, t2.drawY, 14, ["#f7c3d2", "#e58aa0", "#fdfaf4"]);
-    wrap.classList.remove("shake"); void wrap.offsetWidth; wrap.classList.add("shake");
-    sfx.bad(); updateHud(); return;
-  }
   t2.hp--;
   if (t2.hp > 0) {
     combo++; comboT = 2.6; maxCombo = Math.max(maxCombo, combo); hits++;
@@ -1534,8 +1442,7 @@ window.addEventListener("pointercancel", releasePointer);
 window.addEventListener("blur", stopFiring);
 canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
-document.getElementById("startSolo").addEventListener("click", function () { startGame("solo"); });
-document.getElementById("startVersus").addEventListener("click", function () { startGame("versus"); });
+document.getElementById("startSolo").addEventListener("click", function () { startGame(); });
 document.getElementById("pauseBtn").addEventListener("click", function () {
   if (state === "play" || state === "ready" || state === "move") {
     prevState = state; state = "paused"; stopFiring();
