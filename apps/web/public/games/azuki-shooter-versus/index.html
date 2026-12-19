@@ -348,11 +348,19 @@ var STAGES = [
       { kind: "bell", pts: 1000, r: 20, w: 1.2 } ] }
 ];
 
-var SPACE_STAGE = { name: "スペースライド", sub: "SPACE RIDE", note: "止まらず進む宇宙ライド。最後は2人で協力ボス！", time: 120, spawn: 0.55, max: 6, speed: 1.0,
-  sky: ["#141a3a", "#3a2a5e"], hill: "#2a3260", ground: "#232a4d", targets: [] };
-var SPACE_ZONES = ["発射ドック", "宇宙空間", "惑星の上空", "ロボット工場", "ボスエリア"];
-function spaceZoneAt(t) { return t < 24 ? 0 : t < 48 ? 1 : t < 72 ? 2 : t < 90 ? 3 : 4; }
-function activeStages() { return (typeof VS !== "undefined" && VS.course === "space") ? [SPACE_STAGE] : STAGES; }
+var SPACE_STAGES = [
+  { name: "発射ドック", sub: "STAGE 1", note: "宇宙ライド出発！ロボットと缶をねらおう", time: 20, spawn: 0.58, max: 6, speed: 0.95,
+    sky: ["#101736", "#2c2a55"], hill: "#2a3260", ground: "#232a4d", targets: [] },
+  { name: "宇宙空間", sub: "STAGE 2", note: "惑星と速い宇宙船が通り過ぎる", time: 20, spawn: 0.55, max: 6, speed: 1.05,
+    sky: ["#0d1440", "#274b6d"], hill: "#2a3260", ground: "#232a4d", targets: [] },
+  { name: "惑星の上空", sub: "STAGE 3", note: "ハートでフィーバー回復。金の星は高得点", time: 20, spawn: 0.53, max: 6, speed: 1.1,
+    sky: ["#1a2450", "#6d4a7a"], hill: "#2a3260", ground: "#232a4d", targets: [] },
+  { name: "ロボット工場", sub: "STAGE 4", note: "ロボット大量発生。缶は3回当てると800点", time: 20, spawn: 0.5, max: 7, speed: 1.2,
+    sky: ["#241a3e", "#59354d"], hill: "#2a3260", ground: "#232a4d", targets: [] },
+  { name: "ボスエリア", sub: "FINAL STAGE", note: "協力ボスがあらわれる！2人で力を合わせよう", time: 34, spawn: 0.5, max: 7, speed: 1.2,
+    sky: ["#2b1030", "#6d2436"], hill: "#2a3260", ground: "#232a4d", targets: [] }
+];
+function activeStages() { return (typeof VS !== "undefined" && VS.course === "space") ? SPACE_STAGES : STAGES; }
 
 /* ================= 状態 ================= */
 var state = "title"; // title / ready / play / move / result / paused
@@ -459,9 +467,20 @@ var sfx = {
   ride: function () { noiseBurst(0.5, 0.05, 300); tone(196, 0.5, "sine", 0.06, 262); }
 };
 var BGM_NOTES = [523, 587, 659, 784, 659, 587, 523, 587, 440, 523, 587, 659, 587, 523, 440, 392];
+var BGM_SPACE = [440, 523, 659, 880, 659, 523, 440, 523, 349, 440, 523, 659, 523, 440, 392, 494];
 function bgmTick() {
   if (!AC || muted || state !== "play") return;
   if (AC.currentTime >= bgmNext) {
+    if (typeof VS !== "undefined" && VS.course === "space") {
+      /* 宇宙っぽいBGM: ゆったりした短調アルペジオ＋低いパッド */
+      var f2 = BGM_SPACE[bgmStep % BGM_SPACE.length];
+      tone(f2, 0.85, "sine", 0.045);
+      tone(f2 * 2, 0.4, "sine", 0.012);
+      if (bgmStep % 8 === 0) tone(110, 2.6, "sine", 0.05);
+      else if (bgmStep % 4 === 0) tone(f2 / 2, 1.2, "sine", 0.028);
+      bgmStep++; bgmNext = AC.currentTime + 0.42;
+      return;
+    }
     var f = BGM_NOTES[bgmStep % BGM_NOTES.length];
     tone(f, 0.5, "triangle", 0.035);
     if (bgmStep % 4 === 0) tone(f / 2, 0.9, "sine", 0.03);
@@ -803,7 +822,7 @@ function drawScene(idx, ox, t) {
 
 /* ================= スペースライドの背景 ================= */
 function drawSpaceScene(t) {
-  var zone = spaceZoneAt(stagePlayT);
+  var zone = stageIdx;
   var skies = [["#101736", "#2c2a55"], ["#0d1440", "#274b6d"], ["#1a2450", "#6d4a7a"], ["#241a3e", "#59354d"], ["#2b1030", "#6d2436"]];
   var sk = skies[zone];
   var g = ctx.createLinearGradient(0, 0, 0, H);
@@ -856,6 +875,18 @@ function drawSpaceScene(t) {
     rr(W * 0.14 + 10, 76, W * 0.72 - 20, H - 320, 20); ctx.stroke();
     ctx.fillStyle = "rgba(232,106,78," + (0.5 + Math.sin(t * 5) * 0.3) + ")";
     circle(W * 0.14, 66, 6, "#e86a4e"); circle(W * 0.86, 66, 6, "#e86a4e");
+  }
+  if (zone === 4 && typeof VS !== "undefined" && VS.festival) {
+    /* お祭り紙吹雪 */
+    var cols = ["#ffd166", "#f28bb4", "#8fd0d8", "#e86a4e", "#fff6d8"];
+    for (var cf = 0; cf < 26; cf++) {
+      var cx = (cf * 67.3 + t * (30 + cf % 5 * 14)) % W;
+      var cy = (cf * 41.7 + t * (60 + cf % 4 * 22)) % (H - 160);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 3 + cf);
+      ctx.fillStyle = cols[cf % cols.length];
+      ctx.fillRect(-4, -2.4, 8, 4.8);
+      ctx.restore();
+    }
   }
   /* 流れる床（ライドのレール） */
   var floorY = H - 148;
@@ -1288,7 +1319,7 @@ function rankOf(s) {
   return "おひるね級";
 }
 function stageRows(r) {
-  return STAGES.map(function (st, i) {
+  return activeStages().map(function (st, i) {
     return '<div class="row"><span>' + st.name + '</span><b>' + fmt(r.stageScores[i]) + '</b></div>';
   }).join("");
 }
@@ -1416,14 +1447,6 @@ function update(dt) {
     if (feverT > 0) { feverT -= dt; if (feverT <= 0) { feverT = 0; fever = 0; } }
     /* 対戦版: 出現はサーバーが配った共通テーブルから（両者同じ的） */
     stagePlayT += dt;
-    if (VS.course === "space") {
-      var zn = spaceZoneAt(stagePlayT);
-      if (zn !== VS.zone) {
-        VS.zone = zn;
-        if (stagePlayT > 1) popup(W / 2, 128, SPACE_ZONES[zn], "#9fd8ea", 27);
-        if (zn === 4) popup(W / 2, H * 0.3, "協力ボス あらわる！", "#ffd166", 30);
-      }
-    }
     while (VS.spawnPtr < VS.stageSpawns.length && VS.stageSpawns[VS.spawnPtr].t <= stagePlayT) {
       vsSpawnTarget(VS.stageSpawns[VS.spawnPtr]); VS.spawnPtr++;
     }
@@ -1446,7 +1469,10 @@ function update(dt) {
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   var t = elapsed;
-  if (state === "move") {
+  if (state === "move" && VS.course === "space") {
+    drawSpaceScene(t);
+    drawRide(t, W * 0.42 + Math.sin((1 - stateT / 3.0) * Math.PI) * 14, true);
+  } else if (state === "move") {
     var p = 1 - stateT / 3.0;
     var ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
     drawScene(moveFrom, -ease * W, t);
@@ -1604,7 +1630,7 @@ document.getElementById("quitBtn").addEventListener("click", goTitle);
 /* ================= 対戦（オンライン2P） ================= */
 var stagePlayT = 0;
 var VS = { ws: null, role: null, code: null, active: false, connected: false,
-  course: "park", zone: -1, spawnedIds: {},
+  course: "park", zone: -1, spawnedIds: {}, festival: false,
   spawns: [], stageSpawns: [], spawnPtr: 0, endMsg: null, endFallback: null,
   counting: false, countStart: 0, countShown: 0, countFallback: null,
   peerHere: false, myKills: 0, lastMilestone: 0 };
@@ -1689,7 +1715,7 @@ function vsOnMessage(m) {
     return;
   }
   if (m.type === "start") {
-    VS.course = m.course || "park"; VS.zone = -1; VS.spawnedIds = {};
+    VS.course = m.course || "park"; VS.zone = -1; VS.spawnedIds = {}; VS.festival = false;
     VS.spawns = m.spawns || []; VS.stageSpawns = []; VS.spawnPtr = 0;
     VS.active = true; VS.endMsg = null; VS.myKills = 0; VS.lastMilestone = 0;
     if (VS.endFallback) { clearTimeout(VS.endFallback); VS.endFallback = null; }
@@ -1744,7 +1770,9 @@ function vsOnMessage(m) {
     return;
   }
   if (m.type === "bossDown") {
+    VS.festival = true;
     popup(W / 2, H * 0.32, "ボス撃破！ 2人とも +" + fmt(m.bonus) + "点", "#ffd166", 30);
+    popup(W / 2, H * 0.42, "お祭りフィーバー！", "#f28bb4", 28);
     burst(W / 2, H * 0.35, 60, ["#ffd166", "#e86a4e", "#9fd8ea", "#fff6d8"]);
     sfx.fanfare();
     return;
@@ -1781,8 +1809,8 @@ function vsOnKilled(m) {
     mood = 1; moodT = 0.9;
     var big = m.pts >= 800;
     popup(cx, cy - tg.r - 14, "+" + fmt(m.pts), big ? "#c2452d" : "#4a2f22", big ? 27 : 20);
-    burst(cx, cy, big ? 30 : 16, [RING[tg.kind] || "#e86a4e", "#ffd166", "#fff6d8", "#f28bb4"]);
-    if (big) sfx.big(); else sfx.hit(combo);
+    burst(cx, cy, VS.festival ? 42 : (big ? 30 : 16), [RING[tg.kind] || "#e86a4e", "#ffd166", "#fff6d8", "#f28bb4"]);
+    if (VS.festival) sfx.fever(); else if (big) sfx.big(); else sfx.hit(combo);
   } else {
     var oppCol = VS.role === "host" ? "#35c4d8" : "#ff4757";
     popup(cx, cy - tg.r - 14, "とられた！", oppCol, 20);
@@ -1826,8 +1854,9 @@ function showVsResult(m) {
       '<div class="stat"><small>最大コンボ（あなた）</small><b>' + m.maxCombo[me] + '</b></div>' +
     '</div>' +
     (m.course === "space"
-      ? (m.bossDown ? '<div class="winMsg">協力ボス撃破！</div>' : '<div class="winMsg">ボスには あと少し…</div>')
-      : '<div class="stageList">' + stageRows({ stageScores: m.stageScores[me] }) + '</div>') +
+      ? '<div class="winMsg">' + (m.bossDown ? "協力ボス撃破！ お祭りフィーバー！" : "ボスには あと少し…") + '</div>'
+      : '') +
+    '<div class="stageList">' + stageRows({ stageScores: m.stageScores[me] }) + '</div>' +
     '<div class="btnRow">';
   if (VS.role === "host") {
     html += '<button class="btn" id="rematchBtn">もういちど たたかう</button>';

@@ -2,6 +2,14 @@ import type { GameDefinition } from '@azuki-games/game-sdk';
 
 export const games: GameDefinition[] = [
   {
+    id: 'azuki-shooter-versus',
+    title: 'あずきシューター対戦',
+    description:
+      '2台のスマホで同じライドに乗り、同じ的を奪い合うリアルタイム対戦。コース2のスペースライドでは最後に2人で協力ボス！',
+    image: '/images/thumb-shooter-versus.svg',
+    published: true,
+  },
+  {
     id: 'azuki-runner',
     title: 'あずきのいたずら大作戦',
     description:
@@ -71,14 +79,6 @@ export const games: GameDefinition[] = [
     description:
       '2台のスマホで同じ的を奪い合うリアルタイム対戦。部屋コードを入れて、60秒で点数を競おう！',
     image: '/images/thumb-dot-shooter-versus.svg',
-    published: true,
-  },
-  {
-    id: 'azuki-shooter-versus',
-    title: 'あずきシューター対戦',
-    description:
-      '2台のスマホで同じライドに乗り、同じ的を奪い合うリアルタイム対戦。2人で遊ぶならこちら！約2分・5ステージで点数を競おう。',
-    image: '/images/thumb-shooter-versus.svg',
     published: true,
   },
 ];

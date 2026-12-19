@@ -162,33 +162,45 @@ function generateSpawns(): SpawnEntry[] {
 }
 
 // ---- Course 2: Space Ride -------------------------------------------
-// One continuous ~120s ride with no stage breaks. Zones change the target
-// mix over time; at BOSS_T a co-op boss with shared HP appears. Defeating
-// it grants BOTH players the same flat bonus and releases bonus targets
-// for the rest of the ride. Spawns use stage 0 with t = seconds into the
-// ride's play phase (the client runs it as a single 120s stage).
-const SPACE_TOTAL = 120;
-const BOSS_T = 90;
+// Same 5-stage flow as Course 1 (play -> ride move -> next stage), with a
+// faster, space-themed target mix. The final stage is a co-op boss with
+// shared HP; defeating it grants BOTH players the same flat bonus and
+// turns the rest of the stage into a dense bonus-target festival.
 const BOSS_HP = 300;
 const BOSS_BONUS = 3000;
+const BOSS_STAGE = 4;
 
-interface SpaceZone { until: number; spawn: number; speed: number; targets: { kind: string; pts: number; r: number; w: number; hp?: number }[] }
-const SPACE_ZONES: SpaceZone[] = [
-  { until: 24, spawn: 0.58, speed: 0.9, targets: [
+const SPACE_STAGES: StageDef[] = [
+  { time: 20, spawn: 0.58, max: 6, speed: 0.95, targets: [
     { kind: 'robot', pts: 200, r: 28, w: 3.4 }, { kind: 'ship', pts: 300, r: 27, w: 2.8 },
     { kind: 'can', pts: 800, r: 38, w: 1.3, hp: 3 } ] },
-  { until: 48, spawn: 0.55, speed: 1.05, targets: [
+  { time: 20, spawn: 0.55, max: 6, speed: 1.05, targets: [
     { kind: 'planet', pts: 300, r: 27, w: 3 }, { kind: 'star', pts: 200, r: 26, w: 2.8 },
     { kind: 'ship', pts: 500, r: 24, w: 2 } ] },
-  { until: 72, spawn: 0.53, speed: 1.1, targets: [
+  { time: 20, spawn: 0.53, max: 6, speed: 1.1, targets: [
     { kind: 'robot', pts: 300, r: 27, w: 2.8 }, { kind: 'planet', pts: 500, r: 24, w: 2.2 },
     { kind: 'heart', pts: 200, r: 26, w: 1.8 }, { kind: 'goldstar', pts: 1000, r: 21, w: 0.9 } ] },
-  { until: BOSS_T, spawn: 0.5, speed: 1.2, targets: [
+  { time: 20, spawn: 0.5, max: 7, speed: 1.2, targets: [
     { kind: 'robot', pts: 500, r: 25, w: 2.8 }, { kind: 'can', pts: 800, r: 36, w: 1.4, hp: 3 },
     { kind: 'ship', pts: 1000, r: 21, w: 1.2 } ] },
+  { time: 34, spawn: 0.5, max: 7, speed: 1.2, targets: [
+    { kind: 'robot', pts: 200, r: 26, w: 1 } ] },
 ];
 
-function spaceSpawn(id: number, t: number, def: { kind: string; pts: number; r: number; hp?: number }, speed: number): SpawnEntry {
+// Absolute offset (seconds from match start) at which each space stage's
+// play begins (same ready/move rhythm as the park course).
+const PLAY_START_SPACE: number[] = (() => {
+  const out: number[] = [];
+  let t = READY_FIRST;
+  for (let i = 0; i < SPACE_STAGES.length; i++) {
+    out.push(t);
+    t += SPACE_STAGES[i].time + MOVE_TIME + READY_NEXT;
+  }
+  return out;
+})();
+const SPACE_TOTAL_SECONDS = PLAY_START_SPACE[SPACE_STAGES.length - 1] + SPACE_STAGES[SPACE_STAGES.length - 1].time;
+
+function spaceSpawn(id: number, stage: number, t: number, def: { kind: string; pts: number; r: number; hp?: number }, speed: number): SpawnEntry {
   const margin = def.r + 8;
   const x = rand(margin, FIELD_W - margin);
   const y = rand(64 + def.r * 0.4, FIELD_H - 168);
@@ -196,7 +208,7 @@ function spaceSpawn(id: number, t: number, def: { kind: string; pts: number; r: 
   const ang = rand(0, Math.PI * 2);
   const spd = (fast ? rand(52, 88) : rand(10, 36)) * speed;
   return {
-    id, stage: 0, t: Math.round(t * 100) / 100, kind: def.kind, pts: def.pts, r: def.r,
+    id, stage, t: Math.round(t * 100) / 100, kind: def.kind, pts: def.pts, r: def.r,
     hp: def.hp || 1,
     x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
     vx: Math.round(Math.cos(ang) * spd * 10) / 10,
@@ -211,44 +223,45 @@ function spaceSpawn(id: number, t: number, def: { kind: string; pts: number; r: 
 function generateSpaceSpawns(): SpawnEntry[] {
   const spawns: SpawnEntry[] = [];
   let id = 1;
-  for (const zone of SPACE_ZONES) {
-    const start = spawns.length && zone !== SPACE_ZONES[0] ? SPACE_ZONES[SPACE_ZONES.indexOf(zone) - 1].until : 0;
-    let t = start + 0.35;
-    while (t < zone.until - 0.2) {
+  for (let sIdx = 0; sIdx < SPACE_STAGES.length; sIdx++) {
+    const st = SPACE_STAGES[sIdx];
+    if (sIdx === BOSS_STAGE) {
+      // Co-op boss first, then a slow trickle of small robots.
+      spawns.push({
+        id: id++, stage: sIdx, t: 1.0, kind: 'boss', pts: BOSS_BONUS, r: 56, hp: BOSS_HP,
+        x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: st.time - 0.5,
+        bobF: 1.2, bobA: 6, seed: 3,
+      });
+      for (let t = 4; t < st.time - 1; t += 4.5) {
+        spawns.push(spaceSpawn(id++, sIdx, t, { kind: 'robot', pts: 200, r: 26 }, st.speed));
+      }
+      continue;
+    }
+    let t = 0.35;
+    while (t < st.time - 0.2) {
       let active = 0;
       for (const e of spawns) {
-        if (e.t <= t && t < e.t + e.life) active++;
+        if (e.stage === sIdx && e.t <= t && t < e.t + e.life) active++;
       }
-      if (active < 6) {
+      if (active < st.max) {
         const roll = Math.random();
         let def: { kind: string; pts: number; r: number; hp?: number };
         if (roll < 0.028) {
           def = { kind: 'goldstar', pts: 2000, r: 19 };
         } else {
-          const totalW = zone.targets.reduce((sum, d) => sum + d.w, 0);
+          const totalW = st.targets.reduce((sum, d) => sum + d.w, 0);
           let pickW = Math.random() * totalW;
-          def = zone.targets[0];
-          for (const d of zone.targets) {
+          def = st.targets[0];
+          for (const d of st.targets) {
             pickW -= d.w;
             if (pickW <= 0) { def = d; break; }
           }
         }
-        spawns.push(spaceSpawn(id++, t, def, zone.speed));
+        spawns.push(spaceSpawn(id++, sIdx, t, def, st.speed));
       }
-      t += zone.spawn * rand(0.75, 1.2);
+      t += st.spawn * rand(0.75, 1.2);
     }
   }
-  // Co-op boss at BOSS_T, plus a slow trickle of small robots during the
-  // boss zone so there is always something to shoot.
-  spawns.push({
-    id: id++, stage: 0, t: BOSS_T, kind: 'boss', pts: BOSS_BONUS, r: 56, hp: BOSS_HP,
-    x: FIELD_W / 2, y: 210, vx: 26, vy: 10, life: SPACE_TOTAL - BOSS_T + 0.5,
-    bobF: 1.2, bobA: 6, seed: 3,
-  });
-  for (let t = BOSS_T + 3; t < SPACE_TOTAL - 1; t += 4.5) {
-    spawns.push(spaceSpawn(id++, t, { kind: 'robot', pts: 200, r: 26 }, 1.1));
-  }
-  spawns.sort((a, b) => a.t - b.t);
   return spawns;
 }
 
@@ -375,7 +388,7 @@ export class ShooterVersusRoom {
   }
 
   private totalSeconds(): number {
-    return this.course === 'space' ? SPACE_TOTAL : TOTAL_SECONDS;
+    return this.course === 'space' ? SPACE_TOTAL_SECONDS : TOTAL_SECONDS;
   }
 
   private async startGame(course: string): Promise<void> {
@@ -455,7 +468,7 @@ export class ShooterVersusRoom {
       const target = this.targets.get(id);
       if (!target || target.dead) return;
       // the target must actually be on screen on the shooter's side
-      const stageOffset = this.course === 'space' ? READY_FIRST : PLAY_START[target.stage];
+      const stageOffset = this.course === 'space' ? PLAY_START_SPACE[target.stage] : PLAY_START[target.stage];
       const spawnAbs = this.startAt + (stageOffset + target.t) * 1000;
       if (now < spawnAbs - 300 || now > spawnAbs + target.life * 1000 + 800) return;
 
@@ -471,7 +484,7 @@ export class ShooterVersusRoom {
         if (target.hp > 0) {
           const pts = 10 * mult;
           st.score += pts;
-          st.stageScores[0] += pts;
+          st.stageScores[target.stage] += pts;
           this.broadcast({ type: 'hp', id, hp: target.hp, by: role, pts });
           this.sendYou(role);
           await this.persist();
@@ -483,17 +496,24 @@ export class ShooterVersusRoom {
         st.kills++;
         for (const r of ['host', 'guest'] as const) {
           this.stats[r].score += BOSS_BONUS;
-          this.stats[r].stageScores[0] += BOSS_BONUS;
+          this.stats[r].stageScores[target.stage] += BOSS_BONUS;
         }
         this.broadcast({ type: 'killed', id, by: role, pts: BOSS_BONUS });
         this.broadcast({ type: 'bossDown', bonus: BOSS_BONUS });
         this.sendYou('host');
         this.sendYou('guest');
-        // Bonus targets for the rest of the ride.
-        const tNow = (now - this.startAt) / 1000 - READY_FIRST;
+        // Festival: dense, gorgeous bonus targets for the rest of the
+        // boss stage.
+        const stageTime = SPACE_STAGES[BOSS_STAGE].time;
+        const tNow = (now - this.startAt) / 1000 - PLAY_START_SPACE[BOSS_STAGE];
         const bonus: SpawnEntry[] = [];
-        for (let t = tNow + 1; t < SPACE_TOTAL - 0.3; t += 1.15) {
-          bonus.push(spaceSpawn(this.nextId++, t, { kind: 'goldstar', pts: 500, r: 22 }, 1.15));
+        const festKinds = [
+          { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'planet', pts: 500, r: 24 },
+          { kind: 'goldstar', pts: 500, r: 22 }, { kind: 'star', pts: 300, r: 24 },
+        ];
+        let fi = 0;
+        for (let t = tNow + 0.3; t < stageTime - 0.2; t += 0.45) {
+          bonus.push(spaceSpawn(this.nextId++, BOSS_STAGE, t, festKinds[fi++ % festKinds.length], 1.15));
         }
         for (const b of bonus) {
           this.targets.set(b.id, {
