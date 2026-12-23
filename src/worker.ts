@@ -3,14 +3,16 @@ import { ICON_180_BASE64 } from './icon180';
 import { ICON_512_BASE64 } from './icon512';
 import { VersusRoom } from './versus';
 import { ShooterVersusRoom } from './shooter-versus';
+import { KartVersusRoom } from './kart-versus';
 
-export { VersusRoom, ShooterVersusRoom };
+export { VersusRoom, ShooterVersusRoom, KartVersusRoom };
 
 interface Env {
   DATABASE_URL?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   VERSUS_ROOM: DurableObjectNamespace;
   VERSUS_ROOM_SHOOTER: DurableObjectNamespace;
+  KART_ROOM: DurableObjectNamespace;
 }
 
 function pngFromBase64(b64: string): Response {
@@ -145,10 +147,15 @@ async function handleVersus(request: Request, env: Env): Promise<Response> {
   } else {
     return json({ error: 'invalid_room' }, 400);
   }
-  // game=shooter uses its own Durable Object namespace so shooter rooms
-  // and dot-shooter rooms can never collide on the same 4-digit code.
+  // game=shooter / game=kart use their own Durable Object namespaces so
+  // rooms of different games can never collide on the same 4-digit code.
+  const gameParam = url.searchParams.get('game');
   const namespace =
-    url.searchParams.get('game') === 'shooter' ? env.VERSUS_ROOM_SHOOTER : env.VERSUS_ROOM;
+    gameParam === 'shooter'
+      ? env.VERSUS_ROOM_SHOOTER
+      : gameParam === 'kart'
+        ? env.KART_ROOM
+        : env.VERSUS_ROOM;
   const stub = namespace.get(namespace.idFromName(code));
   const doUrl = new URL(request.url);
   doUrl.searchParams.set('role', role);
