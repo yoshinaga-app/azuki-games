@@ -12,7 +12,7 @@ const ASSETS = [
   'azuki-idle','azuki-jump','azuki-fall','azuki-bark','azuki-hurt','azuki-belly','azuki-surprise',
   'azuki-run0','azuki-run1','azuki-run2','azuki-run3','azuki-run4','azuki-run5','azuki-run6','azuki-run7',
   'bone','bone-gold','extra-01','torii','flag',
-  'sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-stage1'
+  'sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-stage1','mole','mole-gold'
 ];
 let loadedCount = 0;
 function loadAssets(done){
@@ -44,6 +44,22 @@ function tone(f0, f1, dur, type, vol, when){
   o.connect(g).connect(AC.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
+/* noise burst, ported from the previous game (for the bark sound) */
+function noiseBurst(dur, vol, freq){
+  if(!AC) return;
+  const t = AC.currentTime, len = Math.floor(AC.sampleRate * dur);
+  const buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  const atkS = Math.floor(AC.sampleRate * 0.014);
+  for(let i = 0; i < len; i++){
+    let aw = Math.min(1, i / atkS); aw = aw * aw * (3 - 2 * aw);
+    d[i] = (Math.random() * 2 - 1) * (1 - i / len) * aw;
+  }
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 900; f.Q.value = 1.1;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(AC.destination);
+  src.start(t);
+}
 /* gentle original loop: music-box melody over soft bass (C major) */
 const MEL = [523,587,659,784, 659,587,523,0, 440,523,587,659, 587,523,0,0,
              523,587,659,784, 880,784,659,587, 523,587,659,587, 523,0,0,0];
@@ -64,7 +80,7 @@ const SE = {
   jump(){ tone(300, 620, 0.16, 'square', 0.05); },
   cookie(){ tone(880, 880, 0.09, 'sine', 0.09); setTimeout(()=>tone(1318,1318,0.14,'sine',0.09), 55); },
   gold(){ [660,880,1108,1318].forEach((f,i)=>setTimeout(()=>tone(f,f,0.16,'triangle',0.1), i*70)); },
-  bark(){ tone(340, 140, 0.09, 'sawtooth', 0.16); setTimeout(()=>tone(380,160,0.1,'sawtooth',0.16), 95); },
+  bark(){ noiseBurst(0.13, 0.30, 1100); tone(620, 240, 0.14, 'square', 0.10); },
   splash(){ tone(500, 90, 0.35, 'sine', 0.14); },
   checkpoint(){ [523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,f,0.15,'triangle',0.1), i*80)); },
   clear(){ [523,659,784,1046,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,f,0.22,'triangle',0.11), i*110)); },
@@ -123,9 +139,13 @@ PLATFORMS.forEach((p, i) => {
   if(i === 6) return; /* gold platform */
   cookies.push({ x: p.x + p.w / 2, y: p.y - 56, got: false, gold: false });
 });
-const GOLD = { x: 5620, y: 262 - 58, got: false, gold: true };
-cookies.push(GOLD);
-const COOKIE_TOTAL = cookies.length;
+/* moles: bark at them and they ALWAYS drop a cookie (the golden one drops the secret) */
+const MOLES = [
+  { x: 1050, gold: false }, { x: 2650, gold: false }, { x: 5050, gold: false },
+  { x: 8550, gold: false }, { x: 10900, gold: false },
+  { x: 5575, gold: true, platY: 252 }
+];
+const COOKIE_TOTAL = cookies.length + MOLES.length;
 
 /* ---------------- state ---------------- */
 let state = 'title'; /* title | select | intro | play | pause | clear | over */
@@ -140,11 +160,15 @@ let runTime = 0, lastRunFrame = -1, coyoteT = 0, jumpBufT = 0;
 let dusts = [];
 let lives = 3, gotCount = 0, gotGold = false;
 let sparrows = [];
+let moles = [];
 let ripples = [], pops = [], splashes = [];
 let toastTimer = null;
 
 function resetStage(fromCheckpoint){
+  for(let i = cookies.length - 1; i >= 0; i--) if(cookies[i].drop) cookies.splice(i, 1);
   cookies.forEach(c => c.got = false);
+  moles = MOLES.map(m => ({ x: m.x, gold: m.gold, y: m.platY !== undefined ? m.platY : groundY(m.x),
+                            up: false, pop: 0, done: false }));
   gotCount = 0; gotGold = false;
   lives = 3;
   checkpoint = !!fromCheckpoint ? checkpoint : false;
@@ -293,6 +317,16 @@ function doBark(){
   ripples.push({ x: mx, y: my, r: 6, a: 1 });
   pops.push({ x: mx, y: my - 26, t: 0, txt: 'ワン！' });
   SE.bark();
+  /* moles: bark near a popped-up mole and it retreats, always dropping a cookie */
+  const pcx = P.x + P.w / 2;
+  moles.forEach(m => {
+    if(!m.done && m.pop > 0.6 && Math.abs(m.x - pcx) < 235){
+      m.done = true; m.up = false;
+      cookies.push({ x: m.x, y: m.y - 34, got: false, gold: m.gold,
+                     drop: true, landed: false, vy: -370, vx: (Math.random() - 0.5) * 60 });
+      pops.push({ x: m.x, y: m.y - 130, t: 0, txt: m.gold ? 'GOLD!' : 'COOKIE!' });
+    }
+  });
 }
 function loseLife(){
   lives--;
@@ -456,6 +490,7 @@ function update(dt){
   /* cookies */
   for(const c of cookies){
     if(c.got) continue;
+    if(c.drop && !c.landed) continue;
     const dx = cx - c.x, dy = (P.y + P.h / 2) - c.y;
     if(dx * dx + dy * dy < 52 * 52){
       c.got = true; gotCount++;
@@ -474,6 +509,22 @@ function update(dt){
     applyControlsVisibility();
     return;
   }
+  /* moles: pop up when azuki comes near, sink back if she leaves without barking */
+  moles.forEach(m => {
+    if(m.done){ m.pop = Math.max(0, m.pop - dt * 3.2); return; }
+    const adx = Math.abs(m.x - cx);
+    if(!m.up && adx < 320) m.up = true;
+    else if(m.up && adx > 430) m.up = false;
+    m.pop += ((m.up ? 1 : 0) - m.pop) * Math.min(1, dt * 6.5);
+  });
+  /* dropped cookies: fall and land, then behave like normal cookies */
+  for(const c of cookies){
+    if(!c.drop || c.landed || c.got) continue;
+    c.vy += 1500 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+    let landY = groundY(c.x);
+    for(const p of PLATFORMS) if(c.x > p.x && c.x < p.x + p.w && p.y >= c.y - 60 && p.y < landY) landY = p.y;
+    if(c.y >= landY - 14){ c.y = landY - 14; c.landed = true; }
+  }
   /* sparrows follow (wave follow, like the previous game) */
   const t = performance.now() / 1000;
   sparrows.forEach((s, i) => {
@@ -481,7 +532,7 @@ function update(dt){
       s.x += 130 * dt; s.y -= 150 * dt; s.alpha = Math.max(0, s.alpha - dt * 0.8);
       return;
     }
-    const tx = P.x - 56 - i * 52 + Math.sin(t * 1.4 + s.ph) * 10;
+    const tx = P.x + P.w / 2 - P.face * (62 + i * 50) - 24 + Math.sin(t * 1.4 + s.ph) * 10;
     const ty = P.y - 52 - i * 16 + Math.sin(t * 2.2 + s.ph) * 9;
     s.vx += (tx - s.x) * 5.2 * dt; s.vy += (ty - s.y) * 5.2 * dt;
     s.vx *= 0.86; s.vy *= 0.86;
@@ -603,8 +654,8 @@ function drawPlatforms(){
   if(!stonePat){
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = '#b9b3a4'; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = 'rgba(0,0,0,0.08)';
+    g.fillStyle = '#c7a06b'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = 'rgba(90,60,30,0.16)';
     [[8,10],[40,26],[22,48],[54,52],[30,8]] .forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); });
     stonePat = ctx.createPattern(c, 'repeat');
   }
@@ -612,11 +663,11 @@ function drawPlatforms(){
     if(p.x + p.w < camX - 40 || p.x > camX + viewW + 40) continue;
     const sx = p.x - camX;
     ctx.fillStyle = stonePat;
-    ctx.strokeStyle = '#8d8672'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#7d6240'; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(sx, p.y, p.w, 18, 8);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#7fbf57';
+    ctx.fillStyle = '#8a6844';
     ctx.fillRect(sx + 3, p.y, p.w - 6, 5);
   }
 }
@@ -665,6 +716,30 @@ function render(){
       ctx.fill();
     }
   }
+  /* moles (slide out of the ground; a "ワン！" bubble prompts the bark) */
+  for(const m of moles){
+    const img = IMG[m.gold ? 'mole-gold' : 'mole'];
+    if(!img || !img.naturalWidth) continue;
+    const sx = m.x - camX;
+    if(sx < -180 || sx > viewW + 180) continue;
+    const MH = 118, MW = MH * img.naturalWidth / img.naturalHeight;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(sx - MW / 2 - 6, 0, MW + 12, m.y + 5); ctx.clip();
+    ctx.drawImage(img, sx - MW / 2, m.y - MH + (1 - m.pop) * MH * 0.8, MW, MH);
+    ctx.restore();
+    if(!m.done && m.pop > 0.7){
+      const bx = sx, by = m.y - MH - 26 + Math.sin(performance.now() / 300 + m.x) * 3;
+      ctx.fillStyle = 'rgba(255,253,246,0.96)';
+      ctx.strokeStyle = '#8a6844'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(bx - 44, by - 20, 88, 38, 12); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx - 8, by + 17); ctx.lineTo(bx + 8, by + 17); ctx.lineTo(bx, by + 30); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c2503f';
+      ctx.font = 'bold 21px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('ワン！', bx, by + 1);
+    }
+  }
   /* cookies */
   const t = performance.now() / 1000;
   for(const c of cookies){
@@ -677,7 +752,7 @@ function render(){
   const flap = ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-fly1'];
   sparrows.forEach((s, i) => {
     const fr = flap[Math.floor(t * 9 + i) % 4];
-    drawSprite(IMG[fr], s.x - camX + 24, s.y + 36, 36, false, s.alpha);
+    drawSprite(IMG[fr], s.x - camX + 24, s.y + 36, 36, s.vx < -12, s.alpha);
   });
   /* azuki (previous game's pose heights and run lift table) */
   let azName = 'azuki-idle', azH = 64 + Math.sin(t * 4) * 1.4, azLift = 0;
@@ -691,6 +766,7 @@ function render(){
     azH = 68 - ((rf === 1 || rf === 3 || rf === 5) ? 3.5 : 0);
   }
   const blink = P.invT > 0 && Math.floor(t * 14) % 2 === 0;
+  azH *= 1.25; azLift *= 1.25; /* a little larger than the previous game, per the user's call */
   if(!blink) drawSprite(IMG[azName], P.x + P.w / 2 - camX, P.y + P.h + azLift, azH, P.face < 0);
   /* ripples + pops + splashes */
   for(const r of ripples){
@@ -746,7 +822,7 @@ loadAssets(() => {
   resize();
 
 /* debug/verification hook */
-window.WT = { P, cookies, GOLD, get state(){ return state; }, get camX(){ return camX; } };
+window.WT = { P, cookies, get moles(){ return moles; }, get state(){ return state; }, get camX(){ return camX; } };
   requestAnimationFrame(loop);
 });
 resize();
