@@ -2,6 +2,14 @@ import type { GameDefinition } from '@azuki-games/game-sdk';
 
 export const games: GameDefinition[] = [
   {
+    id: 'azuki-world-tour',
+    title: 'あずきの世界一周',
+    description:
+      'あずきが世界を旅する横スクロールアクション。第1面は日本のお散歩コース。ボタン／スワイプ操作の切替と「ワン！」つき。',
+    image: '/images/thumb-world-tour.svg',
+    published: true,
+  },
+  {
     id: 'stitch-kart',
     title: 'ステッチカート',
     description:
