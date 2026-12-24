@@ -160,6 +160,125 @@ let runTime = 0, lastRunFrame = -1, coyoteT = 0, jumpBufT = 0;
 let dusts = [];
 let lives = 3, gotCount = 0, gotGold = false;
 let sparrows = [];
+/* followers: the previous game's penguin-line system, ported faithfully.
+   Slots sit on the ground behind azuki; tracking is velocity/acceleration capped
+   with slot-velocity lookahead, so the line swings around smoothly when she turns.
+   Height comes from a short history buffer: each follower samples azuki's height
+   a little earlier than the one in front, so hops travel down the line as a wave.
+   On the ground they only hop a little when azuki jumps; while she is airborne
+   they fly at her (delayed) height. They never sink below their local ground. */
+let folHist = [], folClock = 0, folSlotFace = 1, folFaceTimer = 0;
+let folPrevPcx = null, folPrevPBottom = null, folTakeoffBottom = null;
+function folGround(x){
+  const g = groundY(x);
+  return (x > POND.x0 && x < POND.x1) ? Math.min(g, POND.surf) : g;
+}
+function resetFol(){
+  sparrows = [];
+  folHist = []; folClock = 0; folTakeoffBottom = P.y + P.h;
+  folSlotFace = P.face || 1; folFaceTimer = 0;
+  folPrevPcx = P.x + P.w / 2; folPrevPBottom = P.y + P.h;
+  for(let i = 0; i < lives; i++){
+    sparrows.push({ mode:'follow', t:0, x: folPrevPcx - folSlotFace * (62 + i * 58),
+      bottom: folGround(P.x), face: folSlotFace, alpha: 1,
+      vx: 0, vy: 0, lift: 0, moving: false, airborne: false, ph: i * 1.7,
+      fromX: 0, fromBottom: 0 });
+  }
+}
+function syncFol(){
+  const active = sparrows.filter(f => f.mode !== 'leave');
+  const desired = Math.max(0, Math.min(3, lives));
+  if(active.length > desired){
+    let excess = active.length - desired;
+    for(let i = active.length - 1; i >= 0 && excess > 0; i--, excess--){
+      const f = active[i];
+      f.mode = 'leave'; f.t = 0; f.vx = -(f.face || 1) * 230; f.vy = -280;
+    }
+  } else if(active.length < desired){
+    for(let j = active.length; j < desired; j++){
+      const sx = P.x + P.w / 2 - folSlotFace * (320 + (j - active.length) * 80);
+      sparrows.push({ mode:'join', t:0, x: sx, bottom: folGround(sx), face: folSlotFace, alpha: 1,
+        vx: 0, vy: 0, lift: 0, moving: true, airborne: false, ph: j * 1.7,
+        fromX: sx, fromBottom: folGround(sx) });
+    }
+  }
+}
+function folSampleAt(t){
+  const h = folHist;
+  if(!h.length) return { hop: 0, bottom: P.y + P.h, air: false };
+  let a = h[0], ai = 0;
+  if(t > a.t){
+    for(let i = h.length - 1; i >= 0; i--){ if(h[i].t <= t){ a = h[i]; ai = i; break; } }
+    const b = h[ai + 1];
+    if(b && b.t > a.t){
+      const k = Math.min(1, (t - a.t) / (b.t - a.t));
+      return { hop: a.hop + (b.hop - a.hop) * k,
+               bottom: a.bottom + (b.bottom - a.bottom) * k,
+               air: (a.air + (b.air - a.air) * k) > 0.5 };
+    }
+  }
+  return { hop: a.hop, bottom: a.bottom, air: !!a.air };
+}
+function updateFol(dt){
+  folClock += dt;
+  const pBottom = P.y + P.h, pcx = P.x + P.w / 2;
+  if(P.onGround || folTakeoffBottom === null) folTakeoffBottom = pBottom;
+  const hop = Math.min(24, Math.max(0, folTakeoffBottom - pBottom) * 0.15);
+  folHist.push({ t: folClock, hop, bottom: pBottom, air: P.onGround ? 0 : 1 });
+  while(folHist.length > 2 && folHist[1].t < folClock - 0.85) folHist.shift();
+  const pface = P.face || 1;
+  if(pface === folSlotFace) folFaceTimer = 0;
+  else { folFaceTimer += dt; if(folFaceTimer > 0.16){ folSlotFace = pface; folFaceTimer = 0; } }
+  let slotVelX = 0;
+  if(dt > 0 && folPrevPcx !== null) slotVelX = Math.max(-780, Math.min(780, (pcx - folPrevPcx) / dt));
+  folPrevPcx = pcx;
+  syncFol();
+  let followIdx = 0;
+  sparrows = sparrows.filter(f => {
+    f.t += dt;
+    if(f.mode === 'leave'){
+      f.vy += 900 * dt; f.x += f.vx * dt; f.bottom += f.vy * dt;
+      f.alpha = f.t > 0.65 ? Math.max(0, 1 - (f.t - 0.65) / 0.45) : 1;
+      return f.t < 1.12;
+    }
+    const idx = followIdx++;
+    const slotX = pcx - folSlotFace * (62 + idx * 58);
+    const smp = folSampleAt(folClock - (0.05 + idx * 0.11));
+    const myGround = folGround(f.x);
+    const slotBottom = smp.air ? smp.bottom : myGround - smp.hop * Math.max(0.55, 1 - idx * 0.13);
+    f.airborne = smp.air || f.bottom < myGround - 30;
+    if(f.mode === 'join'){
+      const k = Math.min(1, f.t / 0.85), e = 1 - Math.pow(1 - k, 3);
+      f.x = f.fromX + (slotX - f.fromX) * e;
+      f.bottom = f.fromBottom + (slotBottom - f.fromBottom) * e - Math.sin(k * Math.PI) * 54;
+      if(f.bottom > myGround) f.bottom = myGround;
+      if(k >= 1){ f.mode = 'follow'; f.vx = 0; f.vy = 0; }
+    } else if(Math.abs(slotX - f.x) > 560 || Math.abs(slotBottom - f.bottom) > 440){
+      f.x = slotX; f.bottom = slotBottom; f.vx = 0; f.vy = 0;
+    } else {
+      const maxVx = 460, maxVy = smp.air ? 1150 : 540;
+      const desVx = Math.max(-maxVx, Math.min(maxVx, slotVelX + (slotX - f.x) * 5.5));
+      const rate = smp.air ? Math.max(4.2, 7.2 - idx * 0.75) : Math.max(7.5, 10 - idx * 0.8);
+      const desVy = Math.max(-maxVy, Math.min(maxVy, (slotBottom - f.bottom) * rate));
+      const accX = 2400 * dt, accY = (smp.air ? 7200 : 5600) * dt;
+      f.vx += Math.max(-accX, Math.min(accX, desVx - f.vx));
+      f.vy += Math.max(-accY, Math.min(accY, desVy - f.vy));
+      f.x += f.vx * dt; f.bottom += f.vy * dt;
+      if(f.bottom > myGround){ f.bottom = myGround; if(f.vy > 0) f.vy = 0; }
+      if(Math.abs(slotX - f.x) < 2 && Math.abs(f.vx) < 16){ f.x = slotX; f.vx = 0; }
+      if(Math.abs(slotBottom - f.bottom) < 2 && Math.abs(f.vy) < 16){ f.bottom = slotBottom; f.vy = 0; }
+    }
+    if(Math.abs(f.vx) > 46) f.face = f.vx > 0 ? 1 : -1;
+    else if(f.mode !== 'join' && Math.abs(slotX - f.x) < 28) f.face = folSlotFace;
+    f.moving = Math.abs(f.vx) > 36;
+    let liftTarget = 0;
+    if(f.mode === 'follow' && (f.x < pcx) !== (slotX < pcx) && Math.abs(f.x - pcx) < 150)
+      liftTarget = Math.sin((1 - Math.abs(f.x - pcx) / 150) * Math.PI * 0.5) * 30;
+    f.lift += (liftTarget - f.lift) * Math.min(1, dt * 10);
+    f.alpha = 1;
+    return true;
+  });
+}
 let moles = [];
 let ripples = [], pops = [], splashes = [];
 let toastTimer = null;
@@ -175,7 +294,7 @@ function resetStage(fromCheckpoint){
   respawnX = checkpoint ? CHECKPOINT_X : 160;
   P.x = respawnX; P.y = groundY(P.x) - P.h; P.vx = 0; P.vy = 0; P.face = 1;
   P.barkT = 0; P.barkCd = 0; P.hurtT = 0; P.invT = 0; P.dead = false; P.dist = 0;
-  sparrows = [0,1,2].map(i => ({ x: P.x - 60 - i*46, y: P.y - 60 - i*14, vx:0, vy:0, leave:false, alpha:1, ph: i*1.7 }));
+  resetFol();
   ripples = []; pops = []; splashes = [];
   elapsed = 0; startTime = performance.now();
   updateHud();
@@ -331,8 +450,6 @@ function doBark(){
 function loseLife(){
   lives--;
   updateHud();
-  const s = sparrows.filter(s => !s.leave).pop();
-  if(s) s.leave = true;
   if(lives <= 0){
     state = 'over'; SE.over();
     $('btnOverCheckpoint').style.display = checkpoint ? '' : 'none';
@@ -466,9 +583,10 @@ function update(dt){
       P.y = p.y - P.h; P.vy = 0; landed = true;
     }
   }
-  if(!landed && feet < g - 2 && P.vy >= 0){
-    /* walked off a ledge or slope rising: snap down to ground when close */
-    if(feet >= g - 26){ P.y = g - P.h; P.vy = 0; landed = true; }
+  if(!landed && P.onGround && P.vy >= 0 && feet < g && feet >= g - 26){
+    /* slope snap: while running, stick to a surface that falls away gently
+       (bridge arc, slopes) instead of micro-bouncing over it */
+    P.y = g - P.h; P.vy = 0; landed = true;
   }
   if(landed && !P.onGround && vyBefore > 430) burstDust(cx, P.y + P.h, 5);
   P.onGround = landed;
@@ -525,19 +643,8 @@ function update(dt){
     for(const p of PLATFORMS) if(c.x > p.x && c.x < p.x + p.w && p.y >= c.y - 60 && p.y < landY) landY = p.y;
     if(c.y >= landY - 14){ c.y = landY - 14; c.landed = true; }
   }
-  /* sparrows follow (wave follow, like the previous game) */
   const t = performance.now() / 1000;
-  sparrows.forEach((s, i) => {
-    if(s.leave){
-      s.x += 130 * dt; s.y -= 150 * dt; s.alpha = Math.max(0, s.alpha - dt * 0.8);
-      return;
-    }
-    const tx = P.x + P.w / 2 - P.face * (62 + i * 50) - 24 + Math.sin(t * 1.4 + s.ph) * 10;
-    const ty = P.y - 52 - i * 16 + Math.sin(t * 2.2 + s.ph) * 9;
-    s.vx += (tx - s.x) * 5.2 * dt; s.vy += (ty - s.y) * 5.2 * dt;
-    s.vx *= 0.86; s.vy *= 0.86;
-    s.x += s.vx; s.y += s.vy;
-  });
+  updateFol(dt);
   ripples.forEach(r => { r.r += 260 * dt; r.a -= 2.6 * dt; });
   ripples = ripples.filter(r => r.a > 0);
   pops.forEach(p => { p.t += dt; p.y -= 34 * dt; });
@@ -547,8 +654,7 @@ function update(dt){
   dusts.forEach(d => { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 130 * dt; });
   dusts = dusts.filter(d => d.t < d.life);
 
-  const targetCam = Math.max(0, Math.min(STAGE_W - viewW, P.x - viewW * 0.38));
-  camX += (targetCam - camX) * Math.min(1, dt * 7);
+  camX = Math.max(0, Math.min(STAGE_W - viewW, P.x + P.w / 2 - viewW * 0.38)); /* direct follow, like the previous game */
   const prog = Math.max(0, Math.min(1, cx / GOAL_X));
   $('progressFill').style.width = (prog * 100) + '%';
   $('progressDog').style.left = (prog * 100) + '%';
@@ -722,13 +828,14 @@ function render(){
     if(!img || !img.naturalWidth) continue;
     const sx = m.x - camX;
     if(sx < -180 || sx > viewW + 180) continue;
-    const MH = 118, MW = MH * img.naturalWidth / img.naturalHeight;
+    const MH = 66, MW = MH * img.naturalWidth / img.naturalHeight;
+    const baseY = m.y + 3; /* mound sits 3px into the ground so it never floats */
     ctx.save();
-    ctx.beginPath(); ctx.rect(sx - MW / 2 - 6, 0, MW + 12, m.y + 5); ctx.clip();
-    ctx.drawImage(img, sx - MW / 2, m.y - MH + (1 - m.pop) * MH * 0.8, MW, MH);
+    ctx.beginPath(); ctx.rect(sx - MW / 2 - 6, 0, MW + 12, baseY); ctx.clip();
+    ctx.drawImage(img, sx - MW / 2, baseY - MH * m.pop, MW, MH);
     ctx.restore();
     if(!m.done && m.pop > 0.7){
-      const bx = sx, by = m.y - MH - 26 + Math.sin(performance.now() / 300 + m.x) * 3;
+      const bx = sx, by = m.y - MH - 24 + Math.sin(performance.now() / 300 + m.x) * 3;
       ctx.fillStyle = 'rgba(255,253,246,0.96)';
       ctx.strokeStyle = '#8a6844'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(bx - 44, by - 20, 88, 38, 12); ctx.fill(); ctx.stroke();
@@ -740,20 +847,61 @@ function render(){
       ctx.fillText('ワン！', bx, by + 1);
     }
   }
-  /* cookies */
+  /* cookies (gold ones are tinted deep gold at runtime and sparkle) */
   const t = performance.now() / 1000;
+  if(!IMG['bone-gold-hi'] && IMG.bone && IMG.bone.naturalWidth){
+    const bc = document.createElement('canvas');
+    bc.width = IMG.bone.naturalWidth; bc.height = IMG.bone.naturalHeight;
+    const bx2 = bc.getContext('2d');
+    bx2.drawImage(IMG.bone, 0, 0);
+    bx2.globalCompositeOperation = 'multiply';
+    bx2.fillStyle = '#ffb400'; bx2.fillRect(0, 0, bc.width, bc.height);
+    bx2.globalCompositeOperation = 'screen';
+    bx2.fillStyle = 'rgba(255,190,40,0.35)'; bx2.fillRect(0, 0, bc.width, bc.height);
+    bx2.globalCompositeOperation = 'destination-in';
+    bx2.drawImage(IMG.bone, 0, 0); /* restore the bone's alpha shape (fills make it opaque) */
+    IMG['bone-gold-hi'] = bc; /* keep the canvas itself: drawImage accepts it, no export needed */
+  }
   for(const c of cookies){
     if(c.got || c.x < camX - 60 || c.x > camX + viewW + 60) continue;
     const bob = Math.sin(t * 2.4 + c.x) * 3.5;
     const s = c.gold ? 56 : 44;
-    drawImage(c.gold ? IMG['bone-gold'] : IMG.bone, c.x - camX - s / 2, c.y - s / 2 + bob, s, s * 0.74);
+    drawImage(c.gold ? (IMG['bone-gold-hi'] || IMG['bone-gold']) : IMG.bone, c.x - camX - s / 2, c.y - s / 2 + bob, s, s * 0.74);
+    if(c.gold){
+      ctx.save();
+      for(let k = 0; k < 3; k++){
+        const a = t * 2.2 + k * 2.1 + c.x;
+        const px2 = c.x - camX + Math.cos(a) * 26, py2 = c.y + bob + Math.sin(a * 1.3) * 15;
+        const r = 4.5 + Math.sin(t * 5 + k * 2.4) * 2.2;
+        if(r <= 0.8) continue;
+        ctx.fillStyle = 'rgba(255,236,160,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(px2, py2 - r); ctx.quadraticCurveTo(px2, py2, px2 + r, py2);
+        ctx.quadraticCurveTo(px2, py2, px2, py2 + r); ctx.quadraticCurveTo(px2, py2, px2 - r, py2);
+        ctx.quadraticCurveTo(px2, py2, px2, py2 - r); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
-  /* sparrows */
+  /* sparrows: drawn back-to-front, on the ground behind azuki like the previous game */
   const flap = ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-fly1'];
-  sparrows.forEach((s, i) => {
-    const fr = flap[Math.floor(t * 9 + i) % 4];
-    drawSprite(IMG[fr], s.x - camX + 24, s.y + 36, 36, s.vx < -12, s.alpha);
-  });
+  for(let i = sparrows.length - 1; i >= 0; i--){
+    const f = sparrows[i];
+    const sx = f.x - camX;
+    if(sx < -90 || sx > viewW + 90) continue;
+    let img, bob = 0;
+    if(f.mode === 'leave' || f.mode === 'join' || f.airborne){
+      img = IMG[flap[Math.floor(t * 11 + f.ph * 2) % 4]];
+    } else if(f.moving){
+      img = IMG[flap[Math.floor(t * 7 + f.ph * 2) % 4]];
+      bob = -Math.abs(Math.sin(t * 10.5 + f.ph * 3)) * 4.5;
+    } else {
+      img = IMG['sparrow-stand'];
+      bob = Math.sin(t * 3.5 + f.ph) * 1.6;
+    }
+    const by = Math.min(f.bottom + bob - f.lift, folGround(f.x));
+    drawSprite(img, sx, by, 36, f.face < 0, f.alpha);
+  }
   /* azuki (previous game's pose heights and run lift table) */
   let azName = 'azuki-idle', azH = 64 + Math.sin(t * 4) * 1.4, azLift = 0;
   if(P.barkT > 0){ azName = 'azuki-bark'; azH = 68; }
@@ -822,7 +970,7 @@ loadAssets(() => {
   resize();
 
 /* debug/verification hook */
-window.WT = { P, cookies, get moles(){ return moles; }, get state(){ return state; }, get camX(){ return camX; } };
+window.WT = { P, cookies, get moles(){ return moles; }, get sparrows(){ return sparrows; }, get state(){ return state; }, get camX(){ return camX; } };
   requestAnimationFrame(loop);
 });
 resize();

@@ -43,6 +43,8 @@ async def main():
         check('モグラが近づくと顔を出す', pop > 0.9, f'pop={pop:.2f}')
         await page.keyboard.press('KeyB')
         await page.wait_for_timeout(900)
+        pop_after = await page.evaluate("WT.moles[0].pop")
+        check('吠えた後はモグラが完全に沈む（頭が残らない）', pop_after == 0, f'pop={pop_after}')
         drop = await page.evaluate("WT.cookies.filter(c=>c.drop).map(c=>({landed:c.landed, gold:c.gold}))")
         check('吠えるとクッキーが落ちて地面に着く', len(drop) == 1 and drop[0]['landed'] and not drop[0]['gold'], str(drop))
         await page.keyboard.down('ArrowRight'); await page.wait_for_timeout(700); await page.keyboard.up('ArrowRight')
@@ -72,6 +74,19 @@ async def main():
         await page.keyboard.up('ArrowRight')
         st = await page.evaluate("({x: Math.round(WT.P.x), lives: document.querySelectorAll('#hudLives img').length})")
         check('池をライフ無傷で渡れる', st['x'] > 8450 and st['lives'] == 3, str(st))
+
+        # 橋の上: 接地が細かく切り替わらない（姿勢チラつき防止）
+        await page.evaluate("WT.P.x = 3700; WT.P.y = 200; WT.P.vy = 0;")
+        await page.wait_for_timeout(500)
+        await page.keyboard.down('ArrowRight')
+        samples = []
+        for _ in range(80):
+            samples.append(await page.evaluate("({x: Math.round(WT.P.x), g: WT.P.onGround})"))
+            await page.wait_for_timeout(33)
+            if samples[-1]['x'] > 4750: break
+        await page.keyboard.up('ArrowRight')
+        flips = sum(1 for a, b in zip(samples, samples[1:]) if a['g'] != b['g'])
+        check('橋の上で接地がチラつかない', flips <= 2, f'flips={flips}')
 
         # ゴール到達でクリアになる
         await page.evaluate("WT.P.x = 11750; WT.P.vy = 0;")
