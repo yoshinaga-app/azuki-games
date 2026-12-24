@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>あずきの世界一周 | Azuki Around the World</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="hudLeft">
+      <span id="hudBone"><img src="assets/bone.png" alt=""><b id="boneCount">0/48</b></span>
+      <span id="hudStage">STAGE 1 JAPAN</span>
+      <span id="hudTime">0:00</span>
+    </div>
+    <div id="hudLives"></div>
+    <div id="hudRight">
+      <button type="button" id="btnSound" class="hbtn">SOUND ON</button>
+      <button type="button" id="btnPause" class="hbtn">PAUSE</button>
+    </div>
+    <div id="progress"><div id="progressFill"></div><img id="progressDog" src="assets/extra-01.png" alt=""></div>
+  </div>
+
+  <!-- swipe input layer + finger ring -->
+  <div id="swipeLayer"></div>
+  <div id="fingerRing"></div>
+
+  <!-- button controls -->
+  <div id="controls" class="hidden">
+    <div class="pad left">
+      <button type="button" class="tbtn" id="btnLeft" aria-label="左へ"><span class="ic">◀</span></button>
+      <button type="button" class="tbtn" id="btnRight" aria-label="右へ"><span class="ic">▶</span></button>
+    </div>
+    <div class="pad right">
+      <button type="button" class="tbtn" id="btnBark" aria-label="吠える"><img class="btn-ic" src="assets/extra-01.png" alt=""><span class="tx">ワン！</span></button>
+      <button type="button" class="tbtn big" id="btnJump" aria-label="ジャンプ"><span class="ic">⬆</span><span class="tx">ジャンプ</span></button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="introCard" class="hidden"><div id="introStage">STAGE 1</div><div id="introName">JAPAN</div></div>
+
+  <!-- title screen -->
+  <div id="titleScreen" class="screen">
+    <img id="titleVisual" src="assets/key-visual.webp" alt="Azuki Around the World">
+    <div id="titleText">
+      <div id="gameTitle">あずきの<span class="accent">世界一周</span></div>
+      <div id="gameSubtitle">Azuki Around the World</div>
+    </div>
+    <div id="titleMenu">
+      <button type="button" id="btnStart" class="bigbtn">START</button>
+      <div id="modeRow">
+        <span class="mode-label">操作</span>
+        <button type="button" class="cs-btn" id="modeBtnButton" aria-pressed="true">ボタン操作</button>
+        <button type="button" class="cs-btn" id="modeBtnSwipe" aria-pressed="false">スワイプ操作</button>
+      </div>
+      <div id="controlHint"></div>
+    </div>
+  </div>
+
+  <!-- stage select -->
+  <div id="selectScreen" class="screen hidden">
+    <div class="screen-title">STAGE SELECT</div>
+    <div id="stageGrid"></div>
+    <button type="button" id="btnBackTitle" class="subbtn">タイトルへ</button>
+  </div>
+
+  <!-- pause -->
+  <div id="pauseScreen" class="screen hidden dim">
+    <div class="screen-title">PAUSE</div>
+    <button type="button" id="btnResume" class="bigbtn">つづける</button>
+    <button type="button" id="btnRetry" class="subbtn">最初から</button>
+    <button type="button" id="btnQuitTitle" class="subbtn">タイトルへ</button>
+    <div id="modeRow2">
+      <span class="mode-label">操作</span>
+      <button type="button" class="cs-btn" id="modeBtnButton2" aria-pressed="true">ボタン操作</button>
+      <button type="button" class="cs-btn" id="modeBtnSwipe2" aria-pressed="false">スワイプ操作</button>
+    </div>
+  </div>
+
+  <!-- clear -->
+  <div id="clearScreen" class="screen hidden dim">
+    <div id="clearTitle">GOAL!</div>
+    <div id="clearStats"></div>
+    <div id="clearSecret"></div>
+    <button type="button" id="btnAgain" class="bigbtn">もう一度</button>
+    <button type="button" id="btnClearTitle" class="subbtn">タイトルへ</button>
+  </div>
+
+  <!-- game over -->
+  <div id="overScreen" class="screen hidden dim">
+    <div id="overTitle">GAME OVER</div>
+    <button type="button" id="btnOverCheckpoint" class="bigbtn">チェックポイントから</button>
+    <button type="button" id="btnOverRetry" class="subbtn">最初から</button>
+    <button type="button" id="btnOverTitle" class="subbtn">タイトルへ</button>
+  </div>
+
+  <div id="loading"><div>よみこみ中…</div></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
