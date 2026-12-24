@@ -501,10 +501,39 @@
     }
     .mode-card .mode-name { font-size: 15px; font-weight: 900; }
     .mode-card .mode-desc { font-size: 11px; font-weight: 700; color: #7a583f; line-height: 1.4; }
-    /* モードカードは常に縦に3つ並べる */
+    /* モードカードは常に縦に並べる */
     .mode-card[data-mode="race"] { grid-column: span 1; }
     .mode-card[data-mode="grandprix"] { grid-column: span 1; }
     .mode-card[data-mode="unravel"] { grid-column: span 1; }
+    .mode-card[data-mode="versus"] { grid-column: span 1; }
+    /* 対戦グランプリ：部屋コードの大きな表示と参加コード入力欄 */
+    #versusCodeBig {
+      font-size: 34px; font-weight: 900; letter-spacing: 8px; line-height: 1.1;
+      color: #5b2a86; background: #fffdf6; border: 3px dashed #b089c9; border-radius: 14px;
+      padding: 6px 4px 6px 12px; text-align: center;
+    }
+    #versusCodeInput {
+      flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 900; text-align: center;
+      letter-spacing: 4px; color: #5c3822; background: #fffdf6;
+      border: 3px solid #c9b296; border-radius: 12px; padding: 10px 6px;
+    }
+    #btnVersusStart:disabled { opacity: 0.45; cursor: not-allowed; }
+    /* 対戦ロビーで相手が選んだキャラのカード：灰色にして選べなくする */
+    .char-card { position: relative; }
+    .char-card.versus-taken { opacity: 0.45; filter: grayscale(0.85); cursor: not-allowed; }
+    .versus-taken-tag {
+      position: absolute; top: 4px; right: 6px; font-size: 10px; font-weight: 900; color: #b91c1c;
+    }
+    /* 対戦グランプリ：レース中の小さいお知らせピル（上部中央・控えめ） */
+    #versusNote {
+      position: fixed; left: 50%; top: 104px; transform: translateX(-50%);
+      z-index: 40; display: none; pointer-events: none;
+      background: rgba(255, 253, 246, 0.94); color: #5c3822;
+      border: 2.5px solid #b089c9; border-radius: 999px;
+      padding: 6px 14px; font-size: 13px; font-weight: 900; white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(91, 42, 134, 0.18);
+    }
+    #versusNote.show { display: block; }
     /* おためし1人用（ほどく） HUD：右上に半透明パネル1つで、残り時間／ほどけた割合／
        次のレベルまで／刺繍枠・ミシンをひとまとめに表示する。
        一番上のボタン列（SOUND／PAUSE／RESET／戻る）の下に来るよう、top はボタン列分下げてある */
@@ -866,9 +895,9 @@
       #startModal .mode-card .mode-name { font-size: 13px; }
       #startModal .mode-card .mode-desc { font-size: 10px; line-height: 1.3; }
       /* 狭い画面でもモードカードは縦に3つ並べる */
-      #startModal .mode-card[data-mode="race"], #startModal .mode-card[data-mode="unravel"], #startModal .mode-card[data-mode="grandprix"] { grid-column: span 1; padding: 6px 6px; }
-      #startModal .mode-card[data-mode="race"] .mode-name, #startModal .mode-card[data-mode="unravel"] .mode-name, #startModal .mode-card[data-mode="grandprix"] .mode-name { font-size: 11.5px; line-height: 1.25; }
-      #startModal .mode-card[data-mode="race"] .mode-desc, #startModal .mode-card[data-mode="unravel"] .mode-desc, #startModal .mode-card[data-mode="grandprix"] .mode-desc { font-size: 9.5px; line-height: 1.25; }
+      #startModal .mode-card[data-mode="race"], #startModal .mode-card[data-mode="unravel"], #startModal .mode-card[data-mode="grandprix"], #startModal .mode-card[data-mode="versus"] { grid-column: span 1; padding: 6px 6px; }
+      #startModal .mode-card[data-mode="race"] .mode-name, #startModal .mode-card[data-mode="unravel"] .mode-name, #startModal .mode-card[data-mode="grandprix"] .mode-name, #startModal .mode-card[data-mode="versus"] .mode-name { font-size: 11.5px; line-height: 1.25; }
+      #startModal .mode-card[data-mode="race"] .mode-desc, #startModal .mode-card[data-mode="unravel"] .mode-desc, #startModal .mode-card[data-mode="grandprix"] .mode-desc, #startModal .mode-card[data-mode="versus"] .mode-desc { font-size: 9.5px; line-height: 1.25; }
       #startModal .overlay-modal, .overlay-modal { padding-bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 48px))); }
     }
 
@@ -1216,6 +1245,9 @@
     <div id="bannerText">3</div>
   </div>
 
+  <!-- 対戦グランプリ用：レース中の小さいお知らせ（ゴール待ち・相手ゴール・退出など） -->
+  <div id="versusNote"></div>
+
   <!-- バーチャルジョイスティック -->
   <div id="joystickBase">
     <div id="joystickKnob"></div>
@@ -1244,6 +1276,10 @@
             <span class="mode-name">🧶 UNRAVEL</span>
             <span class="mode-desc" id="modeDescUnravel">絵をほどくエンドレス</span>
           </button>
+          <button type="button" class="mode-card" data-mode="versus">
+            <span class="mode-name">⚔️ VERSUS GP</span>
+            <span class="mode-desc" id="modeDescVersus">部屋コードで友達と対戦グランプリ</span>
+          </button>
           <button type="button" class="mode-card" data-mode="race">
             <span class="mode-name">🏁 TRAINING</span>
             <span class="mode-desc" id="modeDescRace">1レースだけ気軽に練習</span>
@@ -1266,6 +1302,33 @@
             <span class="course-name">🟦 COURSE 3</span>
             <span class="course-desc" id="courseDesc2">一方通行ロングコース</span>
           </button>
+        </div>
+      </div>
+
+      <!-- 対戦グランプリ：接続パネル／ロビー（VERSUS GP 選択時だけ表示） -->
+      <div id="versusPanel" style="display:none;">
+        <div id="versusConnect">
+          <div id="versusPrompt" style="font-size:12px;font-weight:800;margin-bottom:6px;">部屋を作るか、コードで参加してね</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button id="btnVersusCreate" type="button" class="stitch-btn" style="padding:11px;font-size:15px;">部屋を作る</button>
+            <div style="display:flex;gap:8px;">
+              <input id="versusCodeInput" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="4桁コード">
+              <button id="btnVersusJoin" type="button" class="stitch-btn" style="padding:11px;font-size:15px;flex:0 0 auto;">コードで参加</button>
+            </div>
+            <div id="versusConnecting" style="display:none;font-size:12px;font-weight:800;color:#7a583f;">接続中…</div>
+            <div id="versusError" style="display:none;font-size:12px;font-weight:800;color:#b91c1c;"></div>
+          </div>
+        </div>
+        <div id="versusLobby" style="display:none;">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div id="versusRoomLabel" style="font-size:12px;font-weight:800;">部屋コード</div>
+            <div id="versusCodeBig">----</div>
+            <div id="versusShareHint" style="font-size:12px;font-weight:700;color:#7a583f;">このコードを相手に伝えてね</div>
+            <div id="versusSlots" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <button id="btnVersusStart" type="button" class="stitch-btn" style="padding:12px;font-size:16px;">グランプリ開始</button>
+            <div id="versusWaitHost" style="display:none;font-size:13px;font-weight:800;color:#7a583f;">ホストの開始を待っています…</div>
+            <button id="btnVersusBack" type="button" class="hud-btn" style="justify-content:center;padding:10px;font-size:14px;">もどる</button>
+          </div>
         </div>
       </div>
 
@@ -1310,6 +1373,13 @@
       <button id="btnGpNext" type="button" class="stitch-btn" style="display:none;padding:13px;font-size:17px;">
         次のコースへ ▶
       </button>
+      <button id="btnVersusNext" type="button" class="stitch-btn" style="display:none;padding:13px;font-size:17px;">
+        次のコースへ ▶
+      </button>
+      <button id="btnVersusRematch" type="button" class="stitch-btn" style="display:none;padding:13px;font-size:17px;">
+        もう一度
+      </button>
+      <div id="versusWaitText" style="display:none;font-size:13px;font-weight:800;color:#7a583f;"></div>
       <button id="btnResultToTitle" type="button" class="hud-btn" style="display:none;justify-content:center;padding:10px;font-size:14px;">
         タイトルへもどる
       </button>
@@ -1363,7 +1433,32 @@
           modePrompt: 'モードをえらんでね',
           modeDescGp: '3コース連続で優勝を競う',
           modeDescUnravel: '絵をほどくエンドレス',
+          modeDescVersus: '部屋コードで友達と対戦グランプリ',
           modeDescRace: '1レースだけ気軽に練習',
+          vsPrompt: '部屋を作るか、コードで参加してね',
+          vsCreate: '部屋を作る',
+          vsJoin: 'コードで参加',
+          vsCodePh: '4桁コード',
+          vsCodeInvalid: '4桁のコードを入力してね',
+          vsRoomNotFound: '部屋が見つかりませんでした',
+          vsConnectFailed: '接続できませんでした',
+          vsConnecting: '接続中…',
+          vsRoomCode: '部屋コード',
+          vsShareCode: 'このコードを相手に伝えてね',
+          vsYou: 'あなた',
+          vsRivalTag: 'あいて',
+          vsCpuTag: 'CPU',
+          vsWaitingPeer: '相手の接続を待っています…',
+          vsChoosing: 'キャラ選択中…',
+          vsStartGp: 'グランプリ開始',
+          vsWaitHost: 'ホストの開始を待っています…',
+          vsBack: 'もどる',
+          vsGoalWait: 'ゴール！ 結果を待っています…',
+          vsPeerGoal: 'あいてがゴール！',
+          vsPeerLeft: 'あいてが退出しました',
+          vsWaitNext: 'ホストを待っています…',
+          vsWaitPeer: '相手を待っています…',
+          vsRematch: 'もう一度',
           coursePrompt: 'コースをえらんでね',
           courseDesc0: 'いつものサーキット',
           courseDesc1: '八の字・立体交差コース',
@@ -1400,7 +1495,32 @@
           modePrompt: 'Choose a mode',
           modeDescGp: 'Battle through 3 courses in a row',
           modeDescUnravel: 'Endless picture unraveling',
+          modeDescVersus: 'Online Grand Prix with a friend',
           modeDescRace: 'A quick single-race practice',
+          vsPrompt: 'Create a room, or join with a code',
+          vsCreate: 'Create Room',
+          vsJoin: 'Join',
+          vsCodePh: '4-digit code',
+          vsCodeInvalid: 'Enter the 4-digit code',
+          vsRoomNotFound: 'Room not found',
+          vsConnectFailed: 'Could not connect',
+          vsConnecting: 'Connecting…',
+          vsRoomCode: 'Room Code',
+          vsShareCode: 'Share this code with your friend',
+          vsYou: 'You',
+          vsRivalTag: 'RIVAL',
+          vsCpuTag: 'CPU',
+          vsWaitingPeer: 'Waiting for your friend to join…',
+          vsChoosing: 'Choosing a racer…',
+          vsStartGp: 'Start Grand Prix',
+          vsWaitHost: 'Waiting for the host to start…',
+          vsBack: 'Back',
+          vsGoalWait: 'GOAL! Waiting for results…',
+          vsPeerGoal: 'Your rival finished!',
+          vsPeerLeft: 'Your rival left',
+          vsWaitNext: 'Waiting for the host…',
+          vsWaitPeer: 'Waiting for your rival…',
+          vsRematch: 'Rematch',
           coursePrompt: 'Choose a course',
           courseDesc0: 'The classic circuit',
           courseDesc1: 'Figure-8 with a flyover bridge',
@@ -1519,6 +1639,31 @@
       var GP_POINTS = [10, 6, 4, 2];
       var GP_COURSES = [0, 1, 2];
       var gp = { active: false, raceIndex: 0, points: {} };
+      // 対戦グランプリ（VERSUS GP）：部屋コードで2人がオンライン対戦するグランプリ。
+      // 人間2人＋CPU2台の4台レースで、順位・ポイントはサーバー（raceResult）が正。
+      // 実装本体は DOMContentLoaded 内の「対戦グランプリ（VERSUS GP）」ブロック。
+      var versus = {
+        selected: false,   // モードカードで VERSUS GP が選ばれている
+        session: false,    // 部屋に入っている（ロビー〜レース〜結果）
+        ws: null,
+        role: null,        // 'host' | 'guest'
+        code: null,        // 部屋コード
+        gotRoom: false,    // created/joined を受け取ったか
+        connecting: false, // 接続試行中
+        joinMode: 'create',// 'create' | 'join'（エラー文の出し分け用）
+        intentionalClose: false,
+        inLobby: false,
+        myChar: null,      // 自分のキャラ（プロトコル名 'azuki'|'rabbit'|'hamster'|'penguin'）
+        peerChar: null,    // 相手のキャラ（プロトコル名）。未接続・未選択は null
+        peerIn: false,
+        startAt: 0,        // レース開始時刻（エポックms）。カウントダウン中だけ有効
+        rosterSetup: null, // initRace へ渡す並び（自分を先頭にしつつグリッド位置は roster 順）
+        finishSent: false, // 自分の finish を送信済みか
+        cpuReported: {},   // char -> true（ゴール報告済みのCPU）
+        lastBarrier: null, // 最後に送信した自分のバリア状態
+        posTimer: null,    // pos 送信用タイマー（約80ms間隔）
+        result: null       // 直近の raceResult
+      };
       // ===== ほどくモード用 図案データ（全図案共通で1マス28pxに統一） =====
       var TRIAL_CELL = 28;
       // ===== ほどくモードのお題データ（全31枚） =====
@@ -5770,16 +5915,23 @@ showBanner('FIXED!', 1100);
           for (var k = 0; k < modeCards.length; k++) {
             var kdm = modeCards[k].getAttribute('data-mode');
             var ksel;
-            if (kdm === 'grandprix') ksel = (gameMode === 'race' && raceFormat === 'gp');
+            if (kdm === 'grandprix') ksel = (gameMode === 'race' && raceFormat === 'gp' && !versus.selected);
             else if (kdm === 'race') ksel = (gameMode === 'race' && raceFormat === 'single');
+            else if (kdm === 'versus') ksel = !!versus.selected;
             else ksel = (kdm === gameMode);
             modeCards[k].classList.toggle('selected', ksel);
           }
           var cs = document.getElementById('courseSection');
           // グランプリはコース1→2→3の固定順なので、コース選択は出さない
-          if (cs) cs.style.display = (gameMode === 'unravel' || (gameMode === 'race' && raceFormat === 'gp')) ? 'none' : '';
+          if (cs) cs.style.display = (gameMode === 'unravel' || (gameMode === 'race' && raceFormat === 'gp') || versus.selected) ? 'none' : '';
           var bs = document.getElementById('btnStart');
-          if (bs) bs.textContent = gameMode === 'unravel' ? 'UNRAVEL START' : (raceFormat === 'gp' ? 'GRAND PRIX START' : 'RACE START');
+          if (bs) {
+            bs.textContent = gameMode === 'unravel' ? 'UNRAVEL START' : (raceFormat === 'gp' ? 'GRAND PRIX START' : 'RACE START');
+            // 対戦グランプリでは通常のSTARTは隠し、下部を接続パネルに切り替える
+            bs.style.display = versus.selected ? 'none' : '';
+          }
+          var vp = document.getElementById('versusPanel');
+          if (vp) vp.style.display = versus.selected ? '' : 'none';
           trial.active = false;
           if (gameMode !== 'unravel') { unravel.active = false; var uh0 = document.getElementById('unravelHud'); if (uh0) uh0.classList.remove('show'); var us0 = document.getElementById('unravelBottomRight'); if (us0) us0.classList.remove('show'); var um0 = document.getElementById('unravelMapBox'); if (um0) um0.classList.remove('show'); var uc0 = document.getElementById('unravelCombo'); if (uc0) uc0.classList.remove('show', 'tier-100', 'tier-500', 'tier-1000', 'tier-1500', 'tier-2000'); var uo0 = document.getElementById('unravelMilestoneOver'); if (uo0) uo0.classList.remove('show', 'ms-100', 'ms-500', 'ms-1000', 'ms-1500', 'ms-2000'); var ut0 = document.getElementById('unravelToast'); if (ut0) ut0.classList.remove('show'); var ulf0 = document.getElementById('unravelLevelUpFx'); if (ulf0) ulf0.classList.remove('show'); var ucf0 = document.getElementById('unravelClearFx'); if (ucf0) ucf0.classList.remove('show'); unravel.feverTimer = 0; unravel.upgradeIcons = []; var dbg0 = document.getElementById('btnUnravelDebugMax'); if (dbg0) dbg0.style.display = 'none'; }
         }
@@ -5789,8 +5941,9 @@ showBanner('FIXED!', 1100);
               unlockAudio();
               var dm = card.getAttribute('data-mode');
               if (!dm) return;
-              if (dm === 'unravel') { gameMode = 'unravel'; }
-              else { gameMode = 'race'; raceFormat = dm === 'grandprix' ? 'gp' : 'single'; }
+              if (dm === 'unravel') { gameMode = 'unravel'; versus.selected = false; }
+              else if (dm === 'versus') { gameMode = 'race'; raceFormat = 'gp'; versus.selected = true; }
+              else { gameMode = 'race'; raceFormat = dm === 'grandprix' ? 'gp' : 'single'; versus.selected = false; }
               syncModeUI();
               playTone(560, 0.08, 'triangle', 0.1, 0);
             });
@@ -5839,6 +5992,17 @@ showBanner('FIXED!', 1100);
           for (var i = 0; i < CHARACTERS.length; i++) {
             if (CHARACTERS[i].id !== ordered[0].id) ordered.push(CHARACTERS[i]);
           }
+          // 対戦グランプリ：サーバーの roster 通りに並べる（自分を配列の先頭に置き、
+          // グリッド位置だけ roster の順番を使う。通常モードでは rosterSetup は null で無効）
+          var vsKinds = null, vsSlots = null, vsPchars = null;
+          if (versus.rosterSetup) {
+            var vrs = versus.rosterSetup;
+            versus.rosterSetup = null;
+            ordered = vrs.chars;
+            vsKinds = vrs.kinds;
+            vsSlots = vrs.slots;
+            vsPchars = vrs.pchars;
+          }
 
           var s0 = TRACK_POINTS[0];
           var s1 = TRACK_POINTS[2];
@@ -5847,8 +6011,9 @@ showBanner('FIXED!', 1100);
 
           for (var j = 0; j < ordered.length; j++) {
             var ch = ordered[j];
-            var row = Math.floor(j / 2);
-            var col = (j % 2 === 0) ? -1 : 1;
+            var slotJ = vsSlots ? vsSlots[j] : j;
+            var row = Math.floor(slotJ / 2);
+            var col = (slotJ % 2 === 0) ? -1 : 1;
             var x = s0.x - Math.cos(startAngle) * (row * 46 + 22) + Math.cos(perp) * (col * 30);
             var y = s0.y - Math.sin(startAngle) * (row * 46 + 22) + Math.sin(perp) * (col * 30);
             racers.push({
@@ -5858,7 +6023,10 @@ showBanner('FIXED!', 1100);
               kartColor: ch.kartColor,
               baseSpeed: ch.baseSpeed,
               aiSkill: ch.aiSkill,
-              isPlayer: j === 0,
+              isPlayer: vsKinds ? (vsKinds[j] === 'self') : (j === 0),
+              isGhost: !!(vsKinds && vsKinds[j] === 'ghost'),
+              vsCpu: !!(vsKinds && vsKinds[j] === 'cpu'),
+              vsChar: vsPchars ? vsPchars[j] : null,
               x: x,
               y: y,
               speed: 0,
@@ -7958,6 +8126,7 @@ showBanner('FIXED!', 1100);
         }
 
         function startRace() {
+          if (versus.session) return; // 対戦中はローカル開始ボタン類（再戦・HUDリスタート等）を無効化
           unlockAudio();
           if (typeof closeUnravelZoom === 'function') closeUnravelZoom();
           closeSewPanel();
@@ -7980,6 +8149,7 @@ showBanner('FIXED!', 1100);
         document.getElementById('btnGpNext').addEventListener('click', function () { unlockAudio(); gpNextRace(); });
 
         document.getElementById('btnPause').addEventListener('click', function () {
+          if (versus.session) return; // 対戦中はポーズ不可（相手と時刻がずれるため）
           if (gameState === 'racing' || gameState === 'countdown') {
             gameState = 'paused';
             setModal(pauseModal, true);
@@ -7993,6 +8163,8 @@ showBanner('FIXED!', 1100);
           }
         });
         function goToTitle() {
+          // 対戦中はまず退出（abort送信＋切断）してからタイトルへ戻る
+          if (versus.session) { versusAbortAndTitle(); return; }
           if (typeof closeUnravelZoom === 'function') closeUnravelZoom();
           setModal(pauseModal, false);
           setModal(resultModal, false);
@@ -8431,6 +8603,8 @@ showBanner('FIXED!', 1100);
         }
 
         function finishRace() {
+          // 対戦グランプリ：自分がゴールしてもレースは終わらせず、結果送信だけ行う
+          if (versus.session) { versusOnPlayerFinish(); return; }
           gameState = 'finished';
           endJoystick();
           var sorted = getSortedRacers();
@@ -8523,6 +8697,26 @@ showBanner('FIXED!', 1100);
           // 絵のマップ拡大表示を開いている間は、ゲームも制限時間タイマーも一時停止する
           if (typeof unravelZoomOpen !== 'undefined' && unravelZoomOpen) return;
           if (gameState === 'countdown') {
+            // 対戦グランプリ：カウントダウンはサーバーの開始時刻 startAt 基準で算出し、
+            // レースタイマーも startAt 起点に合わせる（両端末で同時にスタートする）
+            if (versus.session && versus.startAt) {
+              countdownTimer = (versus.startAt - Date.now()) / 1000;
+              var vnum = Math.ceil(countdownTimer);
+              if (vnum < lastCountdownNum && vnum >= 1 && vnum <= 3) {
+                lastCountdownNum = vnum;
+                showBanner(String(vnum), 720);
+                playTone(440, 0.14, 'sine', 0.14, 0);
+              }
+              if (countdownTimer <= 0) {
+                gameState = 'racing';
+                raceStartTime = performance.now() - Math.max(0, Date.now() - versus.startAt);
+                versus.startAt = 0;
+                showBanner('GO!!', 680);
+                playTone(880, 0.28, 'triangle', 0.16, 0);
+              }
+              updateHUD();
+              return;
+            }
             countdownTimer -= dt;
             var num = Math.ceil(countdownTimer);
             if (num < lastCountdownNum && num >= 1) {
@@ -8573,6 +8767,20 @@ showBanner('FIXED!', 1100);
 
           for (var i = 0; i < racers.length; i++) {
             var r = racers[i];
+            // 対戦グランプリ：相手カートはゴースト。受信した位置へ補間して近づけるだけで、
+            // 物理・AI・アイテム判定の対象にはしない（すり抜ける）
+            if (r.isGhost) {
+              if (r.ghostTx !== undefined) {
+                var gk2 = Math.min(1, dt * 10);
+                r.x += (r.ghostTx - r.x) * gk2;
+                r.y += (r.ghostTy - r.y) * gk2;
+                var gda = r.ghostTa - r.angle;
+                while (gda > Math.PI) gda -= Math.PI * 2;
+                while (gda < -Math.PI) gda += Math.PI * 2;
+                r.angle += gda * gk2;
+              }
+              continue;
+            }
             if (r.bumpCooldown > 0) r.bumpCooldown -= dt;
             if (r.barrierGuardTimer > 0) r.barrierGuardTimer -= dt;
             if (r.boostTimer > 0) r.boostTimer -= dt;
@@ -8626,7 +8834,7 @@ showBanner('FIXED!', 1100);
             // 糸のもつれを踏んでいる間は大きく減速する（停止はしない）
             if (r.tangleTimer > 0) maxSpd *= 0.35;
 
-            if (r.isPlayer && !r.finished) {
+            if (r.isPlayer) {
               var dx = 0, dy = 0;
               if (joy.active && (joy.dx !== 0 || joy.dy !== 0)) {
                 dx = joy.dx;
@@ -8788,6 +8996,7 @@ showBanner('FIXED!', 1100);
           for (var aIdx = 0; aIdx < racers.length; aIdx++) {
             for (var bIdx = aIdx + 1; bIdx < racers.length; bIdx++) {
               var a = racers[aIdx], b = racers[bIdx];
+              if (a.isGhost || b.isGhost) continue; // 対戦の相手ゴーストとはぶつからない
               var cdx = b.x - a.x, cdy = b.y - a.y;
               var dist = Math.hypot(cdx, cdy);
               if (dist > 0 && dist < 30) {
@@ -8804,7 +9013,7 @@ showBanner('FIXED!', 1100);
           // （ほどけ判定はハサミだけが持つ）
           for (var ci = 0; ci < racers.length; ci++) {
             var cr = racers[ci];
-            if (cr.unraveled || cr.finished) continue;
+            if (cr.unraveled || cr.finished || cr.isGhost) continue;
             for (var wj = 0; wj < CENTER_WALLS.length; wj++) {
               var wall = CENTER_WALLS[wj];
               var wdx = wall.x2 - wall.x1, wdy = wall.y2 - wall.y1;
@@ -8841,7 +9050,7 @@ showBanner('FIXED!', 1100);
             }
             for (var sj = 0; sj < racers.length; sj++) {
               var sr = racers[sj];
-              if (sr.unraveled || sr.finished) continue;
+              if (sr.unraveled || sr.finished || sr.isGhost) continue;
               if (sr.barrierGuardTimer > 0) continue;
               if (Math.hypot(sr.x - scObj.x, sr.y - scObj.y) < scObj.radius + 12) {
                 scObj.active = false;
@@ -8862,7 +9071,7 @@ showBanner('FIXED!', 1100);
             tg.age = (tg.age || 0) + dt;
             for (var tgj = 0; tgj < racers.length; tgj++) {
               var trr = racers[tgj];
-              if (trr.unraveled || trr.finished) continue;
+              if (trr.unraveled || trr.finished || trr.isGhost) continue;
               if (trr.barrierGuardTimer > 0) continue; // バリア消費直後のすり抜け時間中は当たらない（ハサミと同じ）
               if (trr === tg.owner && tg.age < 1.0) continue;
               // 橋の範囲内にあるもつれは、同じレーンのレーサーにだけ当たる
@@ -9503,6 +9712,26 @@ showBanner('FIXED!', 1100);
             ctx.restore();
           }
 
+          // 対戦グランプリ：相手ゴーストの頭上に小さく「あいて」ラベルを出す
+          if (versus.session && !isUnravelView) {
+            for (var vr = 0; vr < racers.length; vr++) {
+              var vrc = racers[vr];
+              if (!vrc.isGhost || racerInTunnelUnder(vrc)) continue;
+              ctx.save();
+              ctx.translate(vrc.x, vrc.y - 44);
+              ctx.font = '900 13px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              var vlabel = isEn() ? 'RIVAL' : 'あいて';
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = 'rgba(255,253,246,0.92)';
+              ctx.strokeText(vlabel, 0, 0);
+              ctx.fillStyle = '#b91c1c';
+              ctx.fillText(vlabel, 0, 0);
+              ctx.restore();
+            }
+          }
+
           // バリア所持中（レース）：カートの周りにシャボン玉のような半透明の輪を描いて、
           // バリアを持っていることが見て分かるようにする（プレイヤー・CPU共通）
           if (!isUnravelView) {
@@ -9639,6 +9868,631 @@ showBanner('FIXED!', 1100);
           if (!(gameMode === 'unravel' && unravel.active)) drawMiniMap();
         }
 
+        // ============================================================
+        // 対戦グランプリ（VERSUS GP）
+        // 部屋コードで2人がオンライン対戦するグランプリ（人間2人＋CPU2台）。
+        // サーバーとの通信はこのブロックに閉じ込め、既存レース本体へは
+        // initRace への roster 渡し・ゴースト描画・finishRace フックで接続する。
+        // 順位・ポイント・累計はサーバーの raceResult を正とする。
+        // ============================================================
+        var VERSUS_WS_BASE = 'wss://azuki-games.sabotmhani.workers.dev/api/versus?game=kart&room=';
+
+        function versusCharToLocal(pchar) { return pchar === 'azuki' ? 'dog' : pchar; }
+        function versusCharFromLocal(id) { return id === 'dog' ? 'azuki' : id; }
+        function versusCharDef(pchar) {
+          var lid = versusCharToLocal(pchar);
+          for (var i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i].id === lid) return CHARACTERS[i];
+          return CHARACTERS[0];
+        }
+        function versusPlayerRacer() {
+          for (var i = 0; i < racers.length; i++) if (racers[i].isPlayer) return racers[i];
+          return null;
+        }
+        function versusGhostRacer() {
+          for (var i = 0; i < racers.length; i++) if (racers[i].isGhost) return racers[i];
+          return null;
+        }
+        // レース全体の進捗（0..1、周回込み）。順位計算に使っている totalProgress から出す
+        function versusProgressOf(r) {
+          if (!r) return 0;
+          if (r.finished) return 1;
+          if (TRACK_OPEN) return p2pProgressOf(r);
+          var v = r.totalProgress / Math.max(1, TOTAL_LAPS * TRACK_LEN);
+          return Math.max(0, Math.min(1, v));
+        }
+        // 受信した進捗（0..1）を既存の順位計算（totalProgress）のスケールへ戻す
+        function versusGhostProgressToLocal(p) {
+          var scale = TRACK_OPEN ? TRACK_LEN : TOTAL_LAPS * TRACK_LEN;
+          return Math.max(0, Math.min(1, p || 0)) * scale;
+        }
+        function versusSend(obj) {
+          if (versus.ws && versus.ws.readyState === 1) {
+            try { versus.ws.send(JSON.stringify(obj)); } catch (e) {}
+          }
+        }
+
+        // レース中の小さいお知らせ（画面上部のピル）
+        var versusNoteTimer = null;
+        function showVersusNote(text, ms) {
+          var el = document.getElementById('versusNote');
+          if (!el) return;
+          el.textContent = text;
+          el.classList.add('show');
+          if (versusNoteTimer) { clearTimeout(versusNoteTimer); versusNoteTimer = null; }
+          if (ms && ms > 0) {
+            versusNoteTimer = setTimeout(function () {
+              versusNoteTimer = null;
+              // 自分がゴール済みで結果待ちの間は、その表示に戻す
+              if (versus.session && versus.finishSent && !versus.result) showVersusNote(T('vsGoalWait'), 0);
+              else hideVersusNote();
+            }, ms);
+          }
+        }
+        function hideVersusNote() {
+          var el = document.getElementById('versusNote');
+          if (el) el.classList.remove('show');
+          if (versusNoteTimer) { clearTimeout(versusNoteTimer); versusNoteTimer = null; }
+        }
+
+        // 接続パネル／ロビーの表示切り替え
+        function versusShowConnectView() {
+          var c = document.getElementById('versusConnect');
+          var l = document.getElementById('versusLobby');
+          if (c) c.style.display = '';
+          if (l) l.style.display = 'none';
+        }
+        function versusShowLobbyView() {
+          var c = document.getElementById('versusConnect');
+          var l = document.getElementById('versusLobby');
+          if (c) c.style.display = 'none';
+          if (l) l.style.display = '';
+          var cb = document.getElementById('versusCodeBig');
+          if (cb) cb.textContent = versus.code || '----';
+          var sh = document.getElementById('versusShareHint');
+          if (sh) sh.style.display = versus.role === 'host' ? '' : 'none';
+        }
+        function versusShowError(text) {
+          var e = document.getElementById('versusError');
+          if (e) { e.textContent = text; e.style.display = text ? '' : 'none'; }
+        }
+        function versusSetConnecting(on) {
+          versus.connecting = on;
+          var b1 = document.getElementById('btnVersusCreate');
+          var b2 = document.getElementById('btnVersusJoin');
+          if (b1) b1.disabled = on;
+          if (b2) b2.disabled = on;
+          var ci = document.getElementById('versusConnecting');
+          if (ci) ci.style.display = on ? '' : 'none';
+          if (on) versusShowError('');
+        }
+
+        // ロビーで相手が選んだキャラのカードを灰色＋「あいて」にして選べなくする
+        function versusSyncCharCards() {
+          var cards = document.querySelectorAll('#charGrid .char-card');
+          for (var i = 0; i < cards.length; i++) {
+            var id = cards[i].getAttribute('data-id');
+            var taken = !!(versus.inLobby && versus.peerChar && id && versusCharFromLocal(id) === versus.peerChar);
+            cards[i].classList.toggle('versus-taken', taken);
+            cards[i].disabled = taken;
+            var badge = cards[i].querySelector('.versus-taken-tag');
+            if (taken && !badge) {
+              badge = document.createElement('span');
+              badge.className = 'versus-taken-tag';
+              cards[i].appendChild(badge);
+            }
+            if (badge) {
+              badge.textContent = T('vsRivalTag');
+              badge.style.display = taken ? '' : 'none';
+            }
+          }
+        }
+
+        // ロビー表示（両プレイヤーの枠・開始ボタンの有効化）
+        function versusRenderLobby(players) {
+          if (players) versus.lastLobbyPlayers = players;
+          var list = versus.lastLobbyPlayers || [];
+          var me = null, peer = null;
+          for (var i = 0; i < list.length; i++) {
+            if (list[i].role === versus.role) me = list[i];
+            else peer = list[i];
+          }
+          if (me && me.char) versus.myChar = me.char;
+          versus.peerIn = !!peer;
+          versus.peerChar = peer ? (peer.char || null) : null;
+          var slots = document.getElementById('versusSlots');
+          if (slots) {
+            var myName = versus.myChar ? charNameOf(versusCharDef(versus.myChar)) : T('vsChoosing');
+            var peerRow;
+            if (!peer) peerRow = '<div class="ranking-row"><span>' + T('vsRivalTag') + '</span><span>' + T('vsWaitingPeer') + '</span></div>';
+            else if (peer.char) peerRow = '<div class="ranking-row"><span>' + T('vsRivalTag') + '：' + charNameOf(versusCharDef(peer.char)) + '</span><span>✔</span></div>';
+            else peerRow = '<div class="ranking-row"><span>' + T('vsRivalTag') + '</span><span>' + T('vsChoosing') + '</span></div>';
+            slots.innerHTML =
+              '<div class="ranking-row is-player"><span>' + T('vsYou') + '：' + myName + '</span><span>✔</span></div>' + peerRow;
+          }
+          var startBtn = document.getElementById('btnVersusStart');
+          var waitHost = document.getElementById('versusWaitHost');
+          if (versus.role === 'host') {
+            if (startBtn) {
+              startBtn.style.display = '';
+              startBtn.disabled = !(versus.peerIn && versus.myChar && versus.peerChar);
+            }
+            if (waitHost) waitHost.style.display = 'none';
+          } else {
+            if (startBtn) startBtn.style.display = 'none';
+            if (waitHost) waitHost.style.display = '';
+          }
+          versusSyncCharCards();
+        }
+
+        // 接続まわり
+        function versusCleanupConnection() {
+          versusStopPosTimer();
+          if (versus.ws) {
+            versus.intentionalClose = true;
+            try { versus.ws.close(); } catch (e) {}
+            versus.ws = null;
+          }
+          versus.session = false;
+          versus.inLobby = false;
+          versus.gotRoom = false;
+          versus.connecting = false;
+          versus.peerIn = false;
+          versus.peerChar = null;
+          versus.startAt = 0;
+          versus.result = null;
+          versus.finishSent = false;
+        }
+        function versusConnectFailed() {
+          versusCleanupConnection();
+          versusShowConnectView();
+          versusSetConnecting(false);
+          versusSyncCharCards();
+          versusShowError(versus.joinMode === 'join' ? T('vsRoomNotFound') : T('vsConnectFailed'));
+        }
+        function versusConnect(room, mode) {
+          versusCleanupConnection();
+          versus.joinMode = mode;
+          versus.gotRoom = false;
+          versusSetConnecting(true);
+          var ws;
+          try {
+            ws = new WebSocket(VERSUS_WS_BASE + encodeURIComponent(room));
+          } catch (e) {
+            versusConnectFailed();
+            return;
+          }
+          versus.ws = ws;
+          ws.onopen = function () { versusSend({ type: 'hello', name: '' }); };
+          ws.onmessage = function (ev) {
+            var msg = null;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (msg && msg.type) versusHandleMessage(msg);
+          };
+          ws.onerror = function () {
+            if (versus.ws === ws && !versus.gotRoom) versusConnectFailed();
+          };
+          ws.onclose = function () {
+            if (versus.ws !== ws) return;
+            versus.ws = null;
+            if (versus.intentionalClose) { versus.intentionalClose = false; return; }
+            if (!versus.gotRoom) { versusConnectFailed(); return; }
+            if (versus.session) versusPeerGone();
+          };
+        }
+        // 退出してタイトルへ（goToTitle からのフック先）
+        function versusAbortAndTitle() {
+          versusSend({ type: 'abort' });
+          versusCleanupConnection();
+          hideVersusNote();
+          versusShowConnectView();
+          versusSetConnecting(false);
+          versusShowError('');
+          versusSyncCharCards();
+          goToTitle();
+        }
+        // 相手が退出した／接続が切れた：タイトルへ戻り、対戦パネルに知らせる
+        function versusPeerGone() {
+          versusCleanupConnection();
+          hideVersusNote();
+          versusShowConnectView();
+          versusSetConnecting(false);
+          goToTitle();
+          versusShowError(T('vsPeerLeft'));
+          versusSyncCharCards();
+        }
+
+        function versusOnLobby(msg) {
+          versus.session = true;
+          versus.inLobby = true;
+          if (gameState !== 'menu' || resultModal.classList.contains('open')) {
+            // 結果画面などからロビーへ戻された（再戦時）：タイトルパネルをロビー表示にする
+            versusStopPosTimer();
+            hideVersusNote();
+            versus.result = null;
+            versus.finishSent = false;
+            gameState = 'menu';
+            setModal(resultModal, false);
+            setModal(pauseModal, false);
+            setModal(startModal, true);
+            initRace();
+          }
+          versusShowLobbyView();
+          versusRenderLobby(msg.players || []);
+        }
+
+        // raceStart：roster 通りの4台で既存グランプリのレースを開始する
+        function versusStartRace(msg) {
+          versus.inLobby = false;
+          versus.result = null;
+          versus.finishSent = false;
+          versus.cpuReported = {};
+          versus.lastBarrier = null;
+          hideVersusNote();
+          var roster = msg.roster || [];
+          var entries = [];
+          for (var i = 0; i < roster.length; i++) {
+            var e = roster[i];
+            var kind = e.kind === 'cpu' ? 'cpu' : (e.role === versus.role ? 'self' : 'ghost');
+            entries.push({ def: versusCharDef(e.char), kind: kind, slot: i, pchar: e.char });
+          }
+          // 自分を racers の先頭に置く（カメラ・HUDはプレイヤー先頭が前提のため）。
+          // グリッド位置は roster の順番（slot）で決める
+          entries.sort(function (a, b) {
+            if (a.kind === 'self' && b.kind !== 'self') return -1;
+            if (b.kind === 'self' && a.kind !== 'self') return 1;
+            return a.slot - b.slot;
+          });
+          var chars = [], kinds = [], slots = [], pchars = [];
+          for (var j = 0; j < entries.length; j++) {
+            chars.push(entries[j].def);
+            kinds.push(entries[j].kind);
+            slots.push(entries[j].slot);
+            pchars.push(entries[j].pchar);
+          }
+          versus.rosterSetup = { chars: chars, kinds: kinds, slots: slots, pchars: pchars };
+          loadCourse(typeof msg.course === 'number' ? msg.course : 0);
+          if (typeof closeUnravelZoom === 'function') closeUnravelZoom();
+          closeSewPanel();
+          setModal(startModal, false);
+          setModal(pauseModal, false);
+          setModal(resultModal, false);
+          trial.active = false;
+          unravel.active = false;
+          applyModeHUD();
+          initRace();
+          versus.startAt = msg.startAt || (Date.now() + 3100);
+          gameState = 'countdown';
+          countdownTimer = Math.max(0.05, (versus.startAt - Date.now()) / 1000);
+          lastCountdownNum = 99;
+          versusStartPosTimer();
+          playTone(520, 0.1, 'triangle', 0.12, 0);
+        }
+
+        // pos 送信タイマー（約12回/秒。requestAnimationFrame ではなくタイマーで間引く）
+        function versusStartPosTimer() {
+          versusStopPosTimer();
+          versus.posTimer = setInterval(versusPosTick, 80);
+        }
+        function versusStopPosTimer() {
+          if (versus.posTimer) { clearInterval(versus.posTimer); versus.posTimer = null; }
+        }
+        function versusCpuSnapshot() {
+          var arr = [];
+          for (var i = 0; i < racers.length; i++) {
+            var r = racers[i];
+            if (!r.vsCpu) continue;
+            arr.push({
+              char: r.vsChar,
+              elapsedMs: r.finished ? Math.round((r.finishTime || 0) * 1000) : null,
+              progress: r.finished ? 1 : versusProgressOf(r)
+            });
+          }
+          return arr;
+        }
+        function versusPosTick() {
+          if (!versus.session || !versus.ws || versus.ws.readyState !== 1) return;
+          if (gameState !== 'racing') return;
+          var p = versusPlayerRacer();
+          if (!p) return;
+          versusSend({
+            type: 'pos',
+            x: Math.round(p.x * 10) / 10,
+            y: Math.round(p.y * 10) / 10,
+            angle: Math.round(p.angle * 1000) / 1000,
+            progress: versusProgressOf(p),
+            lap: p.lap,
+            finished: !!p.finished
+          });
+          // バリア状態が変わった時だけ知らせる
+          var b = !!p.hasBarrier;
+          if (versus.lastBarrier !== b) {
+            versus.lastBarrier = b;
+            versusSend({ type: 'item', barrier: b });
+          }
+          // ホスト：自分のゴール後にCPUがゴールしたら知らせる
+          if (versus.role === 'host' && versus.finishSent) {
+            var changed = false;
+            for (var i = 0; i < racers.length; i++) {
+              var r = racers[i];
+              if (r.vsCpu && r.finished && !versus.cpuReported[r.vsChar]) {
+                versus.cpuReported[r.vsChar] = true;
+                changed = true;
+              }
+            }
+            if (changed) versusSend({ type: 'cpuUpdate', cpu: versusCpuSnapshot() });
+          }
+        }
+
+        // 自分がゴールした（finishRace からのフック先）。
+        // レース画面は終わらせず、結果待ち表示だけ出してそのまま走れるようにする
+        function versusOnPlayerFinish() {
+          if (versus.finishSent) return;
+          var p = versusPlayerRacer();
+          if (!p) return;
+          versus.finishSent = true;
+          var msg = {
+            type: 'finish',
+            elapsedMs: Math.round((typeof p.finishTime === 'number' ? p.finishTime : raceElapsed) * 1000),
+            progress: 1
+          };
+          if (versus.role === 'host') {
+            msg.cpu = versusCpuSnapshot();
+            for (var i = 0; i < msg.cpu.length; i++) {
+              if (msg.cpu[i].elapsedMs !== null) versus.cpuReported[msg.cpu[i].char] = true;
+            }
+          }
+          versusSend(msg);
+          showVersusNote(T('vsGoalWait'), 0);
+          playTone(1046, 0.35, 'triangle', 0.16, 0);
+        }
+
+        // 公式結果：既存のグランプリ順位ボードを、サーバーの standings で表示する
+        function versusShowResult(msg) {
+          versus.result = msg;
+          versus.inLobby = false;
+          versusStopPosTimer();
+          hideVersusNote();
+          gameState = 'finished';
+          endJoystick();
+          var standings = (msg.standings || []).slice().sort(function (a, b) { return (a.place || 99) - (b.place || 99); });
+          var isFinal = !!msg.isFinal;
+          function tagOf(s) {
+            if (s.kind === 'cpu') return T('vsCpuTag');
+            return s.role === versus.role ? T('vsYou') : T('vsRivalTag');
+          }
+          function nameOf(s) { return charNameOf(versusCharDef(s.char)); }
+          var myRow = null;
+          for (var i = 0; i < standings.length; i++) {
+            if (standings[i].kind !== 'cpu' && standings[i].role === versus.role) myRow = standings[i];
+          }
+          var byTotal = standings.slice().sort(function (a, b) { return (b.totalPoints || 0) - (a.totalPoints || 0); });
+          var myTotalRank = 1;
+          for (var t = 0; t < byTotal.length; t++) {
+            if (byTotal[t] === myRow) { myTotalRank = t + 1; break; }
+          }
+          var trophyRank = isFinal ? myTotalRank : (myRow ? (myRow.place || 4) : 4);
+          document.getElementById('resultTrophy').textContent = trophyRank === 1 ? '🏆' : (trophyRank === 2 ? '🥈' : (trophyRank === 3 ? '🥉' : '🎀'));
+          var courseNo = (typeof msg.course === 'number' ? msg.course : 0) + 1;
+          if (isFinal) {
+            document.getElementById('resultTitle').innerHTML = myTotalRank === 1
+              ? (isEn() ? 'Grand Prix Champion!<br>Congratulations!' : 'グランプリ優勝！<br>おめでとう！')
+              : (isEn() ? ('Grand Prix Final Result<br>Overall: ' + ordinalEn(myTotalRank)) : ('グランプリ最終結果<br>総合 ' + myTotalRank + '位'));
+          } else {
+            document.getElementById('resultTitle').textContent = isEn()
+              ? ('Versus GP Race ' + courseNo + ' (' + courseWord(courseNo) + ')' + (myRow ? ' — ' + ordinalEn(myRow.place) : ''))
+              : ('対戦グランプリ ' + courseNo + '戦目（コース' + courseNo + '）' + (myRow ? ' ' + myRow.place + '位' : ''));
+          }
+          document.getElementById('resultTime').textContent = (myRow && typeof myRow.elapsedMs === 'number')
+            ? ((isEn() ? 'Time: ' : 'タイム: ') + formatTime(myRow.elapsedMs / 1000))
+            : '';
+          var listHtml = '';
+          for (var j = 0; j < standings.length; j++) {
+            var s = standings[j];
+            var mine = s.kind !== 'cpu' && s.role === versus.role;
+            listHtml += '<div class="ranking-row' + (mine ? ' is-player' : '') + '">' +
+              '<span>' + rankLabel(s.place || (j + 1)) + ' ' + nameOf(s) + ' <span style="font-size:10px;color:#7a583f;">[' + tagOf(s) + ']</span></span>' +
+              '<span>+' + (s.racePoints || 0) + 'pt</span>' +
+              '</div>';
+          }
+          document.getElementById('resultRanking').innerHTML = listHtml;
+          var gpHtml = '';
+          for (var g = 0; g < byTotal.length; g++) {
+            var gs = byTotal[g];
+            var gmine = gs.kind !== 'cpu' && gs.role === versus.role;
+            gpHtml += '<div class="ranking-row' + (gmine ? ' is-player' : '') + '">' +
+              '<span>' + rankLabel(g + 1) + ' ' + nameOf(gs) + ' <span style="font-size:10px;color:#7a583f;">[' + tagOf(gs) + ']</span></span>' +
+              '<span>' + (gs.totalPoints || 0) + ' pt</span>' +
+              '</div>';
+          }
+          document.getElementById('gpRanking').innerHTML = gpHtml;
+          var gpBoardEl = document.getElementById('gpBoard');
+          if (gpBoardEl) gpBoardEl.style.display = 'flex';
+          var paBtn = document.getElementById('btnPlayAgain');
+          if (paBtn) paBtn.style.display = 'none';
+          var gpBtn = document.getElementById('btnGpNext');
+          if (gpBtn) gpBtn.style.display = 'none';
+          var rtBtn = document.getElementById('btnResultToTitle');
+          if (rtBtn) rtBtn.style.display = isFinal ? '' : 'none';
+          var nxBtn = document.getElementById('btnVersusNext');
+          if (nxBtn) {
+            nxBtn.style.display = (!isFinal && versus.role === 'host') ? '' : 'none';
+            nxBtn.disabled = false;
+            nxBtn.textContent = isEn() ? ('Next: ' + courseWord(courseNo + 1) + ' ▶') : ('次のコース' + (courseNo + 1) + 'へ ▶');
+          }
+          var rmBtn = document.getElementById('btnVersusRematch');
+          if (rmBtn) { rmBtn.style.display = isFinal ? '' : 'none'; rmBtn.disabled = false; }
+          var waitEl = document.getElementById('versusWaitText');
+          if (waitEl) {
+            if (!isFinal && versus.role !== 'host') {
+              waitEl.textContent = T('vsWaitNext');
+              waitEl.style.display = '';
+            } else {
+              waitEl.style.display = 'none';
+            }
+          }
+          setModal(resultModal, true);
+          playTone(trophyRank === 1 ? 1046 : 587, 0.35, 'triangle', 0.16, 0);
+        }
+
+        // サーバーからのメッセージ振り分け
+        function versusHandleMessage(msg) {
+          switch (msg.type) {
+            case 'created':
+            case 'joined': {
+              versus.role = msg.role || (msg.type === 'created' ? 'host' : 'guest');
+              if (msg.code) versus.code = msg.code;
+              versus.gotRoom = true;
+              versus.session = true;
+              versus.inLobby = true;
+              versusSetConnecting(false);
+              versusShowError('');
+              versusShowLobbyView();
+              // 入室直後の初期選択（ホスト=azuki／ゲスト=rabbit）を自動で送っておく（変更可）
+              var defChar = versus.role === 'host' ? 'azuki' : 'rabbit';
+              versus.myChar = defChar;
+              selectedCharId = versusCharToLocal(defChar);
+              buildCharGrid();
+              versusSend({ type: 'pick', char: defChar });
+              versusRenderLobby([{ role: versus.role, name: '', char: defChar }]);
+              break;
+            }
+            case 'lobby':
+              versusOnLobby(msg);
+              break;
+            case 'raceStart':
+              versusStartRace(msg);
+              break;
+            case 'pos': {
+              if (msg.role === versus.role) break;
+              var g = versusGhostRacer();
+              if (g) {
+                g.ghostTx = msg.x;
+                g.ghostTy = msg.y;
+                g.ghostTa = msg.angle;
+                g.totalProgress = versusGhostProgressToLocal(msg.progress);
+                if (msg.lap) g.lap = msg.lap;
+                if (msg.finished) g.finished = true;
+              }
+              break;
+            }
+            case 'item': {
+              if (msg.role === versus.role) break;
+              var gi = versusGhostRacer();
+              if (gi) gi.hasBarrier = !!msg.barrier;
+              break;
+            }
+            case 'peerFinished': {
+              // サーバーは本人のゴールも全員へ配信するので、自分宛ての通知は無視する
+              if (msg.role === versus.role) break;
+              var gp2 = versusGhostRacer();
+              if (gp2) {
+                gp2.finished = true;
+                if (typeof msg.elapsedMs === 'number') gp2.finishTime = msg.elapsedMs / 1000;
+                gp2.totalProgress = versusGhostProgressToLocal(1);
+              }
+              if (!versus.result) showVersusNote(T('vsPeerGoal'), 2600);
+              playTone(784, 0.2, 'triangle', 0.12, 0);
+              break;
+            }
+            case 'raceResult':
+              versusShowResult(msg);
+              break;
+            case 'peerLeft':
+            case 'aborted':
+              if (versus.session) {
+                if (versus.inLobby && gameState === 'menu') {
+                  // ロビーで相手が抜けた場合はロビー表示の更新だけ（全体の lobby も続いて届く想定）
+                  versus.peerIn = false;
+                  versus.peerChar = null;
+                  versusRenderLobby((versus.lastLobbyPlayers || []).filter(function (p) { return p.role === versus.role; }));
+                } else {
+                  versusPeerGone();
+                }
+              }
+              break;
+            case 'error':
+              if (!versus.gotRoom) versusConnectFailed();
+              break;
+          }
+        }
+
+        // ===== 対戦パネルの操作 =====
+        document.getElementById('btnVersusCreate').addEventListener('click', function () {
+          unlockAudio();
+          versusShowError('');
+          versusConnect('new', 'create');
+          playTone(560, 0.08, 'triangle', 0.1, 0);
+        });
+        document.getElementById('btnVersusJoin').addEventListener('click', function () {
+          unlockAudio();
+          var input = document.getElementById('versusCodeInput');
+          var code = ((input && input.value) || '').trim().toUpperCase();
+          if (code.length !== 4) { versusShowError(T('vsCodeInvalid')); return; }
+          versusShowError('');
+          versusConnect(code, 'join');
+          playTone(560, 0.08, 'triangle', 0.1, 0);
+        });
+        document.getElementById('btnVersusStart').addEventListener('click', function () {
+          if (versus.role !== 'host') return;
+          unlockAudio();
+          versusSend({ type: 'startGp' });
+          this.disabled = true;
+        });
+        document.getElementById('btnVersusBack').addEventListener('click', function () {
+          unlockAudio();
+          versusAbortAndTitle();
+        });
+        document.getElementById('btnVersusNext').addEventListener('click', function () {
+          if (versus.role !== 'host') return;
+          unlockAudio();
+          versusSend({ type: 'next' });
+          this.disabled = true;
+          var waitEl = document.getElementById('versusWaitText');
+          if (waitEl) { waitEl.textContent = T('vsWaitNext'); waitEl.style.display = ''; }
+        });
+        document.getElementById('btnVersusRematch').addEventListener('click', function () {
+          unlockAudio();
+          versusSend({ type: 'rematch' });
+          this.disabled = true;
+          var waitEl2 = document.getElementById('versusWaitText');
+          if (waitEl2) { waitEl2.textContent = T('vsWaitPeer'); waitEl2.style.display = ''; }
+        });
+        // ロビー中のキャラ選択をサーバーへ送る（カード自体の選択処理が先に動いた後に受ける）
+        document.getElementById('charGrid').addEventListener('click', function (e) {
+          if (!versus.inLobby) return;
+          var card = e.target;
+          while (card && !(card.classList && card.classList.contains('char-card'))) card = card.parentElement;
+          if (!card || card.disabled) return;
+          var id = card.getAttribute('data-id');
+          if (!id) return;
+          var pc = versusCharFromLocal(id);
+          if (versus.peerChar && pc === versus.peerChar) return;
+          versus.myChar = pc;
+          if (versus.lastLobbyPlayers) {
+            for (var li = 0; li < versus.lastLobbyPlayers.length; li++) {
+              if (versus.lastLobbyPlayers[li].role === versus.role) versus.lastLobbyPlayers[li].char = pc;
+            }
+          }
+          versusSend({ type: 'pick', char: pc });
+          versusRenderLobby(null);
+        });
+        // 対戦中に別のモードを選んだら接続を切って接続前に戻す
+        var versusModeCards = document.querySelectorAll('.mode-card');
+        for (var vmc = 0; vmc < versusModeCards.length; vmc++) {
+          (function (card) {
+            card.addEventListener('click', function () {
+              if (card.getAttribute('data-mode') !== 'versus' && versus.session) {
+                versusCleanupConnection();
+                hideVersusNote();
+                versusShowConnectView();
+                versusSetConnecting(false);
+                versusShowError('');
+                versusSyncCharCards();
+              }
+            });
+          })(versusModeCards[vmc]);
+        }
+
         // ===== Language refresh: repaint all static strings, the char grid and HUD caches in the current language =====
         function setTxt(id, text) {
           var el = document.getElementById(id);
@@ -9653,7 +10507,20 @@ showBanner('FIXED!', 1100);
           setTxt('modePrompt', T('modePrompt'));
           setTxt('modeDescGp', T('modeDescGp'));
           setTxt('modeDescUnravel', T('modeDescUnravel'));
+          setTxt('modeDescVersus', T('modeDescVersus'));
           setTxt('modeDescRace', T('modeDescRace'));
+          setTxt('versusPrompt', T('vsPrompt'));
+          setTxt('btnVersusCreate', T('vsCreate'));
+          setTxt('btnVersusJoin', T('vsJoin'));
+          var vci = document.getElementById('versusCodeInput');
+          if (vci) vci.setAttribute('placeholder', T('vsCodePh'));
+          setTxt('versusConnecting', T('vsConnecting'));
+          setTxt('versusRoomLabel', T('vsRoomCode'));
+          setTxt('versusShareHint', T('vsShareCode'));
+          setTxt('btnVersusStart', T('vsStartGp'));
+          setTxt('versusWaitHost', T('vsWaitHost'));
+          setTxt('btnVersusBack', T('vsBack'));
+          setTxt('btnVersusRematch', T('vsRematch'));
           setTxt('coursePrompt', T('coursePrompt'));
           setTxt('courseDesc0', T('courseDesc0'));
           setTxt('courseDesc1', T('courseDesc1'));
@@ -9696,6 +10563,9 @@ showBanner('FIXED!', 1100);
           setTxt('unravelMotifLabel', isEn() ? '🌸 Flower 0/24 unraveled' : '🌸 お花 0/24 目ほどけた');
           setTxt('unravelLevelUpLv', equipSummaryText(false));
           buildCharGrid();
+          // 対戦ロビー表示中なら、言語切り替えに合わせてロビー文言とキャラカード状態も描き直す
+          versusSyncCharCards();
+          if (versus.inLobby) versusRenderLobby(versus.lastLobbyPlayers);
           if (gameState === 'menu') initRace();
         }
         window.__stitchLangRefresh = refreshLangUI;
