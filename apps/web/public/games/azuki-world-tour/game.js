@@ -803,7 +803,46 @@ const STAGES = [
     cookies.push({ x: 8850, y: groundY(8850) - 118 - 100, got: false, gold: true });
   }
 },
-{ n: 'STAGE 5', name: 'PARIS', playable: false },
+/* ================= STAGE 5 PARIS (bubble bounce rooftops) ================= */
+{
+  n: 'STAGE 5', name: 'PARIS', music: 'paris', mode: 'walk', playable: true,
+  assets: ['bg-stage5','fol-mouse-0','fol-mouse-1','fol-mouse-2','fol-mouse-stand','col-macaron'],
+  bg: 'bg-stage5', width: 12400,
+  ground: [ [0,470],[12400,470] ],
+  bridge: null,
+  platforms: [
+    {x:1500,y:318,w:300},{x:3100,y:300,w:280},{x:4700,y:318,w:300},{x:6300,y:296,w:280},
+    {x:6380,y:232,w:110},
+    {x:7900,y:318,w:300},{x:9500,y:300,w:280},{x:11100,y:318,w:340},
+    {bubble:true,x:2050,y:388,r:30},{bubble:true,x:2280,y:346,r:30},{bubble:true,x:2510,y:388,r:30},{bubble:true,x:2740,y:346,r:30},
+    {bubble:true,x:3650,y:388,r:30},{bubble:true,x:3880,y:346,r:30},{bubble:true,x:4110,y:388,r:30},{bubble:true,x:4340,y:346,r:30},
+    {bubble:true,x:5250,y:388,r:30},{bubble:true,x:5480,y:346,r:30},{bubble:true,x:5710,y:388,r:30},{bubble:true,x:5940,y:346,r:30},
+    {bubble:true,x:6850,y:388,r:30},{bubble:true,x:7080,y:346,r:30},{bubble:true,x:7310,y:388,r:30},{bubble:true,x:7540,y:346,r:30},
+    {bubble:true,x:8450,y:388,r:30},{bubble:true,x:8680,y:346,r:30},{bubble:true,x:8910,y:388,r:30},{bubble:true,x:9140,y:346,r:30},
+    {bubble:true,x:10050,y:388,r:30},{bubble:true,x:10280,y:346,r:30},{bubble:true,x:10510,y:388,r:30},{bubble:true,x:10740,y:346,r:30},
+    {bubble:true,x:1150,y:392,r:30},{bubble:true,x:1350,y:350,r:30}
+  ],
+  waters: [],
+  checkpoint: 6200, goal: 12000, goalArt: 'arch', goalColor: '#e8e3f2',
+  collectImg: 'col-macaron', collectLabel: 'マカロン', collectH: 36,
+  folFrames: ['fol-mouse-0','fol-mouse-1','fol-mouse-2','fol-mouse-1'], folStand: 'fol-mouse-stand', folH: 36,
+  palette: { dirt0:'#5d6472', dirt1:'#434956', grass0:'#8b93a5', grass1:'#6e7587',
+             plat:'#7d8aa0', platLine:'#4a5468', platTop:'#a8b3c7' },
+  moles: null,
+  secretText: '金のマカロン',
+  build(){
+    groundRun(450, 11800, 420, null);
+    for(const p of S.platforms){
+      if(p.bubble){
+        cookies.push({ x: p.x, y: p.y - 78, got: false, gold: false });
+      } else {
+        cookies.push({ x: p.x + p.w / 2, y: p.y - 54, got: false, gold: p.y === 232 });
+        cookies.push({ x: p.x + 44, y: p.y - 54, got: false, gold: false });
+        cookies.push({ x: p.x + p.w - 44, y: p.y - 54, got: false, gold: false });
+      }
+    }
+  }
+},
 { n: 'STAGE 6', name: 'SCOTLAND', playable: false },
 { n: 'STAGE 7', name: 'ANTARCTICA', playable: false }
 ];
