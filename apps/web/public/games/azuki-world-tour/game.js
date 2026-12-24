@@ -12,7 +12,7 @@ const ASSETS = [
   'azuki-idle','azuki-jump','azuki-fall','azuki-bark','azuki-hurt','azuki-belly','azuki-surprise',
   'azuki-run0','azuki-run1','azuki-run2','azuki-run3','azuki-run4','azuki-run5','azuki-run6','azuki-run7',
   'bone','bone-gold','extra-01','torii','flag',
-  'sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-fuji','bg-river'
+  'sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-stage1'
 ];
 let loadedCount = 0;
 function loadAssets(done){
@@ -75,8 +75,8 @@ const SE = {
 const STAGE_W = 12400, WORLD_H = 540;
 const GROUND_PTS = [
   [0,440],[1400,440],[2200,415],[3400,415],[3600,445],[3900,445],[4000,468],[4400,468],
-  [4500,445],[4600,445],[4750,420],[6200,420],[6600,450],[6880,450],[6960,520],[8240,520],
-  [8320,450],[8700,400],[9000,400],[9800,412],[10600,400],[11200,400],[11400,430],[12400,430]
+  [4500,445],[4600,445],[4750,420],[6200,420],[6600,450],[6960,450],[7060,520],[8180,520],
+  [8300,450],[8700,400],[9000,400],[9800,412],[10600,400],[11200,400],[11400,430],[12400,430]
 ];
 function groundY(x){
   if(x <= GROUND_PTS[0][0]) return GROUND_PTS[0][1];
@@ -97,10 +97,10 @@ const PLATFORMS = [
   {x:2920,y:388,w:110},{x:3080,y:358,w:110},{x:3240,y:328,w:110},{x:3420,y:368,w:120},
   {x:5200,y:352,w:120},{x:5380,y:306,w:120},{x:5560,y:262,w:120},
   {x:5780,y:306,w:120},{x:5960,y:352,w:120},
-  {x:6980,y:446,w:100},{x:7220,y:446,w:100},{x:7460,y:446,w:100},
-  {x:7700,y:446,w:100},{x:7940,y:446,w:100},{x:8180,y:446,w:100}
+  {x:6860,y:452,w:200},{x:7120,y:452,w:200},{x:7380,y:452,w:200},
+  {x:7640,y:452,w:200},{x:7900,y:452,w:200},{x:8160,y:452,w:200}
 ];
-const POND = { x0: 6920, x1: 8260, surf: 452 };
+const POND = { x0: 6920, x1: 8200, surf: 452 };
 const STREAM = { x0: 3960, x1: 4440, surf: 458 };
 const CHECKPOINT_X = 4800, GOAL_X = 11960, TORII_X = 11980;
 
@@ -136,6 +136,8 @@ let startTime = 0, elapsed = 0, introT = 0;
 let checkpoint = false, respawnX = 160;
 const P = { x:160, y:0, vx:0, vy:0, w:54, h:62, face:1, onGround:false, dist:0,
             barkT:0, barkCd:0, hurtT:0, invT:0, dead:false };
+let runTime = 0, lastRunFrame = -1, coyoteT = 0, jumpBufT = 0;
+let dusts = [];
 let lives = 3, gotCount = 0, gotGold = false;
 let sparrows = [];
 let ripples = [], pops = [], splashes = [];
@@ -267,7 +269,22 @@ $('modeBtnSwipe2').addEventListener('click', () => { initAudio(); setControlMode
 /* ---------------- actions ---------------- */
 function doJump(){
   if(state !== 'play') return;
-  if(P.onGround){ P.vy = -800; P.onGround = false; SE.jump(); }
+  jumpBufT = 0.12;
+  tryJump();
+}
+function tryJump(){
+  if(jumpBufT > 0 && (P.onGround || coyoteT > 0)){
+    P.vy = -800; P.onGround = false; coyoteT = 0; jumpBufT = 0;
+    SE.jump();
+    burstDust(P.x + P.w / 2, P.y + P.h, 6);
+  }
+}
+function burstDust(x, y, n){
+  for(let i = 0; i < n; i++){
+    dusts.push({ x: x + (Math.random() - 0.5) * 26, y: y - Math.random() * 3,
+                 vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 45,
+                 t: 0, life: 0.4 + Math.random() * 0.25, r: 2.5 + Math.random() * 3 });
+  }
 }
 function doBark(){
   if(state !== 'play' || P.barkCd > 0) return;
@@ -374,19 +391,35 @@ function update(dt){
   if(P.hurtT > 0) P.hurtT -= dt;
   if(P.invT > 0) P.invT -= dt;
 
-  const SPEED = 245;
+  /* movement: acceleration model from the previous game (accel 2400, friction 2600/500, max 305) */
+  const MAXVX = 305;
   let mv = 0;
   if(wantLeft()) mv -= 1;
   if(wantRight()) mv += 1;
-  P.vx = mv * SPEED;
-  if(mv !== 0) P.face = mv;
+  if(mv !== 0){
+    P.face = mv;
+    P.vx = Math.max(-MAXVX, Math.min(MAXVX, P.vx + mv * 2400 * dt));
+  } else {
+    const fr = P.onGround ? 2600 : 500, s = Math.sign(P.vx);
+    P.vx -= s * fr * dt;
+    if(Math.sign(P.vx) !== s) P.vx = 0;
+  }
   P.x += P.vx * dt;
   P.x = Math.max(30, Math.min(STAGE_W - 60, P.x));
-  if(P.onGround) P.dist += Math.abs(P.vx * dt);
+  if(P.onGround && Math.abs(P.vx) > 30){
+    runTime += dt * Math.abs(P.vx) / 29;
+    const rf = Math.floor(runTime) % 8;
+    if(rf !== lastRunFrame){
+      lastRunFrame = rf;
+      if((rf === 1 || rf === 5) && Math.abs(P.vx) > 90)
+        burstDust(P.x + P.w / 2 - P.face * 20, P.y + P.h - 2, 3);
+    }
+  } else lastRunFrame = -1;
 
   const feetBefore = P.y + P.h;
-  P.vy += (fastFallT > 0 ? 3900 : 1500) * dt;
-  if(P.vy > 980) P.vy = 980;
+  const vyBefore = P.vy;
+  P.vy += (fastFallT > 0 ? 4290 : 1950) * dt;
+  if(P.vy > 1100) P.vy = 1100;
   P.y += P.vy * dt;
   const feet = P.y + P.h;
   const cx = P.x + P.w / 2;
@@ -403,11 +436,13 @@ function update(dt){
     /* walked off a ledge or slope rising: snap down to ground when close */
     if(feet >= g - 26){ P.y = g - P.h; P.vy = 0; landed = true; }
   }
-  if(landed && !P.onGround && P.vy === 0){ /* touchdown */ }
+  if(landed && !P.onGround && vyBefore > 430) burstDust(cx, P.y + P.h, 5);
   P.onGround = landed;
+  if(P.onGround) coyoteT = 0.11; else coyoteT -= dt;
+  if(jumpBufT > 0){ jumpBufT -= dt; tryJump(); }
 
   /* pond hazard */
-  if(cx > POND.x0 && cx < POND.x1 && feet > POND.surf + 26){
+  if(cx > POND.x0 && cx < POND.x1 && feet > POND.surf + 34){
     splashes.push({ x: cx, y: POND.surf, t: 0 });
     SE.splash();
     loseLife();
@@ -458,6 +493,8 @@ function update(dt){
   pops = pops.filter(p => p.t < 0.7);
   splashes.forEach(s => s.t += dt);
   splashes = splashes.filter(s => s.t < 0.5);
+  dusts.forEach(d => { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 130 * dt; });
+  dusts = dusts.filter(d => d.t < d.life);
 
   const targetCam = Math.max(0, Math.min(STAGE_W - viewW, P.x - viewW * 0.38));
   camX += (targetCam - camX) * Math.min(1, dt * 7);
@@ -467,49 +504,16 @@ function update(dt){
 }
 
 /* ---------------- render ---------------- */
-/* background panels are pre-faded at both edges so tiles blend without mirroring */
-const fadedPanels = {};
-function fadedPanel(img){
-  if(fadedPanels[img.src]) return fadedPanels[img.src];
-  const c = document.createElement('canvas');
-  c.width = img.naturalWidth; c.height = img.naturalHeight;
-  const g = c.getContext('2d');
-  g.drawImage(img, 0, 0);
-  const fade = Math.floor(c.width * 0.07);
-  g.globalCompositeOperation = 'destination-out';
-  let gr = g.createLinearGradient(0, 0, fade, 0);
-  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, fade, c.height);
-  gr = g.createLinearGradient(c.width, 0, c.width - fade, 0);
-  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(c.width - fade, 0, fade, c.height);
-  fadedPanels[img.src] = c;
-  return c;
-}
+/* background: ONE painting for the whole stage, panned with progress — never tiled, never repeated */
 function drawBackground(){
-  const par = 0.35;
-  const tileW = WORLD_H * (2560 / 1080); /* ≈1280 */
-  const overlap = tileW * 0.07;
-  const off = camX * par;
-  const zone = 6400; /* world x where fuji -> river */
-  const draw = (img, worldZoneStart, worldZoneEnd, alpha) => {
-    const panel = fadedPanel(img);
-    const startOff = worldZoneStart * par, endOff = worldZoneEnd * par;
-    let firstTile = Math.floor((off - startOff) / (tileW - overlap));
-    ctx.save(); ctx.globalAlpha = alpha;
-    for(let i = firstTile; ; i++){
-      const tileOff = startOff + i * (tileW - overlap);
-      if(tileOff >= endOff) break;
-      const sx = tileOff - off;
-      if(sx > viewW) break;
-      if(sx + tileW < 0) continue;
-      ctx.drawImage(panel, sx, 0, tileW + 1, WORLD_H);
-    }
-    ctx.restore();
-  };
-  draw(IMG['bg-fuji'], 0, zone + 800, 1);
-  const fade = Math.max(0, Math.min(1, (camX + viewW - (zone - 500)) / 1000));
-  if(fade > 0) draw(IMG['bg-river'], zone, STAGE_W + 2000, fade);
+  const img = IMG['bg-stage1'];
+  if(!img || !img.naturalWidth) return;
+  const s = Math.max(WORLD_H / img.naturalHeight, viewW / img.naturalWidth);
+  const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+  const maxOff = Math.max(0, dw - viewW);
+  const prog = STAGE_W - viewW > 0 ? Math.max(0, Math.min(1, camX / (STAGE_W - viewW))) : 0;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, -maxOff * prog, WORLD_H - dh, dw, dh);
 }
 function drawWater(x0, x1, surf){
   const grd = ctx.createLinearGradient(0, surf, 0, WORLD_H);
@@ -623,6 +627,19 @@ function drawImage(img, x, y, w, h, flip, alpha){
   ctx.drawImage(img, x, y, w, h);
   ctx.restore();
 }
+/* the previous game's sprite method: fixed height, width from the image's own aspect,
+   bottom-center anchored, pixel smoothing OFF (no squash, no clipping, no blur) */
+function drawSprite(img, cx, bottomY, h, flip, alpha){
+  if(!img || !img.naturalWidth) return;
+  const w = h * img.naturalWidth / img.naturalHeight;
+  ctx.save();
+  if(alpha !== undefined) ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(cx, bottomY);
+  if(flip) ctx.scale(-1, 1);
+  ctx.drawImage(img, -w / 2, -h, w, h);
+  ctx.restore();
+}
 function render(){
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.save();
@@ -660,17 +677,21 @@ function render(){
   const flap = ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-fly1'];
   sparrows.forEach((s, i) => {
     const fr = flap[Math.floor(t * 9 + i) % 4];
-    drawImage(IMG[fr], s.x - camX, s.y, 48, 48 * (IMG[fr].height / IMG[fr].width), false, s.alpha);
+    drawSprite(IMG[fr], s.x - camX + 24, s.y + 36, 36, false, s.alpha);
   });
-  /* azuki */
-  const azH = 96, azW = azH * (305 / 165);
-  let img = IMG['azuki-idle'];
-  if(P.barkT > 0) img = IMG['azuki-bark'];
-  else if(P.hurtT > 0) img = IMG['azuki-hurt'];
-  else if(!P.onGround) img = P.vy < 0 ? IMG['azuki-jump'] : IMG['azuki-fall'];
-  else if(Math.abs(P.vx) > 1) img = IMG['azuki-run' + (Math.floor(P.dist / 46) % 8)];
+  /* azuki (previous game's pose heights and run lift table) */
+  let azName = 'azuki-idle', azH = 64 + Math.sin(t * 4) * 1.4, azLift = 0;
+  if(P.barkT > 0){ azName = 'azuki-bark'; azH = 68; }
+  else if(P.hurtT > 0){ azName = 'azuki-hurt'; azH = 66; }
+  else if(!P.onGround){ azName = P.vy < 0 ? 'azuki-jump' : 'azuki-fall'; azH = 66; }
+  else if(Math.abs(P.vx) > 36){
+    const rf = Math.floor(runTime) % 8;
+    const LIFT = [-3, 0, -4, 0, -2, 0, -4, -1];
+    azName = 'azuki-run' + rf; azLift = LIFT[rf];
+    azH = 68 - ((rf === 1 || rf === 3 || rf === 5) ? 3.5 : 0);
+  }
   const blink = P.invT > 0 && Math.floor(t * 14) % 2 === 0;
-  if(!blink) drawImage(img, P.x + P.w / 2 - camX - azW / 2, P.y + P.h - azH, azW, azH, P.face < 0);
+  if(!blink) drawSprite(IMG[azName], P.x + P.w / 2 - camX, P.y + P.h + azLift, azH, P.face < 0);
   /* ripples + pops + splashes */
   for(const r of ripples){
     ctx.strokeStyle = 'rgba(255,255,255,' + (r.a * 0.9) + ')';
@@ -691,6 +712,10 @@ function render(){
       const dx = (i - 3) * 13, dy = -Math.sin(s.t * 9 + i) * 22 * (1 - s.t);
       ctx.beginPath(); ctx.arc(s.x - camX + dx, s.y + dy, 3.6, 0, 7); ctx.fill();
     }
+  }
+  for(const d of dusts){
+    ctx.fillStyle = 'rgba(255,233,201,' + (0.75 * (1 - d.t / d.life)) + ')';
+    ctx.beginPath(); ctx.arc(d.x - camX, d.y, d.r, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
@@ -719,6 +744,9 @@ loadAssets(() => {
   setControlMode(controlMode, false);
   showScreen('titleScreen');
   resize();
+
+/* debug/verification hook */
+window.WT = { P, cookies, GOLD, get state(){ return state; }, get camX(){ return camX; } };
   requestAnimationFrame(loop);
 });
 resize();
