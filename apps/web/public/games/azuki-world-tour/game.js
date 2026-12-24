@@ -1,24 +1,28 @@
 'use strict';
-/* あずきの世界一周 - ステージ1 JAPAN
-   前作「あずきの大冒険」の作りを引き継ぐ：背景は景色だけの絵、床はプログラム製、
-   操作はボタン／スワイプ切替式、あずきは前作ドット絵、基本アクションに「ワン！」。 */
+/* あずきの世界一周 (Azuki Around the World)
+   前作「あずきの大冒険」の作りを引き継ぐ：背景は景色だけの1枚絵、床はプログラム製、
+   操作はボタン／スワイプ切替式、あずきは前作ドット絵、基本アクションに「ワン！」。
+   エンジンはステージデータ駆動：STAGES の定義だけでステージが差し替わる。 */
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 
-/* ---------------- assets ---------------- */
+/* ---------------- assets ----------------
+   Common assets load at boot; each stage's own assets (background, follower,
+   collectible, boss art) load when the stage is picked, per the spec memo. */
 const IMG = {};
-const ASSETS = [
+const COMMON_ASSETS = [
   'azuki-idle','azuki-jump','azuki-fall','azuki-bark','azuki-hurt','azuki-belly','azuki-surprise',
   'azuki-run0','azuki-run1','azuki-run2','azuki-run3','azuki-run4','azuki-run5','azuki-run6','azuki-run7',
-  'bone','bone-gold','extra-01','torii','flag',
-  'sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-stage1','mole','mole-gold'
+  'bone','extra-01','flag'
 ];
-let loadedCount = 0;
-function loadAssets(done){
-  ASSETS.forEach(name => {
+function loadNamed(names, done){
+  if(!names.length){ done(); return; }
+  let n = 0;
+  names.forEach(name => {
+    if(IMG[name]){ if(++n >= names.length) done(); return; }
     const img = new Image();
-    img.onload = img.onerror = () => { if(++loadedCount >= ASSETS.length) done(); };
+    img.onload = img.onerror = () => { if(++n >= names.length) done(); };
     img.src = 'assets/' + name + (name.startsWith('bg-') ? '.webp' : '.png');
     IMG[name] = img;
   });
@@ -60,19 +64,47 @@ function noiseBurst(dur, vol, freq){
   src.connect(f); f.connect(g); g.connect(AC.destination);
   src.start(t);
 }
-/* gentle original loop: music-box melody over soft bass (C major) */
-const MEL = [523,587,659,784, 659,587,523,0, 440,523,587,659, 587,523,0,0,
-             523,587,659,784, 880,784,659,587, 523,587,659,587, 523,0,0,0];
-const BASS = [131,0,196,0, 110,0,165,0, 131,0,196,0, 147,0,196,0];
+/* per-stage gentle original loops (music-box melody over soft bass) */
+const MUSIC = {
+  japan: { ms: 300,
+    mel: [523,587,659,784, 659,587,523,0, 440,523,587,659, 587,523,0,0,
+          523,587,659,784, 880,784,659,587, 523,587,659,587, 523,0,0,0],
+    bass: [131,0,196,0, 110,0,165,0, 131,0,196,0, 147,0,196,0] },
+  hongkong: { ms: 270,
+    mel: [587,659,784,880, 784,659,587,659, 523,587,659,587, 440,523,587,0,
+          587,659,784,880, 1046,880,784,659, 587,659,784,587, 587,0,0,0],
+    bass: [147,0,220,0, 131,0,196,0, 147,0,220,0, 165,0,220,0] },
+  hawaii: { ms: 330,
+    mel: [523,659,784,659, 880,784,659,587, 523,659,784,880, 784,659,587,0,
+          523,659,784,659, 880,784,1046,880, 784,659,587,523, 523,0,0,0],
+    bass: [131,0,196,0, 175,0,196,0, 131,0,196,0, 196,0,147,0] },
+  california: { ms: 250,
+    mel: [659,784,880,784, 659,587,523,587, 659,784,880,1046, 880,784,659,0,
+          659,784,880,784, 659,587,659,784, 587,523,587,659, 659,0,0,0],
+    bass: [165,0,247,0, 131,0,196,0, 165,0,247,0, 147,0,220,0] },
+  paris: { ms: 340,
+    mel: [587,698,880,784, 880,1046,880,784, 698,587,659,698, 587,523,587,0,
+          587,698,880,784, 880,1046,1175,1046, 880,784,698,587, 587,0,0,0],
+    bass: [147,0,175,0, 117,0,175,0, 147,0,175,0, 220,0,175,0] },
+  scotland: { ms: 310,
+    mel: [440,523,587,659, 587,523,440,392, 440,523,587,784, 659,587,523,0,
+          440,523,587,659, 784,659,587,523, 587,523,440,392, 440,0,0,0],
+    bass: [110,0,165,0, 98,0,147,0, 110,0,165,0, 131,0,165,0] },
+  antarctica: { ms: 320,
+    mel: [659,784,1046,880, 784,659,587,659, 523,587,659,784, 659,587,523,0,
+          659,784,1046,1175, 1046,880,784,659, 587,659,784,587, 523,0,0,0],
+    bass: [131,0,196,0, 110,0,165,0, 131,0,196,0, 147,0,165,0] }
+};
+let curMusic = MUSIC.japan;
 function startBgm(){
   if(bgmTimer || !AC) return;
   bgmTimer = setInterval(() => {
     if(!soundOn || state !== 'play' && state !== 'title' && state !== 'select') return;
-    const i = bgmStep % 32;
+    const M = curMusic, i = bgmStep % 32;
     const t = AC.currentTime + 0.03;
-    if(MEL[i]) tone(MEL[i], MEL[i], 0.34, 'triangle', 0.055, t);
-    if(MEL[i]) tone(MEL[i] * 2, MEL[i] * 2, 0.18, 'sine', 0.018, t);
-    if(i % 2 === 0 && BASS[i / 2]) tone(BASS[i / 2], BASS[i / 2], 0.5, 'sine', 0.05, t);
+    if(M.mel[i]) tone(M.mel[i], M.mel[i], 0.34, 'triangle', 0.05, t);
+    if(M.mel[i]) tone(M.mel[i] * 2, M.mel[i] * 2, 0.18, 'sine', 0.016, t);
+    if(i % 2 === 0 && M.bass[i / 2]) tone(M.bass[i / 2], M.bass[i / 2], 0.5, 'sine', 0.045, t);
     bgmStep++;
   }, 300);
 }
@@ -84,71 +116,232 @@ const SE = {
   splash(){ tone(500, 90, 0.35, 'sine', 0.14); },
   checkpoint(){ [523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,f,0.15,'triangle',0.1), i*80)); },
   clear(){ [523,659,784,1046,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,f,0.22,'triangle',0.11), i*110)); },
-  over(){ [392,330,262].forEach((f,i)=>setTimeout(()=>tone(f,f,0.25,'triangle',0.1), i*160)); }
+  over(){ [392,330,262].forEach((f,i)=>setTimeout(()=>tone(f,f,0.25,'triangle',0.1), i*160)); },
+  boing(){ tone(240, 700, 0.18, 'sine', 0.12); },
+  hit(){ tone(220, 110, 0.2, 'sawtooth', 0.08); },
+  bell(){ tone(1568, 1568, 0.3, 'sine', 0.07); setTimeout(()=>tone(1568,1568,0.4,'sine',0.06), 180); }
 };
 
-/* ---------------- stage data ---------------- */
-const STAGE_W = 12400, WORLD_H = 540;
-const GROUND_PTS = [
-  [0,440],[1400,440],[2200,415],[3400,415],[3600,445],[3900,445],[4000,468],[4400,468],
-  [4500,445],[4600,445],[4750,420],[6200,420],[6600,450],[6960,450],[7060,520],[8180,520],
-  [8300,450],[8700,400],[9000,400],[9800,412],[10600,400],[11200,400],[11400,430],[12400,430]
-];
+/* ---------------- stage definitions ---------------- */
+const WORLD_H = 540;
+let S = null, SIDX = 0;
+let cookies = [], stageTotal = 0;
+
 function groundY(x){
-  if(x <= GROUND_PTS[0][0]) return GROUND_PTS[0][1];
-  for(let i = 1; i < GROUND_PTS.length; i++){
-    if(x <= GROUND_PTS[i][0]){
-      const [x0,y0] = GROUND_PTS[i-1], [x1,y1] = GROUND_PTS[i];
+  const pts = S.ground;
+  if(x <= pts[0][0]) return pts[0][1];
+  for(let i = 1; i < pts.length; i++){
+    if(x <= pts[i][0]){
+      const [x0,y0] = pts[i-1], [x1,y1] = pts[i];
       return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
     }
   }
-  return GROUND_PTS[GROUND_PTS.length - 1][1];
+  return pts[pts.length - 1][1];
 }
-const BRIDGE = { x0: 3860, x1: 4560, y: 442, peak: 404 };
 function bridgeY(x){
-  const t = (x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0);
-  return BRIDGE.y - Math.sin(t * Math.PI) * (BRIDGE.y - BRIDGE.peak);
+  const b = S.bridge, t = (x - b.x0) / (b.x1 - b.x0);
+  return b.y - Math.sin(t * Math.PI) * (b.y - b.peak);
 }
-const PLATFORMS = [
-  {x:2920,y:388,w:110},{x:3080,y:358,w:110},{x:3240,y:328,w:110},{x:3420,y:368,w:120},
-  {x:5200,y:352,w:120},{x:5380,y:306,w:120},{x:5560,y:262,w:120},
-  {x:5780,y:306,w:120},{x:5960,y:352,w:120},
-  {x:6860,y:452,w:200},{x:7120,y:452,w:200},{x:7380,y:452,w:200},
-  {x:7640,y:452,w:200},{x:7900,y:452,w:200},{x:8160,y:452,w:200}
-];
-const POND = { x0: 6920, x1: 8200, surf: 452 };
-const STREAM = { x0: 3960, x1: 4440, surf: 458 };
-const CHECKPOINT_X = 4800, GOAL_X = 11960, TORII_X = 11980;
-
-const cookies = [];
-function groundRun(x0, x1, step){
+/* collectible layout helpers (used by each stage's build) */
+function groundRun(x0, x1, step, avoid){
   for(let x = x0; x <= x1; x += step){
-    if(x > POND.x0 - 60 && x < POND.x1 + 60) continue;
-    if(x > STREAM.x0 - 40 && x < STREAM.x1 + 40) continue;
+    if(avoid && avoid(x)) continue;
     cookies.push({ x, y: groundY(x) - 58, got: false, gold: false });
   }
 }
-groundRun(450, 3800, 245);
-groundRun(4650, 6800, 245);
-groundRun(8450, 11850, 245);
-for(let i = 0; i < 5; i++){
-  const x = BRIDGE.x0 + 70 + i * 130;
-  cookies.push({ x, y: bridgeY(x) - 58, got: false, gold: false });
+function arcRun(cx, cy, r, a0, a1, n){
+  for(let i = 0; i < n; i++){
+    const a = a0 + (a1 - a0) * (n === 1 ? 0 : i / (n - 1));
+    cookies.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, got: false, gold: false });
+  }
 }
-PLATFORMS.forEach((p, i) => {
-  if(i === 6) return; /* gold platform */
-  cookies.push({ x: p.x + p.w / 2, y: p.y - 56, got: false, gold: false });
-});
-/* moles: bark at them and they ALWAYS drop a cookie (the golden one drops the secret) */
-const MOLES = [
-  { x: 1050, gold: false }, { x: 2650, gold: false }, { x: 5050, gold: false },
-  { x: 8550, gold: false }, { x: 10900, gold: false },
-  { x: 5575, gold: true, platY: 252 }
+
+const STAGES = [
+/* ================= STAGE 1 JAPAN ================= */
+{
+  n: 'STAGE 1', name: 'JAPAN', music: 'japan', mode: 'walk', playable: true,
+  assets: ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-stand','bg-stage1','mole','mole-gold','torii','bone-gold'],
+  bg: 'bg-stage1', width: 12400,
+  ground: [
+    [0,440],[1400,440],[2200,415],[3400,415],[3600,445],[3900,445],[4000,468],[4400,468],
+    [4500,445],[4600,445],[4750,420],[6200,420],[6600,450],[6960,450],[7060,520],[8180,520],
+    [8300,450],[8700,400],[9000,400],[9800,412],[10600,400],[11200,400],[11400,430],[12400,430]
+  ],
+  bridge: { x0: 3860, x1: 4560, y: 442, peak: 404 },
+  platforms: [
+    {x:2920,y:388,w:110},{x:3080,y:358,w:110},{x:3240,y:328,w:110},{x:3420,y:368,w:120},
+    {x:5200,y:352,w:120},{x:5380,y:306,w:120},{x:5560,y:262,w:120},
+    {x:5780,y:306,w:120},{x:5960,y:352,w:120},
+    {x:6860,y:452,w:200},{x:7120,y:452,w:200},{x:7380,y:452,w:200},
+    {x:7640,y:452,w:200},{x:7900,y:452,w:200},{x:8160,y:452,w:200}
+  ],
+  waters: [
+    { x0: 3960, x1: 4440, surf: 458, hazard: false },
+    { x0: 6920, x1: 8200, surf: 452, hazard: true }
+  ],
+  checkpoint: 4800, goal: 11960, goalArt: 'torii',
+  collectImg: 'bone', collectLabel: '骨クッキー', collectH: 44,
+  folFrames: ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-fly1'], folStand: 'sparrow-stand', folH: 36,
+  moles: [
+    { x: 1050, gold: false }, { x: 2650, gold: false }, { x: 5050, gold: false },
+    { x: 8550, gold: false }, { x: 10900, gold: false },
+    { x: 5575, gold: true, platY: 252 }
+  ],
+  secretText: '金の骨クッキー',
+  build(){
+    const pond = S.waters[1], stream = S.waters[0];
+    const avoid = x => (x > pond.x0 - 60 && x < pond.x1 + 60) || (x > stream.x0 - 40 && x < stream.x1 + 40);
+    groundRun(450, 3800, 245, avoid);
+    groundRun(4650, 6800, 245, avoid);
+    groundRun(8450, 11850, 245, avoid);
+    for(let i = 0; i < 5; i++){
+      const x = S.bridge.x0 + 70 + i * 130;
+      cookies.push({ x, y: bridgeY(x) - 58, got: false, gold: false });
+    }
+    S.platforms.forEach((p, i) => {
+      if(i === 6) return; /* gold mole's platform */
+      cookies.push({ x: p.x + p.w / 2, y: p.y - 56, got: false, gold: false });
+    });
+  }
+},
+/* later stages are appended below as they are built */
+/* ================= STAGE 2 HONG KONG (tram, stop-and-go) ================= */
+{
+  n: 'STAGE 2', name: 'HONG KONG', music: 'hongkong', mode: 'tram', playable: true,
+  assets: ['bg-stage2','fol-panda-0','fol-panda-1','fol-panda-2','fol-panda-stand','col-dimsum'],
+  bg: 'bg-stage2', width: 12400,
+  ground: [
+    [0,448],[2400,448],[3600,428],[5600,428],[6800,452],[9000,452],[10200,432],[12400,432]
+  ],
+  bridge: null,
+  platforms: [
+    {x:2900,y:330,w:120},{x:3150,y:290,w:120},{x:3400,y:330,w:120},
+    {x:7300,y:320,w:120},{x:7550,y:280,w:120},
+    {x:9800,y:330,w:120}
+  ],
+  waters: [],
+  checkpoint: 6100, goal: 12000, goalArt: 'arch', goalColor: '#d43d2a',
+  collectImg: 'col-dimsum', collectLabel: '点心', collectH: 40,
+  folFrames: ['fol-panda-0','fol-panda-1','fol-panda-2','fol-panda-1'], folStand: 'fol-panda-stand', folH: 40,
+  palette: { dirt0:'#5d5d68', dirt1:'#40404a', grass0:'#9aa0ad', grass1:'#767c8a',
+             plat:'#b08954', platLine:'#6e5230', platTop:'#8a6844' },
+  moles: null,
+  secretText: '金の点心',
+  tram: null,
+  setup(){
+    S.tram = { x: 240, w: 540, deckH: 96, speed: 0, stopped: 0, stopIdx: 0,
+               stops: [2500, 5300, 8100, 10700] };
+    S.dynPlatforms = [{ x: 240, y: 352, w: 540 }];
+  },
+  reset(){ S.setup(); },
+  deckY(){ const tr = S.tram; return groundY(tr.x + tr.w / 2) - tr.deckH; },
+  folGroundFn(x, def){
+    const tr = S.tram;
+    if(tr && x > tr.x - 10 && x < tr.x + tr.w + 10) return Math.min(def, S.deckY());
+    return def;
+  },
+  preUpdate(dt){
+    const tr = S.tram; if(!tr) return;
+    const front = tr.x + tr.w;
+    /* speed plan: cruise, slow near a stop, pause, faster downhill; wait if azuki is left behind */
+    let target = 175;
+    const slope = groundY(front + 60) - groundY(front - 60);
+    if(slope > 6) target = 208; else if(slope < -6) target = 148;
+    const stopX = tr.stopIdx < tr.stops.length ? tr.stops[tr.stopIdx] : Infinity;
+    const distStop = stopX - front;
+    if(tr.stopped > 0){
+      tr.stopped -= dt; target = 0;
+    } else if(distStop <= 30){
+      /* arrival: ease-in above creeps asymptotically, so dock the last stretch */
+      tr.x = stopX - tr.w; tr.speed = 0; tr.stopped = 2.2; tr.stopIdx++;
+      SE.bell(); showToast('TRAM STOP');
+      target = 0;
+    } else if(distStop < 430) target = Math.max(30, 175 * (distStop / 430));
+    if(P.x + P.w / 2 < tr.x - 780) target = 0; /* wait for azuki */
+    const wasOnDeck = P.onGround && Math.abs((P.y + P.h) - S.deckY()) < 4 &&
+                      P.x + P.w / 2 > tr.x && P.x + P.w / 2 < tr.x + tr.w;
+    if(tr.speed < target) tr.speed = Math.min(target, tr.speed + 130 * dt);
+    else tr.speed = Math.max(target, tr.speed - 300 * dt);
+    const dx = tr.speed * dt;
+    if(dx !== 0){
+      const before = tr.x;
+      tr.x += dx;
+      const dy = S.deckY();
+      S.dynPlatforms = [{ x: tr.x, y: dy, w: tr.w }];
+      if(wasOnDeck){ P.x += tr.x - before; P.y = dy - P.h; P.vy = 0; }
+      for(const f of sparrows){
+        if(f.mode === 'follow' && Math.abs(f.bottom - dy) < 4 && f.x > tr.x - 30 && f.x < tr.x + tr.w + 30)
+          f.x += tr.x - before;
+      }
+    } else {
+      S.dynPlatforms = [{ x: tr.x, y: S.deckY(), w: tr.w }];
+    }
+  },
+  drawStage(){
+    const tr = S.tram; if(!tr) return;
+    /* rails */
+    ctx.strokeStyle = 'rgba(50,50,60,0.5)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for(let x = Math.max(0, camX - 40); x <= Math.min(S.width, camX + viewW + 40); x += 24){
+      const y = groundY(x) + 7;
+      x === Math.max(0, camX - 40) ? ctx.moveTo(x - camX, y) : ctx.lineTo(x - camX, y);
+    }
+    ctx.stroke();
+    /* station signs */
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for(const sx of tr.stops){
+      if(sx < camX - 80 || sx > camX + viewW + 80) continue;
+      const gy = groundY(sx);
+      ctx.fillStyle = '#37414f'; ctx.fillRect(sx - camX - 3, gy - 128, 6, 128);
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath(); ctx.roundRect(sx - camX - 34, gy - 152, 68, 26, 6); ctx.fill();
+      ctx.fillStyle = '#5c4517';
+      ctx.font = '800 14px "M PLUS Rounded 1c", sans-serif';
+      ctx.fillText('STOP', sx - camX, gy - 138);
+    }
+    /* the tram */
+    const dx = tr.x - camX, dy = S.deckY();
+    ctx.fillStyle = '#20242c';
+    ctx.beginPath(); ctx.arc(dx + 70, dy + 96 - 8, 17, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(dx + tr.w - 70, dy + 96 - 8, 17, 0, 7); ctx.fill();
+    const bodyG = ctx.createLinearGradient(0, dy - 62, 0, dy + 96);
+    bodyG.addColorStop(0, '#f3e3bb'); bodyG.addColorStop(0.55, '#e8cf96'); bodyG.addColorStop(0.551, '#c8452c'); bodyG.addColorStop(1, '#a93322');
+    ctx.fillStyle = bodyG;
+    ctx.beginPath(); ctx.roundRect(dx, dy - 62, tr.w, 158, 12); ctx.fill();
+    ctx.strokeStyle = '#7c2d1e'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#bfe6f2';
+    for(let i = 0; i < 5; i++){
+      ctx.beginPath(); ctx.roundRect(dx + 26 + i * 102, dy - 46, 78, 44, 6); ctx.fill();
+      ctx.strokeStyle = '#7c2d1e'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.fillStyle = '#37414f';
+    ctx.beginPath(); ctx.roundRect(dx + 60, dy - 84, tr.w - 120, 24, 10); ctx.fill();
+    ctx.fillStyle = '#ffd94d';
+    ctx.font = '800 16px "M PLUS Rounded 1c", sans-serif';
+    ctx.fillText('TRAM', dx + tr.w / 2, dy - 71);
+    ctx.fillStyle = '#fff6da';
+    ctx.fillRect(dx - 4, dy - 2, tr.w + 8, 5);
+  },
+  build(){
+    groundRun(450, 11800, 260, null);
+    for(const [a, b] of [[1200, 2400], [3400, 4600], [6400, 7600], [9200, 10400]]){
+      for(let x = a; x <= b; x += 260)
+        cookies.push({ x, y: groundY(x) - 196, got: false, gold: false });
+    }
+    S.platforms.forEach((p, i) => {
+      cookies.push({ x: p.x + p.w / 2, y: p.y - 54, got: false, gold: i === 4 });
+    });
+  }
+},
+{ n: 'STAGE 3', name: 'HAWAII', playable: false },
+{ n: 'STAGE 4', name: 'CALIFORNIA', playable: false },
+{ n: 'STAGE 5', name: 'PARIS', playable: false },
+{ n: 'STAGE 6', name: 'SCOTLAND', playable: false },
+{ n: 'STAGE 7', name: 'ANTARCTICA', playable: false }
 ];
-const COOKIE_TOTAL = cookies.length + MOLES.length;
 
 /* ---------------- state ---------------- */
-let state = 'title'; /* title | select | intro | play | pause | clear | over */
+let state = 'title'; /* title | select | intro | play | pause | clear | over | boss */
 let controlMode = 'button';
 try{ if(localStorage.getItem('azuki-world-tour-control') === 'swipe') controlMode = 'swipe'; }catch(e){}
 let camX = 0, viewW = 960, scaleF = 1;
@@ -159,19 +352,28 @@ const P = { x:160, y:0, vx:0, vy:0, w:54, h:62, face:1, onGround:false, dist:0,
 let runTime = 0, lastRunFrame = -1, coyoteT = 0, jumpBufT = 0;
 let dusts = [];
 let lives = 3, gotCount = 0, gotGold = false;
-let sparrows = [];
-/* followers: the previous game's penguin-line system, ported faithfully.
+let moles = [];
+let ripples = [], pops = [], splashes = [];
+let toastTimer = null;
+let clearedStages = [];
+try{ clearedStages = JSON.parse(localStorage.getItem('azuki-wt-cleared') || '[]'); }catch(e){}
+
+/* ---------------- followers ----------------
+   The previous game's penguin-line system, ported faithfully.
    Slots sit on the ground behind azuki; tracking is velocity/acceleration capped
    with slot-velocity lookahead, so the line swings around smoothly when she turns.
    Height comes from a short history buffer: each follower samples azuki's height
    a little earlier than the one in front, so hops travel down the line as a wave.
    On the ground they only hop a little when azuki jumps; while she is airborne
    they fly at her (delayed) height. They never sink below their local ground. */
+let sparrows = [];
 let folHist = [], folClock = 0, folSlotFace = 1, folFaceTimer = 0;
 let folPrevPcx = null, folPrevPBottom = null, folTakeoffBottom = null;
 function folGround(x){
-  const g = groundY(x);
-  return (x > POND.x0 && x < POND.x1) ? Math.min(g, POND.surf) : g;
+  let g = groundY(x);
+  for(const w of S.waters || []) if(w.hazard && x > w.x0 && x < w.x1) g = Math.min(g, w.surf);
+  if(S.folGroundFn) g = S.folGroundFn(x, g);
+  return g;
 }
 function resetFol(){
   sparrows = [];
@@ -279,23 +481,33 @@ function updateFol(dt){
     return true;
   });
 }
-let moles = [];
-let ripples = [], pops = [], splashes = [];
-let toastTimer = null;
 
+/* ---------------- stage setup ---------------- */
+function buildStage(idx){
+  SIDX = idx; S = STAGES[idx];
+  curMusic = MUSIC[S.music] || MUSIC.japan;
+  bgmStep = 0;
+  cookies = [];
+  S.build();
+  moles = (S.moles || []).map(m => ({ x: m.x, gold: m.gold, y: m.platY !== undefined ? m.platY : groundY(m.x),
+                                       up: false, pop: 0, done: false }));
+  stageTotal = cookies.length + moles.length;
+  if(S.setup) S.setup();
+}
 function resetStage(fromCheckpoint){
   for(let i = cookies.length - 1; i >= 0; i--) if(cookies[i].drop) cookies.splice(i, 1);
   cookies.forEach(c => c.got = false);
-  moles = MOLES.map(m => ({ x: m.x, gold: m.gold, y: m.platY !== undefined ? m.platY : groundY(m.x),
-                            up: false, pop: 0, done: false }));
+  moles = (S.moles || []).map(m => ({ x: m.x, gold: m.gold, y: m.platY !== undefined ? m.platY : groundY(m.x),
+                                       up: false, pop: 0, done: false }));
   gotCount = 0; gotGold = false;
   lives = 3;
   checkpoint = !!fromCheckpoint ? checkpoint : false;
-  respawnX = checkpoint ? CHECKPOINT_X : 160;
+  respawnX = checkpoint ? S.checkpoint : 160;
   P.x = respawnX; P.y = groundY(P.x) - P.h; P.vx = 0; P.vy = 0; P.face = 1;
   P.barkT = 0; P.barkCd = 0; P.hurtT = 0; P.invT = 0; P.dead = false; P.dist = 0;
+  if(S.reset) S.reset();
   resetFol();
-  ripples = []; pops = []; splashes = [];
+  ripples = []; pops = []; splashes = []; dusts = [];
   elapsed = 0; startTime = performance.now();
   updateHud();
 }
@@ -309,11 +521,13 @@ function fmtTime(s){
   return m + ':' + String(ss).padStart(2, '0');
 }
 function updateHud(){
-  $('boneCount').textContent = gotCount + '/' + COOKIE_TOTAL;
+  $('boneCount').textContent = gotCount + '/' + stageTotal;
+  $('hudStage').textContent = S.n + ' ' + S.name;
+  $('hudBoneImg').src = 'assets/' + S.collectImg + '.png';
   $('hudLives').innerHTML = '';
   for(let i = 0; i < lives; i++){
     const im = document.createElement('img');
-    im.src = 'assets/sparrow-stand.png'; im.alt = '';
+    im.src = 'assets/' + S.folStand + '.png'; im.alt = '';
     $('hudLives').appendChild(im);
   }
 }
@@ -410,9 +624,11 @@ $('modeBtnButton2').addEventListener('click', () => { initAudio(); setControlMod
 $('modeBtnSwipe2').addEventListener('click', () => { initAudio(); setControlMode('swipe', true); });
 
 /* ---------------- actions ---------------- */
+let boss = null; /* stage boss state (stages 4 and 7) */
 function doJump(){
   if(state !== 'play') return;
   jumpBufT = 0.12;
+  if(S.onJump) S.onJump();
   tryJump();
 }
 function tryJump(){
@@ -436,16 +652,18 @@ function doBark(){
   ripples.push({ x: mx, y: my, r: 6, a: 1 });
   pops.push({ x: mx, y: my - 26, t: 0, txt: 'ワン！' });
   SE.bark();
-  /* moles: bark near a popped-up mole and it retreats, always dropping a cookie */
   const pcx = P.x + P.w / 2;
+  /* moles: bark near a popped-up mole and it retreats, always dropping a cookie */
   moles.forEach(m => {
     if(!m.done && m.pop > 0.6 && Math.abs(m.x - pcx) < 235){
       m.done = true; m.up = false;
       cookies.push({ x: m.x, y: m.y - 34, got: false, gold: m.gold,
                      drop: true, landed: false, vy: -370, vx: (Math.random() - 0.5) * 60 });
-      pops.push({ x: m.x, y: m.y - 130, t: 0, txt: m.gold ? 'GOLD!' : 'COOKIE!' });
+      pops.push({ x: m.x, y: m.y - 130, t: 0, txt: m.gold ? 'GOLD!' : (S.dropPop || 'COOKIE!') });
     }
   });
+  if(S.onBark) S.onBark(pcx);
+  if(boss && boss.onBark) boss.onBark(pcx);
 }
 function loseLife(){
   lives--;
@@ -457,7 +675,9 @@ function loseLife(){
     applyControlsVisibility();
     return;
   }
-  P.x = respawnX; P.y = groundY(P.x) - P.h; P.vx = 0; P.vy = 0;
+  if(S.respawn) S.respawn();
+  else { P.x = respawnX; P.y = groundY(P.x) - P.h; }
+  P.vx = 0; P.vy = 0;
   P.hurtT = 0.5; P.invT = 1.2;
 }
 
@@ -468,25 +688,46 @@ function showScreen(id){
   if(!id) SCREENS.forEach(s => $(s).classList.add('hidden'));
   $('hud').classList.toggle('hidden', !(id === null && (state === 'play' || state === 'intro' || state === 'pause')));
 }
-const STAGES = [
-  { n:'STAGE 1', name:'JAPAN', playable:true },
-  { n:'STAGE 2', name:'HONG KONG' }, { n:'STAGE 3', name:'HAWAII' },
-  { n:'STAGE 4', name:'CALIFORNIA' }, { n:'STAGE 5', name:'PARIS' },
-  { n:'STAGE 6', name:'SCOTLAND' }, { n:'STAGE 7', name:'ANTARCTICA' }
-];
-STAGES.forEach(st => {
-  const d = document.createElement('button');
-  d.type = 'button';
-  d.className = 'stage-card' + (st.playable ? '' : ' soon');
-  d.innerHTML = '<div class="s-num">' + st.n + '</div><div class="s-name">' + (st.playable ? st.name : 'COMING SOON') + '</div>';
-  if(st.playable) d.addEventListener('click', () => { initAudio(); startStage(); });
-  $('stageGrid').appendChild(d);
-});
-function startStage(){
-  showScreen(null);
-  resetStage(false);
-  state = 'intro'; introT = 0;
-  $('introCard').classList.remove('hidden');
+function renderStageCards(){
+  const grid = $('stageGrid');
+  grid.innerHTML = '';
+  STAGES.forEach((st, i) => {
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.className = 'stage-card' + (st.playable ? '' : ' soon');
+    const star = clearedStages.includes(i) ? ' ★' : '';
+    d.innerHTML = '<div class="s-num">' + st.n + star + '</div><div class="s-name">' + (st.playable ? st.name : 'COMING SOON') + '</div>';
+    if(st.playable) d.addEventListener('click', () => { initAudio(); startStage(i); });
+    grid.appendChild(d);
+  });
+}
+function startStage(idx){
+  if(idx === undefined) idx = SIDX;
+  const st = STAGES[idx];
+  $('loading').style.display = 'flex';
+  loadNamed(st.assets || [], () => {
+    $('loading').style.display = 'none';
+    buildStage(idx);
+    showScreen(null);
+    resetStage(false);
+    state = 'intro'; introT = 0;
+    $('introStage').textContent = S.n;
+    $('introName').textContent = S.name;
+    $('introCard').classList.remove('hidden');
+    $('hud').classList.remove('hidden');
+    applyControlsVisibility();
+  });
+}
+function stageClear(){
+  state = 'clear'; SE.clear();
+  if(!clearedStages.includes(SIDX)){
+    clearedStages.push(SIDX);
+    try{ localStorage.setItem('azuki-wt-cleared', JSON.stringify(clearedStages)); }catch(e){}
+  }
+  $('clearStats').innerHTML = 'TIME ' + fmtTime(elapsed) + '<br>' + S.collectLabel + ' ' + gotCount + ' / ' + stageTotal;
+  $('clearSecret').textContent = gotGold ? '★ SECRET ' + (S.secretText || '金のアイテム') + 'を見つけた！' : '★ SECRET はまだ見つかっていない…';
+  $('btnNext').style.display = (SIDX + 1 < STAGES.length && STAGES[SIDX + 1].playable) ? '' : 'none';
+  showScreen('clearScreen');
   $('hud').classList.remove('hidden');
   applyControlsVisibility();
 }
@@ -501,13 +742,14 @@ function togglePause(){
   }
   applyControlsVisibility();
 }
-$('btnStart').addEventListener('click', () => { initAudio(); state = 'select'; showScreen('selectScreen'); });
+$('btnStart').addEventListener('click', () => { initAudio(); state = 'select'; renderStageCards(); showScreen('selectScreen'); });
 $('btnBackTitle').addEventListener('click', () => { state = 'title'; showScreen('titleScreen'); });
 $('btnPause').addEventListener('click', () => { initAudio(); togglePause(); });
 $('btnResume').addEventListener('click', togglePause);
 $('btnRetry').addEventListener('click', () => startStage());
 $('btnQuitTitle').addEventListener('click', () => { state = 'title'; showScreen('titleScreen'); applyControlsVisibility(); });
 $('btnAgain').addEventListener('click', () => startStage());
+$('btnNext').addEventListener('click', () => startStage(SIDX + 1));
 $('btnClearTitle').addEventListener('click', () => { state = 'title'; showScreen('titleScreen'); applyControlsVisibility(); });
 $('btnOverRetry').addEventListener('click', () => startStage());
 $('btnOverCheckpoint').addEventListener('click', () => { resetStage(true); lives = 3; updateHud(); state = 'play'; showScreen(null); $('hud').classList.remove('hidden'); applyControlsVisibility(); });
@@ -521,7 +763,7 @@ $('btnSound').addEventListener('click', () => {
 /* ---------------- update ---------------- */
 function surfaceAt(x, feetY){
   let g = groundY(x);
-  if(x > BRIDGE.x0 && x < BRIDGE.x1){
+  if(S.bridge && x > S.bridge.x0 && x < S.bridge.x1){
     const by = bridgeY(x);
     if(feetY <= by + 26) g = Math.min(g, by);
   }
@@ -541,7 +783,13 @@ function update(dt){
   if(P.barkCd > 0) P.barkCd -= dt;
   if(P.hurtT > 0) P.hurtT -= dt;
   if(P.invT > 0) P.invT -= dt;
-
+  if(S.preUpdate) S.preUpdate(dt);
+  if(S.update) S.update(dt); else updateWalk(dt);
+  if(S.postUpdate && state === 'play') S.postUpdate(dt);
+  if(state !== 'play') return;
+  updateCommon(dt);
+}
+function updateWalk(dt){
   /* movement: acceleration model from the previous game (accel 2400, friction 2600/500, max 305) */
   const MAXVX = 305;
   let mv = 0;
@@ -556,7 +804,7 @@ function update(dt){
     if(Math.sign(P.vx) !== s) P.vx = 0;
   }
   P.x += P.vx * dt;
-  P.x = Math.max(30, Math.min(STAGE_W - 60, P.x));
+  P.x = Math.max(30, Math.min(S.width - 60, P.x));
   if(P.onGround && Math.abs(P.vx) > 30){
     runTime += dt * Math.abs(P.vx) / 29;
     const rf = Math.floor(runTime) % 8;
@@ -578,7 +826,22 @@ function update(dt){
   let landed = false;
   const g = surfaceAt(cx, feetBefore);
   if(feet >= g && P.vy >= 0 && feetBefore <= g + 30){ P.y = g - P.h; P.vy = 0; landed = true; }
-  for(const p of PLATFORMS){
+  for(const p of (S.dynPlatforms ? S.platforms.concat(S.dynPlatforms) : S.platforms)){
+    if(p.bubble){
+      if(cx > p.x - p.r && cx < p.x + p.r && feet >= p.y - p.r * 0.4 && feetBefore <= p.y - p.r * 0.4 + 6 && P.vy >= 0){
+        /* bubble bounce: tapping jump right at the landing moment bounces higher */
+        const perfect = jumpBufT > 0.02;
+        P.y = p.y - p.r * 0.4 - P.h;
+        P.vy = perfect ? -1210 : -940;
+        jumpBufT = 0;
+        SE.boing();
+        if(perfect) pops.push({ x: cx, y: P.y - 20, t: 0, txt: 'HIGH!' });
+        burstDust(cx, p.y, 4);
+        landed = false;
+        break;
+      }
+      continue;
+    }
     if(cx > p.x - 6 && cx < p.x + p.w + 6 && feet >= p.y && feetBefore <= p.y + 4 && P.vy >= 0){
       P.y = p.y - P.h; P.vy = 0; landed = true;
     }
@@ -593,19 +856,26 @@ function update(dt){
   if(P.onGround) coyoteT = 0.11; else coyoteT -= dt;
   if(jumpBufT > 0){ jumpBufT -= dt; tryJump(); }
 
-  /* pond hazard */
-  if(cx > POND.x0 && cx < POND.x1 && feet > POND.surf + 34){
-    splashes.push({ x: cx, y: POND.surf, t: 0 });
-    SE.splash();
-    loseLife();
-    return;
+  /* water hazards */
+  for(const w of S.waters || []){
+    if(w.hazard && cx > w.x0 && cx < w.x1 && feet > w.surf + 34){
+      splashes.push({ x: cx, y: w.surf, t: 0 });
+      SE.splash();
+      loseLife();
+      return;
+    }
   }
   /* checkpoint */
-  if(!checkpoint && cx >= CHECKPOINT_X){
-    checkpoint = true; respawnX = CHECKPOINT_X;
+  if(!checkpoint && cx >= S.checkpoint){
+    checkpoint = true; respawnX = S.checkpoint;
     showToast('CHECKPOINT'); SE.checkpoint();
   }
-  /* cookies */
+  /* goal */
+  if(cx >= S.goal){ stageClear(); }
+}
+function updateCommon(dt){
+  const cx = P.x + P.w / 2;
+  /* collectibles */
   for(const c of cookies){
     if(c.got) continue;
     if(c.drop && !c.landed) continue;
@@ -617,16 +887,6 @@ function update(dt){
       updateHud();
     }
   }
-  /* goal */
-  if(cx >= GOAL_X){
-    state = 'clear'; SE.clear();
-    $('clearStats').innerHTML = 'TIME ' + fmtTime(elapsed) + '<br>骨クッキー ' + gotCount + ' / ' + COOKIE_TOTAL;
-    $('clearSecret').textContent = gotGold ? '★ SECRET 金の骨クッキーを見つけた！' : '★ SECRET はまだ見つかっていない…';
-    showScreen('clearScreen');
-    $('hud').classList.remove('hidden');
-    applyControlsVisibility();
-    return;
-  }
   /* moles: pop up when azuki comes near, sink back if she leaves without barking */
   moles.forEach(m => {
     if(m.done){ m.pop = Math.max(0, m.pop - dt * 3.2); return; }
@@ -635,12 +895,12 @@ function update(dt){
     else if(m.up && adx > 430) m.up = false;
     m.pop += ((m.up ? 1 : 0) - m.pop) * Math.min(1, dt * 6.5);
   });
-  /* dropped cookies: fall and land, then behave like normal cookies */
+  /* dropped items: fall and land, then behave like normal items */
   for(const c of cookies){
     if(!c.drop || c.landed || c.got) continue;
     c.vy += 1500 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
     let landY = groundY(c.x);
-    for(const p of PLATFORMS) if(c.x > p.x && c.x < p.x + p.w && p.y >= c.y - 60 && p.y < landY) landY = p.y;
+    for(const p of S.platforms) if(!p.bubble && c.x > p.x && c.x < p.x + p.w && p.y >= c.y - 60 && p.y < landY) landY = p.y;
     if(c.y >= landY - 14){ c.y = landY - 14; c.landed = true; }
   }
   const t = performance.now() / 1000;
@@ -654,8 +914,8 @@ function update(dt){
   dusts.forEach(d => { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 130 * dt; });
   dusts = dusts.filter(d => d.t < d.life);
 
-  camX = Math.max(0, Math.min(STAGE_W - viewW, P.x + P.w / 2 - viewW * 0.38)); /* direct follow, like the previous game */
-  const prog = Math.max(0, Math.min(1, cx / GOAL_X));
+  camX = Math.max(0, Math.min(S.width - viewW, P.x + P.w / 2 - viewW * 0.38)); /* direct follow, like the previous game */
+  const prog = Math.max(0, Math.min(1, cx / S.goal));
   $('progressFill').style.width = (prog * 100) + '%';
   $('progressDog').style.left = (prog * 100) + '%';
 }
@@ -663,12 +923,12 @@ function update(dt){
 /* ---------------- render ---------------- */
 /* background: ONE painting for the whole stage, panned with progress — never tiled, never repeated */
 function drawBackground(){
-  const img = IMG['bg-stage1'];
+  const img = IMG[S.bg];
   if(!img || !img.naturalWidth) return;
   const s = Math.max(WORLD_H / img.naturalHeight, viewW / img.naturalWidth);
   const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
   const maxOff = Math.max(0, dw - viewW);
-  const prog = STAGE_W - viewW > 0 ? Math.max(0, Math.min(1, camX / (STAGE_W - viewW))) : 0;
+  const prog = S.width - viewW > 0 ? Math.max(0, Math.min(1, camX / (S.width - viewW))) : 0;
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(img, -maxOff * prog, WORLD_H - dh, dw, dh);
 }
@@ -688,21 +948,35 @@ function drawWater(x0, x1, surf){
   }
   ctx.stroke();
 }
-let dirtPat = null;
+const PAL_DEFAULT = { dirt0:'#9a7850', dirt1:'#77572f', grass0:'#8fce62', grass1:'#67ab42',
+                      plat:'#c7a06b', platLine:'#7d6240', platTop:'#8a6844' };
+let patCache = {};
+function getPat(){
+  const key = SIDX;
+  if(patCache[key]) return patCache[key];
+  const pal = Object.assign({}, PAL_DEFAULT, S.palette || {});
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 96);
+  grd.addColorStop(0, pal.dirt0); grd.addColorStop(1, pal.dirt1);
+  g.fillStyle = grd; g.fillRect(0, 0, 96, 96);
+  g.fillStyle = 'rgba(60,40,18,0.16)';
+  [[14,20],[58,12],[82,38],[30,58],[66,74],[10,84],[46,34],[88,86]].forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); });
+  g.fillStyle = 'rgba(255,235,200,0.10)';
+  [[24,44],[74,58],[40,88],[90,16]].forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); });
+  const dirt = ctx.createPattern(c, 'repeat');
+  const c2 = document.createElement('canvas'); c2.width = c2.height = 64;
+  const g2 = c2.getContext('2d');
+  g2.fillStyle = pal.plat; g2.fillRect(0, 0, 64, 64);
+  g2.fillStyle = 'rgba(90,60,30,0.16)';
+  [[8,10],[40,26],[22,48],[54,52],[30,8]].forEach(([x,y]) => { g2.beginPath(); g2.arc(x, y, 4, 0, 7); g2.fill(); });
+  const stone = ctx.createPattern(c2, 'repeat');
+  patCache[key] = { dirt, stone, pal };
+  return patCache[key];
+}
 function drawGround(){
-  if(!dirtPat){
-    const c = document.createElement('canvas'); c.width = c.height = 96;
-    const g = c.getContext('2d');
-    const grd = g.createLinearGradient(0, 0, 0, 96);
-    grd.addColorStop(0, '#9a7850'); grd.addColorStop(1, '#77572f');
-    g.fillStyle = grd; g.fillRect(0, 0, 96, 96);
-    g.fillStyle = 'rgba(60,40,18,0.16)';
-    [[14,20],[58,12],[82,38],[30,58],[66,74],[10,84],[46,34],[88,86]].forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); });
-    g.fillStyle = 'rgba(255,235,200,0.10)';
-    [[24,44],[74,58],[40,88],[90,16]].forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); });
-    dirtPat = ctx.createPattern(c, 'repeat');
-  }
-  const x0 = Math.max(0, camX - 60), x1 = Math.min(STAGE_W, camX + viewW + 60);
+  const { dirt, pal } = getPat();
+  const x0 = Math.max(0, camX - 60), x1 = Math.min(S.width, camX + viewW + 60);
   ctx.save();
   ctx.translate(-camX, 0);
   ctx.beginPath();
@@ -710,16 +984,16 @@ function drawGround(){
   for(let x = x0; x <= x1; x += 18) ctx.lineTo(x, groundY(x));
   ctx.lineTo(x1, WORLD_H);
   ctx.closePath();
-  ctx.fillStyle = dirtPat; ctx.fill();
+  ctx.fillStyle = dirt; ctx.fill();
   ctx.restore();
-  /* grass band */
+  /* surface band */
   ctx.beginPath();
   ctx.moveTo(x0 - camX, groundY(x0) + 16);
   for(let x = x0; x <= x1; x += 18) ctx.lineTo(x - camX, groundY(x) + 16);
   for(let x = x1; x >= x0; x -= 18) ctx.lineTo(x - camX, groundY(x));
   ctx.closePath();
   const gg = ctx.createLinearGradient(0, 380, 0, 500);
-  gg.addColorStop(0, '#8fce62'); gg.addColorStop(1, '#67ab42');
+  gg.addColorStop(0, pal.grass0); gg.addColorStop(1, pal.grass1);
   ctx.fillStyle = gg; ctx.fill();
   ctx.strokeStyle = 'rgba(240,255,215,0.7)'; ctx.lineWidth = 2;
   ctx.beginPath();
@@ -730,54 +1004,92 @@ function drawGround(){
   ctx.stroke();
 }
 function drawBridge(){
+  if(!S.bridge) return;
+  const B = S.bridge;
   ctx.strokeStyle = '#8a6844'; ctx.lineWidth = 9; ctx.lineCap = 'round';
   ctx.beginPath();
-  for(let x = BRIDGE.x0; x <= BRIDGE.x1; x += 22){
+  for(let x = B.x0; x <= B.x1; x += 22){
     const y = bridgeY(x);
-    x === BRIDGE.x0 ? ctx.moveTo(x - camX, y) : ctx.lineTo(x - camX, y);
+    x === B.x0 ? ctx.moveTo(x - camX, y) : ctx.lineTo(x - camX, y);
   }
   ctx.stroke();
   ctx.strokeStyle = '#a9805a'; ctx.lineWidth = 4;
   ctx.beginPath();
-  for(let x = BRIDGE.x0; x <= BRIDGE.x1; x += 22){
+  for(let x = B.x0; x <= B.x1; x += 22){
     const y = bridgeY(x) - 14;
-    x === BRIDGE.x0 ? ctx.moveTo(x - camX, y) : ctx.lineTo(x - camX, y);
+    x === B.x0 ? ctx.moveTo(x - camX, y) : ctx.lineTo(x - camX, y);
   }
   ctx.stroke();
   ctx.lineWidth = 5; ctx.strokeStyle = '#8a6844';
-  for(let x = BRIDGE.x0 + 30; x < BRIDGE.x1; x += 88){
+  for(let x = B.x0 + 30; x < B.x1; x += 88){
     ctx.beginPath();
     ctx.moveTo(x - camX, bridgeY(x) - 2);
     ctx.lineTo(x - camX, bridgeY(x) - 16);
     ctx.stroke();
   }
   ctx.fillStyle = '#7a5c38';
-  ctx.fillRect(BRIDGE.x0 - camX - 4, bridgeY(BRIDGE.x0), 9, 34);
-  ctx.fillRect(BRIDGE.x1 - camX - 4, bridgeY(BRIDGE.x1), 9, 34);
+  ctx.fillRect(B.x0 - camX - 4, bridgeY(B.x0), 9, 34);
+  ctx.fillRect(B.x1 - camX - 4, bridgeY(B.x1), 9, 34);
 }
-let stonePat = null;
 function drawPlatforms(){
-  if(!stonePat){
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d');
-    g.fillStyle = '#c7a06b'; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = 'rgba(90,60,30,0.16)';
-    [[8,10],[40,26],[22,48],[54,52],[30,8]] .forEach(([x,y]) => { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); });
-    stonePat = ctx.createPattern(c, 'repeat');
-  }
-  for(const p of PLATFORMS){
+  const { stone, pal } = getPat();
+  const t = performance.now() / 1000;
+  for(const p of S.platforms){
+    if(p.bubble){
+      const sx = p.x - camX;
+      if(sx < -90 || sx > viewW + 90) continue;
+      const wob = Math.sin(t * 2 + p.x) * 2;
+      const grd = ctx.createRadialGradient(sx - p.r * 0.3, p.y + wob - p.r * 0.3, p.r * 0.2, sx, p.y + wob, p.r);
+      grd.addColorStop(0, 'rgba(255,255,255,0.25)');
+      grd.addColorStop(0.7, 'rgba(170,220,255,0.30)');
+      grd.addColorStop(1, 'rgba(140,190,250,0.45)');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(sx, p.y + wob, p.r, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, p.y + wob, p.r, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath(); ctx.arc(sx - p.r * 0.35, p.y + wob - p.r * 0.4, p.r * 0.16, 0, 7); ctx.fill();
+      continue;
+    }
     if(p.x + p.w < camX - 40 || p.x > camX + viewW + 40) continue;
     const sx = p.x - camX;
-    ctx.fillStyle = stonePat;
-    ctx.strokeStyle = '#7d6240'; ctx.lineWidth = 2;
+    ctx.fillStyle = stone;
+    ctx.strokeStyle = pal.platLine; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(sx, p.y, p.w, 18, 8);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#8a6844';
+    ctx.fillStyle = pal.platTop;
     ctx.fillRect(sx + 3, p.y, p.w - 6, 5);
   }
 }
+function drawGoal(){
+  const gx = S.goal + 20, gy = groundY(gx);
+  if(S.goalArt === 'torii'){
+    const toriiH = 218, toriiW = toriiH * (IMG.torii.width / IMG.torii.height);
+    drawImage(IMG.torii, gx - camX - toriiW / 2, gy - toriiH, toriiW, toriiH);
+    return;
+  }
+  /* generic goal arch in the stage color */
+  const col = S.goalColor || '#c2503f';
+  const sx = gx - camX, H = 190;
+  ctx.fillStyle = col;
+  ctx.fillRect(sx - 62, gy - H, 13, H);
+  ctx.fillRect(sx + 49, gy - H, 13, H);
+  ctx.beginPath(); ctx.roundRect(sx - 78, gy - H - 16, 156, 26, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(255,253,246,0.95)';
+  ctx.font = '800 17px "M PLUS Rounded 1c", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('GOAL', sx, gy - H - 2);
+  const t = performance.now() / 300;
+  ctx.fillStyle = '#ffd94d';
+  ctx.beginPath();
+  ctx.moveTo(sx + 62, gy - H - 16);
+  ctx.lineTo(sx + 62 + 30 + Math.sin(t) * 3, gy - H - 8);
+  ctx.lineTo(sx + 62, gy - H);
+  ctx.closePath(); ctx.fill();
+}
 function drawImage(img, x, y, w, h, flip, alpha){
+  if(!img) return;
   ctx.save();
   if(alpha !== undefined) ctx.globalAlpha = alpha;
   if(flip){ ctx.translate(x + w / 2, 0); ctx.scale(-1, 1); ctx.translate(-(x + w / 2), 0); }
@@ -797,28 +1109,45 @@ function drawSprite(img, cx, bottomY, h, flip, alpha){
   ctx.drawImage(img, -w / 2, -h, w, h);
   ctx.restore();
 }
+function goldTintOf(name){
+  const key = 'goldhi-' + name;
+  if(IMG[key]) return IMG[key];
+  const src = IMG[name];
+  if(!src || !src.naturalWidth) return src;
+  const bc = document.createElement('canvas');
+  bc.width = src.naturalWidth; bc.height = src.naturalHeight;
+  const bx2 = bc.getContext('2d');
+  bx2.drawImage(src, 0, 0);
+  bx2.globalCompositeOperation = 'multiply';
+  bx2.fillStyle = '#ffb400'; bx2.fillRect(0, 0, bc.width, bc.height);
+  bx2.globalCompositeOperation = 'screen';
+  bx2.fillStyle = 'rgba(255,190,40,0.35)'; bx2.fillRect(0, 0, bc.width, bc.height);
+  bx2.globalCompositeOperation = 'destination-in';
+  bx2.drawImage(src, 0, 0);
+  IMG[key] = bc;
+  return bc;
+}
 function render(){
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.save();
   ctx.scale(scaleF, scaleF);
   drawBackground();
-  drawWater(STREAM.x0, STREAM.x1, STREAM.surf);
-  drawWater(POND.x0, POND.x1, POND.surf);
+  for(const w of S.waters || []) drawWater(w.x0, w.x1, w.surf);
   drawGround();
   drawBridge();
   drawPlatforms();
-  /* torii + flag */
-  const toriiH = 218, toriiW = toriiH * (IMG.torii.width / IMG.torii.height);
-  drawImage(IMG.torii, TORII_X - camX - toriiW / 2, groundY(TORII_X) - toriiH, toriiW, toriiH);
+  if(S.drawStage) S.drawStage();
+  drawGoal();
+  /* checkpoint flag */
   const flagH = 128, flagW = flagH * (IMG.flag.width / IMG.flag.height);
-  drawImage(IMG.flag, CHECKPOINT_X - camX - 8, groundY(CHECKPOINT_X) - flagH, flagW, flagH);
+  drawImage(IMG.flag, S.checkpoint - camX - 8, groundY(S.checkpoint) - flagH, flagW, flagH);
   if(checkpoint){
     ctx.fillStyle = '#ffd94d';
     const t = performance.now() / 300;
     for(let i = 0; i < 5; i++){
       const a = t + i * 1.256, r = 12 + (i % 2) * 5;
       ctx.beginPath();
-      ctx.arc(CHECKPOINT_X - camX + 26 + Math.cos(a) * r, groundY(CHECKPOINT_X) - flagH + 8 + Math.sin(a) * r * 0.5, 2.4, 0, 7);
+      ctx.arc(S.checkpoint - camX + 26 + Math.cos(a) * r, groundY(S.checkpoint) - flagH + 8 + Math.sin(a) * r * 0.5, 2.4, 0, 7);
       ctx.fill();
     }
   }
@@ -847,26 +1176,15 @@ function render(){
       ctx.fillText('ワン！', bx, by + 1);
     }
   }
-  /* cookies (gold ones are tinted deep gold at runtime and sparkle) */
+  /* collectibles (gold ones are tinted deep gold at runtime and sparkle) */
   const t = performance.now() / 1000;
-  if(!IMG['bone-gold-hi'] && IMG.bone && IMG.bone.naturalWidth){
-    const bc = document.createElement('canvas');
-    bc.width = IMG.bone.naturalWidth; bc.height = IMG.bone.naturalHeight;
-    const bx2 = bc.getContext('2d');
-    bx2.drawImage(IMG.bone, 0, 0);
-    bx2.globalCompositeOperation = 'multiply';
-    bx2.fillStyle = '#ffb400'; bx2.fillRect(0, 0, bc.width, bc.height);
-    bx2.globalCompositeOperation = 'screen';
-    bx2.fillStyle = 'rgba(255,190,40,0.35)'; bx2.fillRect(0, 0, bc.width, bc.height);
-    bx2.globalCompositeOperation = 'destination-in';
-    bx2.drawImage(IMG.bone, 0, 0); /* restore the bone's alpha shape (fills make it opaque) */
-    IMG['bone-gold-hi'] = bc; /* keep the canvas itself: drawImage accepts it, no export needed */
-  }
+  const colImg = IMG[S.collectImg];
   for(const c of cookies){
     if(c.got || c.x < camX - 60 || c.x > camX + viewW + 60) continue;
     const bob = Math.sin(t * 2.4 + c.x) * 3.5;
-    const s = c.gold ? 56 : 44;
-    drawImage(c.gold ? (IMG['bone-gold-hi'] || IMG['bone-gold']) : IMG.bone, c.x - camX - s / 2, c.y - s / 2 + bob, s, s * 0.74);
+    const s = c.gold ? S.collectH * 1.27 : S.collectH;
+    const im = c.gold ? goldTintOf(S.collectImg) : colImg;
+    if(im) drawImage(im, c.x - camX - s / 2, c.y - s / 2 + bob, s, s * (im === colImg && colImg ? colImg.naturalHeight / colImg.naturalWidth : 0.74));
     if(c.gold){
       ctx.save();
       for(let k = 0; k < 3; k++){
@@ -883,24 +1201,23 @@ function render(){
       ctx.restore();
     }
   }
-  /* sparrows: drawn back-to-front, on the ground behind azuki like the previous game */
-  const flap = ['sparrow-fly0','sparrow-fly1','sparrow-fly2','sparrow-fly1'];
+  /* followers: drawn back-to-front, on the ground behind azuki like the previous game */
   for(let i = sparrows.length - 1; i >= 0; i--){
     const f = sparrows[i];
     const sx = f.x - camX;
     if(sx < -90 || sx > viewW + 90) continue;
     let img, bob = 0;
     if(f.mode === 'leave' || f.mode === 'join' || f.airborne){
-      img = IMG[flap[Math.floor(t * 11 + f.ph * 2) % 4]];
+      img = IMG[S.folFrames[Math.floor(t * 11 + f.ph * 2) % 4]];
     } else if(f.moving){
-      img = IMG[flap[Math.floor(t * 7 + f.ph * 2) % 4]];
+      img = IMG[S.folFrames[Math.floor(t * 7 + f.ph * 2) % 4]];
       bob = -Math.abs(Math.sin(t * 10.5 + f.ph * 3)) * 4.5;
     } else {
-      img = IMG['sparrow-stand'];
+      img = IMG[S.folStand];
       bob = Math.sin(t * 3.5 + f.ph) * 1.6;
     }
     const by = Math.min(f.bottom + bob - f.lift, folGround(f.x));
-    drawSprite(img, sx, by, 36, f.face < 0, f.alpha);
+    drawSprite(img, sx, by, S.folH, f.face < 0, f.alpha);
   }
   /* azuki (previous game's pose heights and run lift table) */
   let azName = 'azuki-idle', azH = 64 + Math.sin(t * 4) * 1.4, azLift = 0;
@@ -916,7 +1233,22 @@ function render(){
   const blink = P.invT > 0 && Math.floor(t * 14) % 2 === 0;
   azH *= 1.25; azLift *= 1.25; /* a little larger than the previous game, per the user's call */
   if(!blink) drawSprite(IMG[azName], P.x + P.w / 2 - camX, P.y + P.h + azLift, azH, P.face < 0);
-  /* ripples + pops + splashes */
+  if(S.drawFront) S.drawFront();
+  /* boss gauge */
+  if(boss && boss.hpMax){
+    const bw = 420, bx = (viewW - bw) / 2, by = 64;
+    ctx.fillStyle = 'rgba(40,30,20,0.55)';
+    ctx.beginPath(); ctx.roundRect(bx - 6, by - 20, bw + 12, 34, 10); ctx.fill();
+    ctx.fillStyle = '#fff8ee';
+    ctx.font = '800 13px "M PLUS Rounded 1c", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(boss.name || 'BOSS', viewW / 2, by - 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(bx, by + 2, bw, 9);
+    ctx.fillStyle = '#e2483d';
+    ctx.fillRect(bx, by + 2, bw * Math.max(0, boss.hp / boss.hpMax), 9);
+  }
+  /* ripples + pops + splashes + dust */
   for(const r of ripples){
     ctx.strokeStyle = 'rgba(255,255,255,' + (r.a * 0.9) + ')';
     ctx.lineWidth = 3.5;
@@ -950,7 +1282,7 @@ function loop(now){
   const dt = Math.min(0.033, (now - lastT) / 1000);
   lastT = now;
   update(dt);
-  if(state !== 'title' && state !== 'select') render();
+  if(state !== 'title' && state !== 'select' && S) render();
   requestAnimationFrame(loop);
 }
 function resize(){
@@ -963,14 +1295,18 @@ function resize(){
 window.addEventListener('resize', resize);
 
 /* ---------------- init ---------------- */
-loadAssets(() => {
+loadNamed(COMMON_ASSETS, () => {
   $('loading').style.display = 'none';
   setControlMode(controlMode, false);
   showScreen('titleScreen');
   resize();
-
-/* debug/verification hook */
-window.WT = { P, cookies, get moles(){ return moles; }, get sparrows(){ return sparrows; }, get state(){ return state; }, get camX(){ return camX; } };
   requestAnimationFrame(loop);
 });
 resize();
+
+/* debug/verification hook */
+window.WT = { P, get cookies(){ return cookies; }, get moles(){ return moles; },
+              get sparrows(){ return sparrows; }, get state(){ return state; },
+              get camX(){ return camX; }, get stage(){ return SIDX; }, get S(){ return S; },
+              get boss(){ return boss; },
+              start(i){ startStage(i); } };
