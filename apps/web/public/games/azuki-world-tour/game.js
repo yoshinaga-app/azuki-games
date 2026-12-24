@@ -843,7 +843,165 @@ const STAGES = [
     }
   }
 },
-{ n: 'STAGE 6', name: 'SCOTLAND', playable: false },
+/* ================= STAGE 6 SCOTLAND (bark targets + thorn gates) ================= */
+{
+  n: 'STAGE 6', name: 'SCOTLAND', music: 'scotland', mode: 'walk', playable: true,
+  assets: ['bg-stage6','fol-bear-0','fol-bear-1','fol-bear-2','fol-bear-stand'],
+  bg: 'bg-stage6', width: 12400,
+  ground: [
+    [0,442],[2100,442],[2400,470],[3300,470],[3600,442],[5600,442],[6200,430],[6800,430],
+    [7100,498],[7900,498],[8200,442],[12400,442]
+  ],
+  bridge: null,
+  platforms: [
+    {x:2320,y:446,w:170},{x:2620,y:446,w:170},{x:2920,y:446,w:170},{x:3220,y:446,w:170},
+    {x:7160,y:478,w:160},{x:7460,y:478,w:160},{x:7760,y:478,w:160},
+    {x:3900,y:330,w:130},{x:10500,y:330,w:130}
+  ],
+  waters: [
+    { x0: 2220, x1: 3480, surf: 460, hazard: true },
+    { x0: 7020, x1: 7980, surf: 490, hazard: true }
+  ],
+  checkpoint: 6600, goal: 12000, goalArt: 'arch', goalColor: '#7a5aa0',
+  collectImg: 'col-wisp', collectLabel: '光の玉', collectH: 34,
+  folFrames: ['fol-bear-0','fol-bear-1','fol-bear-2','fol-bear-1'], folStand: 'fol-bear-stand', folH: 42,
+  palette: { dirt0:'#6d7a52', dirt1:'#4c5738', grass0:'#93a86e', grass1:'#74875a',
+             plat:'#8a8d90', platLine:'#5d6066', platTop:'#a8abad' },
+  moles: null,
+  secretText: '金の光の玉',
+  /* gate: 0 = first gate, 1 = second gate, -1 = bonus (gold drop) */
+  targetDefs: [
+    { x: 4350, dy: 150, gate: 0 }, { x: 4700, dy: 195, gate: 0 }, { x: 4980, dy: 140, gate: 0 },
+    { x: 8550, dy: 160, gate: 1 }, { x: 8950, dy: 205, gate: 1 }, { x: 9300, dy: 150, gate: 1 }, { x: 9700, dy: 190, gate: 1 },
+    { x: 7300, dy: 175, gate: -1 }, { x: 7650, dy: 150, gate: -1 }
+  ],
+  gatesDef: [ { x: 5200, need: [0,1,2] }, { x: 10100, need: [3,4,5,6] } ],
+  targets: null, gates: null,
+  setup(){
+    if(!IMG['col-wisp']){
+      const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+      const g = cv.getContext('2d');
+      const rg = g.createRadialGradient(48, 48, 4, 48, 48, 46);
+      rg.addColorStop(0, 'rgba(255,255,255,1)');
+      rg.addColorStop(0.35, 'rgba(170,225,255,0.95)');
+      rg.addColorStop(0.75, 'rgba(90,160,255,0.55)');
+      rg.addColorStop(1, 'rgba(90,160,255,0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(48, 48, 11, 0, 7); g.fill();
+      IMG['col-wisp'] = cv;
+      S.hudIcon = cv.toDataURL();
+    }
+    S.targets = S.targetDefs.map((d, i) => ({ x: d.x, y: groundY(d.x) - d.dy, gate: d.gate, hit: false, idx: i }));
+    S.gates = S.gatesDef.map(gd => ({ x: gd.x, need: gd.need, open: false, hintT: 0 }));
+  },
+  reset(){ S.setup(); },
+  onBark(pcx){
+    if(!S.targets) return;
+    const cy = P.y + P.h / 2;
+    for(const t of S.targets){
+      if(t.hit) continue;
+      const dx = t.x - pcx;
+      if(dx > -60 && dx < 320 && Math.abs(t.y - cy) < 175){
+        t.hit = true;
+        SE.gold();
+        pops.push({ x: t.x, y: t.y - 30, t: 0, txt: 'HIT!' });
+        const c = cookies.find(c => c.targetIdx === t.idx);
+        if(c){ c.hidden = false; c.y = t.y; c.vy = -260; c.vx = 0; c.landed = false; }
+        for(const g of S.gates){
+          if(!g.open && g.need.every(i => S.targets[i].hit)){
+            g.open = true;
+            pops.push({ x: g.x, y: groundY(g.x) - 230, t: 0, txt: 'OPEN!' });
+            SE.checkpoint();
+          }
+        }
+      }
+    }
+  },
+  postUpdate(dt){
+    if(!S.gates) return;
+    for(const g of S.gates){
+      if(g.hintT > 0) g.hintT -= dt;
+      if(g.open) continue;
+      const gy = groundY(g.x);
+      if(P.x + P.w > g.x - 4 && P.x + P.w < g.x + 46 && (P.y + P.h) > gy - 195){
+        P.x = g.x - 4 - P.w;
+        if(P.vx > 0) P.vx = 0;
+        if(g.hintT <= 0){
+          g.hintT = 2.5;
+          const left = g.need.filter(i => !S.targets[i].hit).length;
+          showToast('茨の門：青い光の的 あと' + left + 'つ');
+        }
+      }
+    }
+  },
+  drawStage(){
+    /* waterfall into the gorge pool */
+    const wx = 7062;
+    if(wx > camX - 120 && wx < camX + viewW + 120){
+      const t = performance.now() / 90;
+      ctx.fillStyle = 'rgba(230,245,255,0.5)';
+      ctx.fillRect(wx - camX, 428, 30, 66);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      for(let i = 0; i < 3; i++){
+        const off = (t + i * 23) % 60;
+        ctx.fillRect(wx - camX + 4 + i * 9, 428 + off, 4, 14);
+      }
+    }
+    if(!S.targets) return;
+    /* bark targets: glowing blue wisps */
+    for(const tg of S.targets){
+      if(tg.hit || tg.x < camX - 60 || tg.x > camX + viewW + 60) continue;
+      const bob = Math.sin(performance.now() / 350 + tg.x) * 5;
+      const im = IMG['col-wisp'];
+      if(im) drawImage(im, tg.x - camX - 24, tg.y + bob - 24, 48, 48);
+      ctx.strokeStyle = 'rgba(170,225,255,0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tg.x - camX, tg.y + bob, 30 + Math.sin(performance.now() / 200 + tg.x) * 3, 0, 7); ctx.stroke();
+    }
+    /* thorn gates */
+    for(const g of S.gates){
+      const gx = g.x - camX;
+      if(gx < -80 || gx > viewW + 80) continue;
+      const gy = groundY(g.x);
+      if(g.open){
+        ctx.strokeStyle = '#8a8378'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(gx - 8, gy); ctx.quadraticCurveTo(gx - 16, gy - 26, gx - 4, gy - 34); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(gx + 10, gy); ctx.quadraticCurveTo(gx + 18, gy - 20, gx + 8, gy - 28); ctx.stroke();
+      } else {
+        for(let i = 0; i < 3; i++){
+          const ox = (i - 1) * 13;
+          ctx.strokeStyle = i === 1 ? '#4c5738' : '#5d6b45'; ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(gx + ox, gy);
+          ctx.quadraticCurveTo(gx + ox + (i - 1) * 16, gy - 110, gx + ox - (i - 1) * 8, gy - 208);
+          ctx.stroke();
+          ctx.fillStyle = '#e8e3f2';
+          for(let k = 0; k < 4; k++){
+            const ty = gy - 40 - k * 48;
+            ctx.beginPath();
+            ctx.moveTo(gx + ox - 8, ty); ctx.lineTo(gx + ox, ty - 7); ctx.lineTo(gx + ox + 2, ty + 2);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#9a6fc0';
+        ctx.beginPath(); ctx.arc(gx - 10, gy - 196, 8, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(gx + 12, gy - 168, 7, 0, 7); ctx.fill();
+      }
+    }
+  },
+  build(){
+    groundRun(450, 2050, 250, null);
+    groundRun(3650, 6700, 250, null);
+    groundRun(8300, 11800, 250, null);
+    for(const sx of [2405, 2705, 3005, 3305, 7240, 7540, 7840])
+      cookies.push({ x: sx, y: (sx < 4000 ? 446 : 478) - 56, got: false, gold: false });
+    for(const p of S.platforms) if(p.w >= 130 && p.y === 330)
+      cookies.push({ x: p.x + p.w / 2, y: p.y - 52, got: false, gold: false });
+    S.targetDefs.forEach((d, i) => {
+      cookies.push({ x: d.x, y: groundY(d.x) - d.dy, got: false, gold: d.gate === -1,
+                     drop: true, landed: false, vy: 0, vx: 0, hidden: true, targetIdx: i });
+    });
+  }
+},
 { n: 'STAGE 7', name: 'ANTARCTICA', playable: false }
 ];
 
@@ -1385,7 +1543,7 @@ function updateCommon(dt){
   const cx = P.x + P.w / 2;
   /* collectibles */
   for(const c of cookies){
-    if(c.got) continue;
+    if(c.got || c.hidden) continue;
     if(c.drop && !c.landed) continue;
     const dx = cx - c.x, dy = (P.y + P.h / 2) - c.y;
     if(dx * dx + dy * dy < 52 * 52){
@@ -1405,7 +1563,7 @@ function updateCommon(dt){
   });
   /* dropped items: fall and land, then behave like normal items */
   for(const c of cookies){
-    if(!c.drop || c.landed || c.got) continue;
+    if(!c.drop || c.landed || c.got || c.hidden) continue;
     c.vy += 1500 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
     let landY = groundY(c.x);
     for(const p of S.platforms) if(!p.bubble && c.x > p.x && c.x < p.x + p.w && p.y >= c.y - 60 && p.y < landY) landY = p.y;
@@ -1689,7 +1847,7 @@ function render(){
   const t = performance.now() / 1000;
   const colImg = IMG[S.collectImg];
   for(const c of cookies){
-    if(c.got || c.x < camX - 60 || c.x > camX + viewW + 60) continue;
+    if(c.got || c.hidden || c.x < camX - 60 || c.x > camX + viewW + 60) continue;
     const bob = Math.sin(t * 2.4 + c.x) * 3.5;
     const s = c.gold ? S.collectH * 1.27 : S.collectH;
     const im = c.gold ? goldTintOf(S.collectImg) : colImg;
