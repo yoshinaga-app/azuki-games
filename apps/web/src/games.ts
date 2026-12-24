@@ -2,6 +2,14 @@ import type { GameDefinition } from '@azuki-games/game-sdk';
 
 export const games: GameDefinition[] = [
   {
+    id: 'stitch-kart',
+    title: 'ステッチカート',
+    description:
+      'クロスステッチ刺繍の世界を走る動物レース。3コースのグランプリ、刺繍絵をほどくUNRAVEL、部屋コードで2人対戦グランプリも！',
+    image: '/images/thumb-stitch-kart.svg',
+    published: true,
+  },
+  {
     id: 'azuki-shooter-versus',
     title: 'あずきシューターVS',
     description:

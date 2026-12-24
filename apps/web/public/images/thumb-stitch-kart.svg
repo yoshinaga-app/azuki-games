@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270">
+  <rect width="480" height="270" fill="#f6edd8"/>
+  <!-- cloth grid dots -->
+  <g fill="#e3d5b8">
+    <circle cx="24" cy="24" r="2"/><circle cx="72" cy="24" r="2"/><circle cx="120" cy="24" r="2"/><circle cx="168" cy="24" r="2"/><circle cx="216" cy="24" r="2"/><circle cx="264" cy="24" r="2"/><circle cx="312" cy="24" r="2"/><circle cx="360" cy="24" r="2"/><circle cx="408" cy="24" r="2"/><circle cx="456" cy="24" r="2"/>
+    <circle cx="24" cy="246" r="2"/><circle cx="72" cy="246" r="2"/><circle cx="120" cy="246" r="2"/><circle cx="168" cy="246" r="2"/><circle cx="216" cy="246" r="2"/><circle cx="264" cy="246" r="2"/><circle cx="312" cy="246" r="2"/><circle cx="360" cy="246" r="2"/><circle cx="408" cy="246" r="2"/><circle cx="456" cy="246" r="2"/>
+  </g>
+  <!-- grass patches -->
+  <g fill="#b7d99a">
+    <rect x="18" y="40" width="86" height="54" rx="14"/>
+    <rect x="376" y="176" width="86" height="54" rx="14"/>
+  </g>
+  <!-- winding road -->
+  <path d="M -10 196 C 110 186, 150 84, 250 88 C 340 91, 380 66, 490 58" fill="none" stroke="#8d99a6" stroke-width="64" stroke-linecap="round"/>
+  <path d="M -10 196 C 110 186, 150 84, 250 88 C 340 91, 380 66, 490 58" fill="none" stroke="#f3ead2" stroke-width="4" stroke-dasharray="16 14"/>
+  <!-- checkered flag -->
+  <g>
+    <rect x="428" y="96" width="5" height="52" fill="#6b4a2b"/>
+    <g stroke="#5a4632" stroke-width="1">
+      <rect x="433" y="96" width="11" height="11" fill="#ffffff"/><rect x="444" y="96" width="11" height="11" fill="#333333"/>
+      <rect x="433" y="107" width="11" height="11" fill="#333333"/><rect x="444" y="107" width="11" height="11" fill="#ffffff"/>
+      <rect x="433" y="118" width="11" height="11" fill="#ffffff"/><rect x="444" y="118" width="11" height="11" fill="#333333"/>
+    </g>
+  </g>
+  <!-- scissors hazard -->
+  <g transform="translate(356 168) rotate(24)">
+    <circle cx="-9" cy="10" r="6" fill="none" stroke="#c0453e" stroke-width="4"/>
+    <circle cx="9" cy="10" r="6" fill="none" stroke="#c0453e" stroke-width="4"/>
+    <path d="M -6 5 L 12 -14 M 6 5 L -12 -14" stroke="#9aa3ab" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <!-- yarn ball -->
+  <g>
+    <circle cx="66" cy="140" r="17" fill="#f28ba8"/>
+    <path d="M 52 132 C 62 140, 72 142, 80 136 M 53 146 C 63 150, 74 148, 81 142 M 60 125 C 62 134, 62 144, 58 154" fill="none" stroke="#d96a89" stroke-width="3" stroke-linecap="round"/>
+    <path d="M 80 152 C 96 160, 104 156, 112 162" fill="none" stroke="#d96a89" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <!-- azuki kart (top-down) -->
+  <g transform="translate(238 128) rotate(-4)">
+    <!-- wheels -->
+    <rect x="-40" y="-26" width="16" height="11" rx="3" fill="#3a3a3a"/>
+    <rect x="24" y="-26" width="16" height="11" rx="3" fill="#3a3a3a"/>
+    <rect x="-40" y="15" width="16" height="11" rx="3" fill="#3a3a3a"/>
+    <rect x="24" y="15" width="16" height="11" rx="3" fill="#3a3a3a"/>
+    <!-- body -->
+    <rect x="-30" y="-24" width="60" height="48" rx="14" fill="#e2483d"/>
+    <rect x="-30" y="-24" width="60" height="14" rx="7" fill="#f27059"/>
+    <!-- azuki: chocolate dapple dachshund head -->
+    <ellipse cx="-16" cy="-4" rx="8" ry="13" fill="#4a3226" transform="rotate(18 -16 -4)"/>
+    <ellipse cx="16" cy="-4" rx="8" ry="13" fill="#4a3226" transform="rotate(-18 16 -4)"/>
+    <circle cx="0" cy="0" r="15" fill="#6b4a2f"/>
+    <circle cx="-6" cy="-6" r="4.5" fill="#9a7b5f"/>
+    <circle cx="7" cy="3" r="3.5" fill="#8a6a4c"/>
+    <ellipse cx="0" cy="7" rx="6" ry="4.5" fill="#c8a172"/>
+    <circle cx="0" cy="5" r="2.4" fill="#2b1c12"/>
+    <circle cx="-5" cy="-2" r="2.2" fill="#241a12"/>
+    <circle cx="5" cy="-2" r="2.2" fill="#241a12"/>
+    <!-- pink collar -->
+    <path d="M -9 12 A 11 11 0 0 0 9 12" fill="none" stroke="#f27ba7" stroke-width="3.5"/>
+  </g>
+  <!-- cross-stitch x marks -->
+  <g stroke-width="3.5" stroke-linecap="round">
+    <path d="M 392 28 l 10 10 M 402 28 l -10 10" stroke="#e88ca0"/>
+    <path d="M 30 200 l 10 10 M 40 200 l -10 10" stroke="#7fb2d9"/>
+    <path d="M 440 210 l 10 10 M 450 210 l -10 10" stroke="#e8b64c"/>
+    <path d="M 96 52 l 10 10 M 106 52 l -10 10" stroke="#8fc97f"/>
+  </g>
+</svg>
