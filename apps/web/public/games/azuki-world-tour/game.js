@@ -333,7 +333,152 @@ const STAGES = [
     });
   }
 },
-{ n: 'STAGE 3', name: 'HAWAII', playable: false },
+/* ================= STAGE 3 HAWAII (canoe, timing-boost waves) ================= */
+{
+  n: 'STAGE 3', name: 'HAWAII', music: 'hawaii', mode: 'canoe', playable: true,
+  assets: ['bg-stage3','fol-turtle-0','fol-turtle-1','fol-turtle-2','fol-turtle-stand','col-shell'],
+  bg: 'bg-stage3', width: 12400,
+  ground: [
+    [0,440],[700,440],[1000,545],[11500,545],[11800,440],[12400,440]
+  ],
+  bridge: null,
+  platforms: [
+    {x:2500,y:398,w:130},{x:5200,y:392,w:130},{x:6060,y:402,w:200},
+    {x:7900,y:398,w:130},{x:10400,y:392,w:130}
+  ],
+  waters: [ { x0: 760, x1: 11740, surf: 452, hazard: true } ],
+  checkpoint: 6160, flagY: 402, goal: 12060, goalArt: 'arch', goalColor: '#0e7d86',
+  collectImg: 'col-shell', collectLabel: '貝殻', collectH: 40,
+  folFrames: ['fol-turtle-0','fol-turtle-1','fol-turtle-2','fol-turtle-1'], folStand: 'fol-turtle-stand', folH: 34,
+  palette: { dirt0:'#d9b878', dirt1:'#b8934f', grass0:'#f2e3b2', grass1:'#e0c88a',
+             plat:'#8a8d90', platLine:'#5d6066', platTop:'#a8abad' },
+  moles: null,
+  secretText: '金の貝殻',
+  canoe: null,
+  waves: [1700, 3100, 4500, 5900, 7300, 8700, 10100, 11400],
+  setup(){
+    S.canoe = { x: 200, w: 430, speed: 0, boost: 1, boostT: 0, waveIdx: 0, ringT: -1 };
+    S.dynPlatforms = [{ x: 200, y: 422, w: 430 }];
+  },
+  reset(){ S.setup(); },
+  deckY(){ return S.waters[0].surf - 30 + Math.sin(performance.now() / 480) * 3; },
+  folGroundFn(x, def){
+    const w = S.waters[0];
+    if(x > w.x0 && x < w.x1) return w.surf - 4; /* baby turtles swim at the surface */
+    return def;
+  },
+  respawn(){
+    const cn = S.canoe;
+    cn.x = Math.max(200, Math.min(respawnX - 480, 11200));
+    cn.speed = 0; cn.boostT = 0; cn.ringT = -1;
+    while(cn.waveIdx < S.waves.length && S.waves[cn.waveIdx] < cn.x + cn.w + 300) cn.waveIdx++;
+    P.x = cn.x + 180; P.y = S.deckY() - P.h;
+    S.dynPlatforms = [{ x: cn.x, y: S.deckY(), w: cn.w }];
+  },
+  onJump(){
+    const cn = S.canoe;
+    if(!cn || cn.ringT <= 0) return;
+    const prog = 1 - cn.ringT / 0.9;
+    if(prog >= 0.5 && prog <= 0.82){
+      cn.boost = 2.3; cn.boostT = 2.6;
+      pops.push({ x: P.x + P.w / 2, y: P.y - 34, t: 0, txt: 'PERFECT!' });
+      SE.checkpoint();
+    } else {
+      cn.boost = 1.5; cn.boostT = 1.8;
+      pops.push({ x: P.x + P.w / 2, y: P.y - 34, t: 0, txt: 'GOOD!' });
+      SE.cookie();
+    }
+    cn.waveIdx++; cn.ringT = -1;
+  },
+  preUpdate(dt){
+    const cn = S.canoe; if(!cn) return;
+    let target = 118;
+    if(cn.boostT > 0){ cn.boostT -= dt; target = 118 * cn.boost; if(cn.boostT <= 0) cn.boost = 1; }
+    const pcx = P.x + P.w / 2;
+    const onDeck = P.onGround && Math.abs((P.y + P.h) - S.deckY()) < 5 && pcx > cn.x - 10 && pcx < cn.x + cn.w + 10;
+    if(!onDeck && pcx < cn.x - 820) target = 0; /* wait for azuki */
+    if(cn.x > 11050) target = Math.min(target, 55);
+    const wasOnDeck = onDeck;
+    if(cn.speed < target) cn.speed = Math.min(target, cn.speed + 90 * dt);
+    else cn.speed = Math.max(target, cn.speed - 160 * dt);
+    const before = cn.x;
+    cn.x += cn.speed * dt;
+    if(cn.x > 11300) cn.x = 11300;
+    const dy = S.deckY();
+    S.dynPlatforms = [{ x: cn.x, y: dy, w: cn.w }];
+    if(wasOnDeck && cn.x !== before){
+      P.x += cn.x - before; P.y = dy - P.h; P.vy = 0;
+      for(const f of sparrows){
+        if(f.mode === 'follow' && Math.abs(f.bottom - dy) < 5 && f.x > cn.x - 40 && f.x < cn.x + cn.w + 40)
+          f.x += cn.x - before;
+      }
+    }
+    /* wave timing windows */
+    if(cn.waveIdx < S.waves.length){
+      const wx = S.waves[cn.waveIdx], front = cn.x + cn.w;
+      if(cn.ringT < 0 && front > wx - 300 && front < wx + 60) cn.ringT = 0.9;
+      else if(cn.ringT > 0){
+        cn.ringT -= dt;
+        if(cn.ringT <= 0){ cn.ringT = -1; cn.waveIdx++; }
+      }
+    }
+  },
+  drawStage(){
+    const cn = S.canoe; if(!cn) return;
+    const surf = S.waters[0].surf, t = performance.now() / 1000;
+    /* upcoming wave foam */
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3;
+    for(const wx of S.waves){
+      if(wx < camX - 60 || wx > camX + viewW + 60) continue;
+      ctx.beginPath();
+      ctx.arc(wx - camX, surf + 6, 26 + Math.sin(t * 3 + wx) * 4, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    /* outrigger canoe */
+    const dx = cn.x - camX, dy = S.deckY();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath(); ctx.ellipse(dx + 40, surf + 8, 60, 5, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a6844'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(dx + 60, dy + 16); ctx.lineTo(dx + 26, dy + 34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(dx + cn.w - 90, dy + 16); ctx.lineTo(dx + cn.w - 120, dy + 34); ctx.stroke();
+    ctx.fillStyle = '#a9743f';
+    ctx.beginPath(); ctx.roundRect(dx - 60, dy + 30, 190, 13, 6); ctx.fill();
+    const hullG = ctx.createLinearGradient(0, dy - 6, 0, dy + 34);
+    hullG.addColorStop(0, '#b9834c'); hullG.addColorStop(1, '#8a5a2e');
+    ctx.fillStyle = hullG;
+    ctx.beginPath();
+    ctx.moveTo(dx - 8, dy - 4);
+    ctx.lineTo(dx + cn.w + 26, dy - 10);
+    ctx.lineTo(dx + cn.w - 24, dy + 30);
+    ctx.lineTo(dx + 34, dy + 32);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#6e4520'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#e8cf96';
+    ctx.fillRect(dx + 2, dy - 8, cn.w - 4, 6);
+    /* timing ring */
+    if(cn.ringT > 0){
+      const rx = dx + cn.w + 60, ry = dy - 66;
+      ctx.strokeStyle = 'rgba(255,217,77,0.95)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(rx, ry, 30, 0, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rx, ry, 30 + (cn.ringT / 0.9) * 64, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 19px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('TAP!', rx, ry - 52);
+    }
+  },
+  build(){
+    groundRun(200, 640, 220, null);
+    for(let x = 1150; x <= 11400; x += 240)
+      cookies.push({ x, y: S.waters[0].surf - 92, got: false, gold: false });
+    S.platforms.forEach((p, i) => {
+      if(i === 2) return; /* checkpoint island */
+      cookies.push({ x: p.x + p.w / 2, y: p.y - 54, got: false, gold: i === 3 });
+    });
+    groundRun(11860, 12200, 220, null);
+  }
+},
 { n: 'STAGE 4', name: 'CALIFORNIA', playable: false },
 { n: 'STAGE 5', name: 'PARIS', playable: false },
 { n: 'STAGE 6', name: 'SCOTLAND', playable: false },
@@ -1140,14 +1285,15 @@ function render(){
   drawGoal();
   /* checkpoint flag */
   const flagH = 128, flagW = flagH * (IMG.flag.width / IMG.flag.height);
-  drawImage(IMG.flag, S.checkpoint - camX - 8, groundY(S.checkpoint) - flagH, flagW, flagH);
+  const flagBaseY = S.flagY !== undefined ? S.flagY : groundY(S.checkpoint);
+  drawImage(IMG.flag, S.checkpoint - camX - 8, flagBaseY - flagH, flagW, flagH);
   if(checkpoint){
     ctx.fillStyle = '#ffd94d';
     const t = performance.now() / 300;
     for(let i = 0; i < 5; i++){
       const a = t + i * 1.256, r = 12 + (i % 2) * 5;
       ctx.beginPath();
-      ctx.arc(S.checkpoint - camX + 26 + Math.cos(a) * r, groundY(S.checkpoint) - flagH + 8 + Math.sin(a) * r * 0.5, 2.4, 0, 7);
+      ctx.arc(S.checkpoint - camX + 26 + Math.cos(a) * r, flagBaseY - flagH + 8 + Math.sin(a) * r * 0.5, 2.4, 0, 7);
       ctx.fill();
     }
   }
