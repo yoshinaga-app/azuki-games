@@ -223,7 +223,7 @@
     }
 
     /* ほどくモード専用レイアウト（#hudTop.unravel-on の時だけ有効）：
-       一番上に「SOUND／PAUSE／RESET／🏠戻る／LvMax」を横一列に並べ（LvMaxは列の右端）、
+       一番上に「SOUND／PAUSE／RESET／🏠戻る／LvMax」を横一列に並べ、
        その下に絵のマップ（左）と残り時間ウィンドウ（右・#unravelHud）を配置する。
        ボタンの見た目は従来通り（半透明にはしない）。レースモードでは従来通りの配置 */
     #unravelExtraBtns {
@@ -245,29 +245,44 @@
     }
 
     #hudTop.unravel-on #hudLeft {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      gap: 6px;
-      flex: 1 1 auto;
+      /* 配置はグリッドで固定する（全幅共通）：
+         1行目＝ボタン列（左：SOUND／PAUSE／RESET、右：戻る／LvMax）、
+         2行目＝絵のマップ（必ず左端）。
+         以前の flex 配置では、横幅に余裕がある画面（iPhone横持ち・itch埋め込み等）で
+         ボタン列とマップが1行に収まってしまい、#unravelExtraBtns の flex-grow に
+         押されてマップが右端へ寄り、固定配置のステータス窓（#unravelHud）と
+         重なっていた。flex の折り返し・伸縮に頼らず、行と列を固定して
+         どの幅・どの枠（itch／スペース共有リンク等）でも同じ配置にする */
+      display: grid;
+      grid-template-columns: max-content max-content;
+      grid-template-rows: auto auto;
+      column-gap: 6px;
+      row-gap: 6px;
+      align-items: start;
+      justify-content: start;
+      flex: 0 1 auto;
     }
 
     #hudTop.unravel-on #controlToggles {
-      order: 1;
+      grid-column: 1;
+      grid-row: 1;
       flex-wrap: nowrap;
       gap: 4px;
     }
 
     #hudTop.unravel-on #unravelExtraBtns {
-      order: 2;
-      /* ボタン列が1行目いっぱいに広がるようにして、絵のマップを必ず次の行へ送る */
-      flex: 1 1 auto;
+      grid-column: 2;
+      grid-row: 1;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
     }
 
     #hudTop.unravel-on #unravelMapBox {
-      order: 3;
-      /* 前の形（コンパクトな大きさ）に戻す：横幅いっぱいに伸ばさず、中身（マップ絵）に合わせた幅だけにする */
-      flex: 0 0 auto;
+      /* 必ず2行目の左端に置く（中身に合わせたコンパクトな幅のまま）。
+         右上のステータス窓（#unravelHud・固定配置）とは横にも縦にも重ならない */
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: start;
       width: fit-content;
       max-width: fit-content;
     }
@@ -279,10 +294,11 @@
       white-space: nowrap;
     }
 
-    /* デバッグ用「LvMax」は一番上のボタン列の右端に置く（ほどくモード かつ 裏技モードONの時だけ表示される）。
-       列の余った幅を使って右端へ寄せる */
+    /* デバッグ用「LvMax」は戻るボタンのすぐ横に置く（ほどくモード かつ 裏技モードONの時だけ表示される）。
+       以前の margin-left:auto＋列の横伸びで右端へ寄せる形は、マップを右へ押し出す
+       原因にもなっていたためやめる */
     #hudTop.unravel-on #btnUnravelDebugMax {
-      margin-left: auto;
+      margin-left: 0;
     }
 
     #hudRight {
@@ -1141,6 +1157,38 @@
         font-size: 12.5px;
       }
       #unravelXpLabel { font-size: 11px; }
+    }
+    /* ============================================================
+       低丈の横持ち画面（iPhone横持ち＋Safariのタブバー／itch埋め込み枠で
+       ゲーム画面の高さが削られる時）向けの追加調整。
+       配置そのものは上のグリッド固定（全幅共通）で重ならないが、
+       高さが500px以下だとマップ（約130px）とステータス窓（約200px）が
+       画面の大半を占めてしまうため、両方を少しだけ小さくして収まりを良くする。
+       768px以上のブロックより後に置き、低丈の時はこちらの寸法を優先する
+       ============================================================ */
+    @media (max-height: 500px) {
+      #unravelMapCanvas { max-width: 80px; max-height: 80px; }
+      #unravelMapTitle { font-size: 9.5px; }
+      #unravelHud {
+        top: 50px;
+        width: min(48vw, 200px);
+        padding: 6px 8px;
+        font-size: 10.5px;
+        line-height: 1.45;
+      }
+    }
+    /* 極端に狭い幅ではボタン列を縦に逃がし、マップはその下の左端に置く */
+    @media (max-width: 359px) {
+      #hudTop.unravel-on #hudLeft {
+        grid-template-columns: max-content;
+      }
+      #hudTop.unravel-on #unravelExtraBtns {
+        grid-column: 1;
+        grid-row: 2;
+      }
+      #hudTop.unravel-on #unravelMapBox {
+        grid-row: 3;
+      }
     }
     /* Language toggle (title screen): small JA/EN pill switch */
     #langToggle { display: flex; gap: 4px; justify-content: flex-end; }
@@ -9306,6 +9354,14 @@ showBanner('FIXED!', 1100);
             ctx.save();
             ctx.translate(btng.x, btng.y);
             ctx.rotate(Math.sin(performance.now() * 0.002 + bt * 1.9) * 0.25);
+            // 視認性アップ：橋の上のもつれにも、地面側と同じ濃い紫の円形台座を下に敷く
+            ctx.beginPath();
+            ctx.arc(0, 0, 31, 0, Math.PI * 2);
+            ctx.fillStyle = '#5b2a86';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#f3e3c2';
+            ctx.stroke();
             if (propImgReady('wappenTangle')) {
               drawPropImage(ctx, 'wappenTangle', 56);
             } else if (!drawPropImage(ctx, 'yarn', 42)) {
@@ -9558,6 +9614,15 @@ showBanner('FIXED!', 1100);
             ctx.save();
             ctx.translate(tng.x, tng.y);
             ctx.rotate(Math.sin(performance.now() * 0.002 + tg2 * 1.9) * 0.25);
+            // 視認性アップ：クリーム色の糸玉が地面のリネンに埋もれて見えなくならないよう、
+            // 絵の下に濃い紫の円形台座をはっきり敷く（判定・効果は従来通り変えない）
+            ctx.beginPath();
+            ctx.arc(0, 0, 31, 0, Math.PI * 2);
+            ctx.fillStyle = '#5b2a86';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#f3e3c2';
+            ctx.stroke();
             if (propImgReady('wappenTangle')) {
               drawPropImage(ctx, 'wappenTangle', 56);
             } else if (!drawPropImage(ctx, 'yarn', 42)) {
@@ -10312,7 +10377,9 @@ showBanner('FIXED!', 1100);
           var gpBtn = document.getElementById('btnGpNext');
           if (gpBtn) gpBtn.style.display = 'none';
           var rtBtn = document.getElementById('btnResultToTitle');
-          if (rtBtn) rtBtn.style.display = isFinal ? '' : 'none';
+          // 「タイトルへ」は最終戦でなくても常時表示する：サーバーが応答しない時に
+          // 結果画面から抜けられなくなる問題への保険（他のボタンの出し分けは従来通り）
+          if (rtBtn) rtBtn.style.display = '';
           var nxBtn = document.getElementById('btnVersusNext');
           if (nxBtn) {
             nxBtn.style.display = (!isFinal && versus.role === 'host') ? '' : 'none';
