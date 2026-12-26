@@ -146,6 +146,13 @@ h2 {
   margin: 0 auto;
 }
 
+/* 横画面では枠の幅制限を外し、ゲームを画面いっぱいに広げる（縦画面は従来通り） */
+@media (orientation: landscape) {
+  .play-page {
+    max-width: none;
+  }
+}
+
 .play-bar {
   display: flex;
   align-items: center;
