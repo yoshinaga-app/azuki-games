@@ -39,6 +39,47 @@ export class KartVersusRoom {
 
   constructor(ctx: DurableObjectState) {
     this.ctx = ctx;
+    // Hibernation/eviction survival: GP state lives in storage, not just
+    // memory. Without this, an evicted room wakes up in the lobby phase
+    // and silently ignores 'next' / 'finish' / 'pos' messages.
+    ctx.blockConcurrencyWhile(async () => {
+      const s = await ctx.storage.get<{
+        names: [Role, string][];
+        picks: [Role, string][];
+        phase: 'lobby' | 'racing' | 'results' | 'finished';
+        course: number;
+        roster: { char: string; kind: 'human' | 'cpu'; role?: Role }[];
+        points: [string, number][];
+        finishes: [string, RacerResult][];
+        firstFinishAt: number;
+        raceGen: number;
+      }>('gp');
+      if (s) {
+        this.names = new Map(s.names);
+        this.picks = new Map(s.picks);
+        this.phase = s.phase;
+        this.course = s.course;
+        this.roster = s.roster;
+        this.points = new Map(s.points);
+        this.finishes = new Map(s.finishes);
+        this.firstFinishAt = s.firstFinishAt;
+        this.raceGen = s.raceGen;
+      }
+    });
+  }
+
+  private save(): void {
+    void this.ctx.storage.put('gp', {
+      names: [...this.names],
+      picks: [...this.picks],
+      phase: this.phase,
+      course: this.course,
+      roster: this.roster,
+      points: [...this.points],
+      finishes: [...this.finishes],
+      firstFinishAt: this.firstFinishAt,
+      raceGen: this.raceGen,
+    });
   }
 
   private sockets(): WebSocket[] {
@@ -56,6 +97,7 @@ export class KartVersusRoom {
   }
 
   private broadcast(body: unknown): void {
+    this.save();
     const msg = JSON.stringify(body);
     for (const ws of this.sockets()) {
       try {
@@ -123,6 +165,9 @@ export class KartVersusRoom {
     this.firstFinishAt = 0;
     this.phase = 'racing';
     this.raceGen++;
+    // A grace alarm left over from the previous race must never fire into
+    // this one (it would end the race with nobody finished).
+    void this.ctx.storage.deleteAlarm();
     const startAt = Date.now() + 3500;
     this.broadcast({
       type: 'raceStart',
@@ -167,6 +212,7 @@ export class KartVersusRoom {
   private async endRace(): Promise<void> {
     if (this.phase !== 'racing') return;
     this.phase = 'results';
+    void this.ctx.storage.deleteAlarm();
     const ranked = [...this.roster].map((r) => {
       const f = this.finishes.get(r.char);
       return {
@@ -306,6 +352,7 @@ export class KartVersusRoom {
               });
             }
           }
+          this.save();
         }
         this.maybeEndRace();
         return;
@@ -332,9 +379,15 @@ export class KartVersusRoom {
   }
 
   async alarm(): Promise<void> {
-    // grace period after the first finisher: close the race with whatever
+    // Grace period after the first finisher: close the race with whatever
     // results are in (non-finishers ranked by reported progress).
-    if (this.phase === 'racing') await this.endRace();
+    // Guard: only the current race's own grace expiry may end it. A stale
+    // alarm from a previous race sees firstFinishAt === 0 (reset by
+    // startRace) or a deadline still in the future, and does nothing.
+    if (this.phase !== 'racing') return;
+    if (this.firstFinishAt === 0) return;
+    if (Date.now() < this.firstFinishAt + RACE_END_GRACE_MS) return;
+    await this.endRace();
   }
 
   private async peerGone(role: Role | null): Promise<void> {
