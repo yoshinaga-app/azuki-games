@@ -1,108 +1,404 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<link rel="icon" href="data:,">
-<title>あずきの世界一周 | Azuki Around the World</title>
-<link rel="stylesheet" href="style.css">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>あずきの世界一周（作り直し統合版）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --gold:#d9a94f; --gold-lt:#ffe9b8; --ink:#fff6df; }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#241a30;
+    font-family:"M PLUS Rounded 1c",sans-serif;color:#fff;
+    -webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
+  body[data-stage="1"]{background:#1c2b1a}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 30%,#4a3560 0%,#1d1428 72%)}
+  body[data-stage="1"] #wrap{background:radial-gradient(120% 120% at 50% 30%,#33502e 0%,#141f10 72%)}
+  #stage{position:relative;touch-action:none;flex:0 0 auto;border-radius:10px;overflow:hidden;background:#f2b879;
+    box-shadow:0 18px 60px rgba(0,0,0,.6),0 0 0 2px rgba(217,169,79,.4)}
+  body[data-stage="1"] #stage{background:#9fd3e8}
+  body[data-stage="4"] #stage{background:#f7c873}
+  canvas{display:block;width:100%;height:100%}
+  .stage-view{position:absolute;inset:0}
+  [hidden]{display:none!important}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;inset:0;pointer-events:none;display:none;z-index:4}
+  #hud.on{display:block}
+  .hud-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;
+    padding:calc(8px + env(safe-area-inset-top,0px)) 12px 0;gap:8px}
+  .hud-panel{background:linear-gradient(180deg,rgba(52,32,20,.88),rgba(30,18,10,.92));
+    border:2px solid var(--gold);border-radius:14px;
+    box-shadow:0 6px 18px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,240,200,.35)}
+  .lives{display:flex;gap:3px;align-items:center;padding:8px 14px;min-height:46px}
+  .lives .lbl{font-size:12px;font-weight:800;color:var(--gold-lt);letter-spacing:.18em;margin-right:4px}
+  .heart{font-size:21px;line-height:1;color:#ff5d7a;text-shadow:0 2px 3px rgba(0,0,0,.6)}
+  .heart.off{color:rgba(255,255,255,.28);text-shadow:none}
+  .result-belly{width:168px;max-width:60%;height:auto;display:block;margin:4px auto 2px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+  .scorebox{display:flex;align-items:center;gap:16px;padding:7px 20px;min-height:46px}
+  .score-item{display:inline-flex;align-items:center;gap:7px;font-size:19px;font-weight:800;color:var(--ink);
+    font-variant-numeric:tabular-nums;text-shadow:0 2px 4px rgba(0,0,0,.7)}
+  .score-item img{width:27px;height:27px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+  .score-item svg{width:26px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+  .score-item .cap{font-size:11px;color:var(--gold-lt);letter-spacing:.14em}
+  .hud-right{display:flex;align-items:center;gap:8px;pointer-events:auto}
+  .stage-tag{padding:9px 14px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-lt);white-space:nowrap}
+  .icon-btn{width:46px;height:46px;border-radius:50%;border:2px solid var(--gold);cursor:pointer;
+    background:radial-gradient(circle at 35% 28%,rgba(255,240,210,.35),rgba(40,24,12,.92) 72%);
+    color:var(--gold-lt);font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;font-family:inherit}
+  .icon-btn.muted{opacity:.55;text-decoration:line-through}
+  .icon-btn:active{transform:scale(.93)}
+
+  /* ---------- 操作ボタン ---------- */
+  #controls{position:absolute;inset:0;pointer-events:none;display:none;z-index:3}
+  #controls.on{display:block}
+  .pad{position:absolute;bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:flex;gap:14px;align-items:flex-end}
+  .pad.left{left:16px}.pad.right{right:16px}
+  .tbtn{pointer-events:auto;width:76px;height:76px;border-radius:50%;border:2.5px solid var(--gold);
+    background:radial-gradient(circle at 35% 28%,rgba(255,240,210,.4),rgba(52,32,16,.66) 72%);
+    color:#fff;font-family:inherit;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    backdrop-filter:blur(2px);box-shadow:0 8px 20px rgba(0,0,0,.5),inset 0 0 0 2.5px rgba(255,233,184,.35),inset 0 2px 0 rgba(255,240,200,.4)}
+  .tbtn .ic{font-size:27px;line-height:1}
+  .tbtn .tx{font-size:11px;letter-spacing:.06em;margin-top:2px;color:var(--gold-lt)}
+  .tbtn.big{width:90px;height:90px}.tbtn.big .ic{font-size:32px}
+  .tbtn.pressed{background:radial-gradient(circle at 35% 30%,rgba(255,214,150,.75),rgba(150,90,40,.6) 75%);transform:scale(.94)}
+
+  /* ---------- スワイプ操作 ---------- */
+  #swipeLayer{position:absolute;inset:0;z-index:2;display:none;touch-action:none}
+  #swipeLayer.on{display:block}
+  .swipe-ind{position:absolute;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;pointer-events:none;
+    border:2.5px solid rgba(217,169,79,.9);background:radial-gradient(circle at 50% 50%,rgba(255,233,184,.16),rgba(40,24,12,.3) 72%);
+    box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;
+    color:var(--gold-lt);font-weight:800;font-size:15px;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+  .swipe-ind .knob{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,rgba(255,240,210,.85),rgba(170,100,40,.8) 78%);
+    border:2px solid var(--gold-lt);box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  .swipe-ind .dir-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 9px;font-size:14px;color:rgba(255,233,184,.9)}
+  .swipe-hints{position:absolute;left:0;right:0;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    display:flex;justify-content:space-between;gap:12px;padding:0 18px;pointer-events:none;opacity:0;transition:opacity .6s}
+  .swipe-hints.show{opacity:1}
+  .swipe-hints span{background:rgba(30,18,10,.75);border:1.5px solid rgba(217,169,79,.85);border-radius:999px;
+    padding:6px 15px;font-size:13px;font-weight:800;color:var(--gold-lt);white-space:nowrap}
+
+  /* ---------- クリア画面のフラダンス（ステージ3） ---------- */
+  .hula-stage{position:relative;width:230px;max-width:80%;margin:2px auto 4px;padding-top:12px}
+  .hula-dancer{position:relative;width:190px;height:190px;margin:0 auto;transform-origin:50% 96%;
+    animation:hulaSway 1s ease-in-out infinite}
+  .hula-img{position:absolute;inset:0;width:190px;height:190px;object-fit:contain;display:block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+  .hula-img.pose-a{animation:hulaPoseA 1s steps(1,end) infinite}
+  .hula-img.pose-b{opacity:0;animation:hulaPoseB 1s steps(1,end) infinite}
+  .hula-shadow{width:150px;height:14px;margin:3px auto 0;border-radius:50%;
+    background:radial-gradient(ellipse,rgba(0,0,0,.42),rgba(0,0,0,0) 70%);
+    animation:hulaShadow 1s ease-in-out infinite}
+  .hula-note{position:absolute;top:0;font-weight:800;color:var(--gold-lt);text-shadow:0 2px 6px rgba(0,0,0,.65);
+    animation:hulaNote 1.8s ease-in-out infinite;pointer-events:none}
+  .hula-note.n1{left:6px;font-size:20px}
+  .hula-note.n2{right:8px;font-size:25px;animation-delay:.5s}
+  .hula-note.n3{left:34px;top:24px;font-size:15px;animation-delay:1.05s}
+  @keyframes hulaPoseA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+  @keyframes hulaPoseB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
+  @keyframes hulaSway{0%,100%{transform:rotate(-1.6deg) translateY(0)}50%{transform:rotate(1.6deg) translateY(-4px)}}
+  @keyframes hulaShadow{0%,50%,100%{transform:scaleX(1)}25%,75%{transform:scaleX(.92)}}
+  @keyframes hulaNote{0%,100%{transform:translateY(4px) rotate(-8deg);opacity:.55}50%{transform:translateY(-5px) rotate(8deg);opacity:1}}
+
+  /* ---------- 画面（タイトル／結果） ---------- */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:20px;z-index:5}
+  .screen.hidden{display:none}
+  .game-title{font-weight:800;font-size:clamp(30px,6.4vw,56px);line-height:1.15;color:#fff8e6;letter-spacing:.03em;
+    text-shadow:0 3px 0 rgba(110,70,20,.5),0 6px 26px rgba(0,0,0,.8)}
+  .subtitle{margin-top:8px;font-size:clamp(13px,2.4vw,19px);font-weight:800;color:var(--gold-lt);letter-spacing:.34em;
+    text-shadow:0 2px 10px rgba(0,0,0,.9)}
+  .title-spacer{flex:1}
+  .start-btn{pointer-events:auto;font-family:inherit;font-weight:800;letter-spacing:.14em;
+    font-size:clamp(18px,3.2vw,25px);color:#4a2408;padding:13px 52px 15px;border-radius:999px;cursor:pointer;min-height:52px;
+    border:2px solid #ffe9b8;background:linear-gradient(180deg,#ffe9ae,#e8b95c 55%,#c98f34);
+    box-shadow:0 8px 28px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.8);animation:pulse 1.8s ease-in-out infinite}
+  .start-btn:active{transform:scale(.96)}
+  .start-btn:disabled{opacity:.55;animation:none}
+  @keyframes pulse{0%,100%{box-shadow:0 8px 28px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.8)}50%{box-shadow:0 8px 38px rgba(232,185,92,.8),inset 0 2px 0 rgba(255,255,255,.9)}}
+  .control-switch{display:flex;flex-direction:column;align-items:center;gap:7px;margin-top:16px}
+  .control-switch .cs-label{font-size:11px;font-weight:800;letter-spacing:.3em;color:var(--gold-lt);text-shadow:0 2px 6px rgba(0,0,0,.9)}
+  .cs-seg{display:flex;background:rgba(24,16,8,.85);border:2px solid var(--gold);border-radius:999px;padding:4px;
+    box-shadow:inset 0 0 0 1px rgba(255,233,184,.3),0 6px 18px rgba(0,0,0,.5)}
+  .cs-btn{pointer-events:auto;font-family:inherit;font-weight:800;font-size:15px;color:#f7e3c2;cursor:pointer;
+    background:none;border:none;border-radius:999px;padding:9px 26px 10px;min-height:44px;letter-spacing:.05em}
+  .cs-btn[aria-pressed="true"]{color:#4a2408;background:linear-gradient(180deg,#ffe9ae,#e8b95c 55%,#c98f34);
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 3px 10px rgba(0,0,0,.4)}
+  .cs-btn:active{transform:scale(.96)}
+  .cs-hint{font-size:12.5px;font-weight:700;color:rgba(255,244,220,.94);text-shadow:0 1px 6px rgba(0,0,0,.95);max-width:92%;line-height:1.45}
+  .title-note{margin-top:11px;font-size:12px;font-weight:700;color:rgba(255,240,220,.88);text-shadow:0 1px 6px rgba(0,0,0,.9)}
+  body[data-stage="4"] .title-note{font-size:12.5px;color:rgba(255,240,220,.92);max-width:92%;line-height:1.5}
+  .build-ver{position:absolute;right:12px;bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    font-size:11px;font-weight:700;color:rgba(255,240,220,.65);text-shadow:0 1px 4px rgba(0,0,0,.8)}
+
+  #resultScreen,#pauseScreen,#overScreen{background:rgba(20,12,28,.45);backdrop-filter:blur(2px)}
+  body[data-stage="1"] #resultScreen,body[data-stage="1"] #pauseScreen{background:rgba(16,20,8,.45)}
+  .panel{background:linear-gradient(180deg,rgba(56,36,18,.96),rgba(30,19,9,.97));border:2.5px solid var(--gold);
+    border-radius:24px;padding:22px 38px 26px;box-shadow:0 20px 60px rgba(0,0,0,.65),inset 0 0 30px rgba(232,185,92,.1);
+    max-width:min(94%,500px);max-height:94%;overflow:auto}
+  .panel h2{font-size:clamp(24px,4.6vw,36px);color:var(--ink);letter-spacing:.08em;margin-bottom:2px}
+  .panel .lead{font-size:14px;font-weight:700;color:#f3ddba;margin-bottom:6px}
+  .rank{font-size:68px;font-weight:800;line-height:1.05;
+    background:linear-gradient(180deg,#fff3c4,#e8b95c 60%,#b97e26);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 4px 14px rgba(232,185,92,.45))}
+  .rank-lbl{font-size:11px;font-weight:800;letter-spacing:.34em;color:var(--gold-lt)}
+  .stats{display:grid;grid-template-columns:1fr auto;gap:7px 30px;margin:14px auto 18px;text-align:left;
+    font-size:16px;font-weight:700;color:#fff2da;font-variant-numeric:tabular-nums}
+  .stats .v{text-align:right;color:var(--gold-lt)}
+  .stats img{width:21px;height:21px;object-fit:contain;vertical-align:-5px;margin-right:5px}
+  .stats svg{width:21px;height:21px;vertical-align:-5px;margin-right:5px}
+  .sub-btn{pointer-events:auto;font-family:inherit;font-weight:800;font-size:15px;color:var(--gold-lt);cursor:pointer;
+    background:rgba(40,24,12,.85);border:2px solid var(--gold);border-radius:999px;padding:9px 28px 11px;min-height:44px}
+  .sub-btn:active{transform:scale(.96)}
+  .btn-col{display:flex;flex-direction:column;gap:10px;align-items:center}
+  .panel .start-btn{font-size:19px;padding:11px 42px 13px;animation:none}
+
+  #toast{position:absolute;top:20%;left:50%;transform:translate(-50%,-50%) scale(.9);z-index:6;pointer-events:none;
+    font-weight:800;font-size:clamp(22px,4.6vw,38px);color:#fff8e6;white-space:nowrap;
+    text-shadow:0 3px 0 rgba(110,70,20,.55),0 6px 24px rgba(0,0,0,.85);opacity:0;transition:all .35s;text-align:center;letter-spacing:.1em}
+  #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #rotateHint,#selRotateHint{position:fixed;left:50%;bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translateX(-50%);z-index:9;background:rgba(24,16,8,.9);border:1.5px solid var(--gold);color:var(--gold-lt);
+    border-radius:999px;padding:8px 18px;font-size:13px;font-weight:800;display:none;white-space:nowrap}
+
+  /* ---------- ステージ選択画面 ---------- */
+  #selectView{position:absolute;inset:0;overflow:hidden;background:#87b7d9}
+  .select-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .select-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,26,10,.30) 0%,rgba(20,26,10,.05) 36%,rgba(20,26,10,.45) 72%,rgba(14,18,7,.82) 100%)}
+  .select-inner{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:18px 20px}
+  .select-title{font-weight:800;font-size:clamp(30px,6.4vw,54px);line-height:1.15;color:#fff8e6;letter-spacing:.03em;
+    text-shadow:0 3px 0 rgba(110,70,20,.5),0 6px 26px rgba(0,0,0,.8)}
+  .stage-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(94%,600px);margin-top:20px}
+  .stage-btn{pointer-events:auto;font-family:inherit;cursor:pointer;text-align:left;color:#fff2da;
+    background:linear-gradient(180deg,rgba(56,36,18,.94),rgba(30,19,9,.96));border:2px solid var(--gold);border-radius:16px;
+    padding:12px 18px 13px;min-height:76px;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,240,200,.3);
+    display:flex;flex-direction:column;gap:1px}
+  .stage-btn:active{transform:scale(.97)}
+  .stage-btn .sb-num{font-size:11px;font-weight:800;letter-spacing:.26em;color:var(--gold-lt)}
+  .stage-btn .sb-name{font-size:24px;font-weight:800;line-height:1.2;color:#fff8e6}
+  .stage-btn .sb-sub{font-size:12px;font-weight:700;color:#f3ddba}
+  #selectView .control-switch{margin-top:18px}
+
+  /* ---------- 共通の読み込み画面（全ステージ共通で1つだけ） ---------- */
+  #loadingView{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 30%,#4a3560 0%,#1d1428 72%)}
+  .loading-inner{text-align:center;padding:20px}
+  .loading-text{font-size:clamp(24px,4.6vw,38px);font-weight:800;color:#fff8e6;letter-spacing:.12em;
+    text-shadow:0 3px 0 rgba(110,70,20,.5),0 6px 24px rgba(0,0,0,.8);animation:loadPulse 1.4s ease-in-out infinite}
+  .loading-stage{margin-top:12px;font-size:13px;font-weight:800;letter-spacing:.3em;color:var(--gold-lt);
+    text-shadow:0 2px 8px rgba(0,0,0,.9)}
+  @keyframes loadPulse{0%,100%{opacity:.6}50%{opacity:1}}
+
+  @media (max-height:520px), (orientation:portrait) and (max-width:640px){
+    .screen{padding:10px 12px}
+    .game-title{font-size:27px}
+    .subtitle{font-size:11px;margin-top:3px}
+    .start-btn{font-size:16px;padding:9px 34px 11px;min-height:44px}
+    body[data-stage="1"] .title-note,body[data-stage="2"] .title-note{display:none}
+    body[data-stage="4"] .title-note{font-size:11px;line-height:1.35;background:rgba(24,16,8,.82);border:1.5px solid rgba(217,169,79,.7);
+      border-radius:12px;padding:7px 12px}
+    .build-ver{display:none}
+    .tbtn{width:56px;height:56px}.tbtn.big{width:64px;height:64px}
+    .tbtn .ic{font-size:20px}.tbtn.big .ic{font-size:24px}.tbtn .tx{font-size:9px}
+    .pad{bottom:8px;gap:9px}.pad.left{left:10px}.pad.right{right:10px}
+    .lives{min-height:38px;padding:5px 11px}.heart{font-size:16px}.lives .lbl{font-size:10px}
+    .scorebox{min-height:38px;padding:4px 14px;gap:11px}.score-item{font-size:14px}.score-item img{width:20px;height:20px}.score-item svg{width:20px;height:20px}
+    .stage-tag{display:none}
+    .icon-btn{width:38px;height:38px;font-size:15px}
+    .panel{padding:14px 22px 16px}.rank{font-size:44px}
+    .panel h2{font-size:22px}.stats{font-size:13px;margin:8px auto 10px}
+    .cs-btn{font-size:13px;padding:7px 20px 8px;min-height:38px}
+    body[data-stage="3"] .cs-btn{font-size:12.5px;padding:5px 16px 6px;min-height:34px}
+    .cs-hint{font-size:11px}
+    .control-switch{margin-top:9px}
+    .swipe-hints span{font-size:11px;padding:5px 11px}
+    .hula-dancer,.hula-img{width:118px;height:118px}.hula-stage{width:170px;padding-top:6px}
+    .select-inner{padding:6px 10px;justify-content:center}
+    .select-title{font-size:20px}
+    #selectView .subtitle{display:none}
+    .stage-list{gap:6px;margin-top:8px;width:min(96%,600px)}
+    .stage-btn{min-height:50px;padding:6px 12px 7px;border-radius:12px}
+    .stage-btn .sb-num{font-size:9px}
+    .stage-btn .sb-name{font-size:15px}
+    .stage-btn .sb-sub{font-size:10px;white-space:nowrap}
+    .stage-btn .sb-item{display:none}
+    #selectView .control-switch{margin-top:6px;gap:4px}
+    #selectView .control-switch .cs-label{display:none}
+    #selectView .cs-hint{display:none}
+    #selectView .cs-btn{font-size:12.5px;padding:5px 16px 6px;min-height:32px}
+  }
+  @media (prefers-reduced-motion:reduce){ .start-btn{animation:none}
+    .loading-text{animation:none}
+    .hula-dancer,.hula-shadow,.hula-note{animation:none} }
+</style>
 </head>
-<body>
+<body data-stage="0">
 <div id="wrap">
-  <canvas id="game"></canvas>
-
-  <!-- HUD -->
-  <div id="hud" class="hidden">
-    <div id="hudLeft">
-      <span id="hudBone"><img id="hudBoneImg" src="assets/bone.png" alt=""><b id="boneCount">0/62</b></span>
-      <span id="hudStage">STAGE 1 JAPAN</span>
-      <span id="hudTime">0:00</span>
-    </div>
-    <div id="hudLives"></div>
-    <div id="hudRight">
-      <button type="button" id="btnSound" class="hbtn">SOUND ON</button>
-      <button type="button" id="btnPause" class="hbtn">PAUSE</button>
-    </div>
-    <div id="progress"><div id="progressFill"></div><img id="progressDog" src="assets/extra-01.png" alt=""></div>
-  </div>
-
-  <!-- swipe input layer + finger ring -->
-  <div id="swipeLayer"></div>
-  <div id="fingerRing"></div>
-
-  <!-- button controls -->
-  <div id="controls" class="hidden">
-    <div class="pad left">
-      <button type="button" class="tbtn" id="btnLeft" aria-label="左へ"><span class="ic">◀</span></button>
-      <button type="button" class="tbtn" id="btnRight" aria-label="右へ"><span class="ic">▶</span></button>
-    </div>
-    <div class="pad right">
-      <button type="button" class="tbtn" id="btnBark" aria-label="吠える"><img class="btn-ic" src="assets/extra-01.png" alt=""><span class="tx">ワン！</span></button>
-      <button type="button" class="tbtn big" id="btnJump" aria-label="ジャンプ"><span class="ic">⬆</span><span class="tx">ジャンプ</span></button>
-    </div>
-  </div>
-
-  <div id="toast"></div>
-  <div id="introCard" class="hidden"><div id="introStage">STAGE 1</div><div id="introName">JAPAN</div></div>
-
-  <!-- title screen -->
-  <div id="titleScreen" class="screen">
-    <img id="titleVisual" src="assets/key-visual.webp" alt="Azuki Around the World">
-    <div id="titleText">
-      <div id="gameTitle">あずきの<span class="accent">世界一周</span></div>
-      <div id="gameSubtitle">Azuki Around the World</div>
-    </div>
-    <div id="titleMenu">
-      <button type="button" id="btnStart" class="bigbtn">START</button>
-      <div id="modeRow">
-        <span class="mode-label">操作</span>
-        <button type="button" class="cs-btn" id="modeBtnButton" aria-pressed="true">ボタン操作</button>
-        <button type="button" class="cs-btn" id="modeBtnSwipe" aria-pressed="false">スワイプ操作</button>
+  <div id="stage">
+    <div id="selectView">
+      <img class="select-bg" src="assets/stage1/bg-stage1.webp" alt="">
+      <div class="select-shade"></div>
+      <div class="select-inner">
+        <div class="select-title">あずきの世界一周</div>
+        <div class="subtitle">AZUKI AROUND THE WORLD</div>
+        <div class="stage-list">
+          <button type="button" class="stage-btn" data-stage-btn="1">
+            <span class="sb-num">STAGE 1</span>
+            <span class="sb-name">日本</span>
+            <span class="sb-sub"><span class="sb-en">JAPAN</span><span class="sb-item"> ・ 骨 ×100</span></span>
+          </button>
+          <button type="button" class="stage-btn" data-stage-btn="2">
+            <span class="sb-num">STAGE 2</span>
+            <span class="sb-name">香港</span>
+            <span class="sb-sub"><span class="sb-en">HONG KONG</span><span class="sb-item"> ・ 点心 ×100</span></span>
+          </button>
+          <button type="button" class="stage-btn" data-stage-btn="3">
+            <span class="sb-num">STAGE 3</span>
+            <span class="sb-name">ハワイ</span>
+            <span class="sb-sub"><span class="sb-en">HAWAII</span><span class="sb-item"> ・ プルメリア ×100</span></span>
+          </button>
+          <button type="button" class="stage-btn" data-stage-btn="4">
+            <span class="sb-num">STAGE 4</span>
+            <span class="sb-name">カリフォルニア</span>
+            <span class="sb-sub"><span class="sb-en">CALIFORNIA</span><span class="sb-item"> ・ 缶バッジ ×100</span></span>
+          </button>
+        </div>
+        <div class="control-switch">
+          <div class="cs-label">CONTROL</div>
+          <div class="cs-seg" role="group" aria-label="操作方法の切り替え">
+            <button type="button" class="cs-btn" id="selModeBtnButton" aria-pressed="true">ボタン操作</button>
+            <button type="button" class="cs-btn" id="selModeBtnSwipe" aria-pressed="false">スワイプ操作</button>
+          </div>
+          <div class="cs-hint" id="selControlHint"></div>
+        </div>
       </div>
-      <div id="controlHint"></div>
+      <div id="selRotateHint">横向きがおすすめです</div>
+    </div>
+    <div id="loadingView" hidden>
+      <div class="loading-inner">
+        <div class="loading-text">よみこみ中…</div>
+        <div class="loading-stage" id="loadingStageName"></div>
+      </div>
     </div>
   </div>
-
-  <!-- stage select -->
-  <div id="selectScreen" class="screen hidden">
-    <div class="screen-title">STAGE SELECT</div>
-    <div id="stageGrid"></div>
-    <button type="button" id="btnBackTitle" class="subbtn">タイトルへ</button>
-  </div>
-
-  <!-- pause -->
-  <div id="pauseScreen" class="screen hidden dim">
-    <div class="screen-title">PAUSE</div>
-    <button type="button" id="btnResume" class="bigbtn">つづける</button>
-    <button type="button" id="btnRetry" class="subbtn">最初から</button>
-    <button type="button" id="btnQuitTitle" class="subbtn">タイトルへ</button>
-    <div id="modeRow2">
-      <span class="mode-label">操作</span>
-      <button type="button" class="cs-btn" id="modeBtnButton2" aria-pressed="true">ボタン操作</button>
-      <button type="button" class="cs-btn" id="modeBtnSwipe2" aria-pressed="false">スワイプ操作</button>
-    </div>
-  </div>
-
-  <!-- clear -->
-  <div id="clearScreen" class="screen hidden dim">
-    <div id="clearTitle">GOAL!</div>
-    <div id="clearStats"></div>
-    <div id="clearSecret"></div>
-    <button type="button" id="btnNext" class="bigbtn">次のステージへ</button>
-    <button type="button" id="btnAgain" class="subbtn">もう一度</button>
-    <button type="button" id="btnClearTitle" class="subbtn">タイトルへ</button>
-  </div>
-
-  <!-- game over -->
-  <div id="overScreen" class="screen hidden dim">
-    <div id="overTitle">GAME OVER</div>
-    <button type="button" id="btnOverCheckpoint" class="bigbtn">チェックポイントから</button>
-    <button type="button" id="btnOverRetry" class="subbtn">最初から</button>
-    <button type="button" id="btnOverTitle" class="subbtn">タイトルへ</button>
-  </div>
-
-  <div id="loading"><div>よみこみ中…</div></div>
 </div>
-<script src="game.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/stage1.js"></script>
+<script src="assets/js/stage2.js"></script>
+<script src="assets/js/stage3.js"></script>
+<script src="assets/js/stage4.js"></script>
+<script>
+(function(){
+  "use strict";
+  var stageEl=document.getElementById('stage');
+  var selectView=document.getElementById('selectView');
+  var views={}, current=0;
+  [1,2,3,4].forEach(function(n){
+    var v=document.createElement('div');
+    v.className='stage-view'; v.id='view'+n; v.hidden=true;
+    stageEl.appendChild(v); views[n]=v;
+  });
+  var KEY='azuki-hd2d-control-mode';
+  function readMode(){ try{ return localStorage.getItem(KEY)==='swipe'?'swipe':'button'; }catch(e){ return 'button'; } }
+  function syncSelectSwitch(){
+    var isBtn=readMode()==='button';
+    document.getElementById('selModeBtnButton').setAttribute('aria-pressed',isBtn?'true':'false');
+    document.getElementById('selModeBtnSwipe').setAttribute('aria-pressed',isBtn?'false':'true');
+    document.getElementById('selControlHint').textContent=isBtn
+      ?'画面のボタンで移動・ジャンプ・ワン！'
+      :'左半分を押したまま左右にずらして移動 ／ 右半分：上スワイプでジャンプ・タップでワン！・下スワイプで急降下';
+  }
+  function setMode(m){ try{ localStorage.setItem(KEY,m); }catch(e){} syncSelectSwitch(); }
+  document.getElementById('selModeBtnButton').addEventListener('click',function(){ setMode('button'); });
+  document.getElementById('selModeBtnSwipe').addEventListener('click',function(){ setMode('swipe'); });
+  /* ---------- 1個のゲームとしての画面遷移 ----------
+     タイトルはこのステージ選択画面に一本化する（各ステージ内部に
+     タイトル画面は持たない）。ステージを選んだら共通の「よみこみ中…」
+     画面だけを表示し、そのステージの画像読み込みが完了した瞬間に
+     自動でゲームを開始する。読み込みが極端に遅い場合も「よみこみ中…」
+     のまま待ち、完了次第始まる（手動スタートのフォールバックは無い）。
+     クリア画面には「次のステージへ」を差し込み、「ステージ選択へ」系の
+     ボタンは常にこのステージ選択画面へ直接戻す */
+  var loadingView=document.getElementById('loadingView');
+  var loadingStageName=document.getElementById('loadingStageName');
+  var STAGE_LABELS={1:'STAGE 1 ・ 日本',2:'STAGE 2 ・ 香港',3:'STAGE 3 ・ ハワイ',4:'STAGE 4 ・ カリフォルニア'};
+  function showLoading(n){
+    loadingStageName.textContent=STAGE_LABELS[n]||'';
+    loadingView.hidden=false;
+  }
+  function hideLoading(){ loadingView.hidden=true; }
+  var autoStartTimer=null;
+  function stopAutoStart(){ if(autoStartTimer){ clearInterval(autoStartTimer); autoStartTimer=null; } }
+  function autoStart(n){
+    stopAutoStart();
+    autoStartTimer=setInterval(function(){
+      if(current!==n){ stopAutoStart(); hideLoading(); return; }
+      var st=AZUKI.getStage(n);
+      if(st&&st.isReady&&st.isReady()&&st.start){
+        stopAutoStart(); hideLoading(); st.start();
+      }
+    },50);
+  }
+  function wireNav(n){
+    var view=views[n];
+    var col=view.querySelector('#resultScreen .btn-col');
+    if(col&&!col.querySelector('[data-next-stage]')){
+      var nb=document.createElement('button');
+      nb.type='button'; nb.className='start-btn'; nb.setAttribute('data-next-stage','1');
+      nb.textContent='次のステージへ';
+      nb.addEventListener('click',function(){ if(n<4) enterStage(n+1); else goSelect(); });
+      var ab=col.querySelector('#againBtn');
+      if(ab) col.insertBefore(nb,ab); else col.appendChild(nb);
+    }
+    ['toTitleBtn','pauseTitleBtn','overTitleBtn'].forEach(function(id){
+      var b=view.querySelector('#'+id);
+      if(b&&!b.getAttribute('data-to-select')){
+        b.setAttribute('data-to-select','1');
+        b.addEventListener('click',function(){ goSelect(); });
+      }
+    });
+  }
+  function enterStage(n){
+    var st=AZUKI.getStage(n); if(!st) return;
+    if(current&&current!==n){ var prev=AZUKI.getStage(current); if(prev) prev.deactivate(); }
+    current=n;
+    selectView.hidden=true;
+    showLoading(n);
+    [1,2,3,4].forEach(function(k){ views[k].hidden=(k!==n); });
+    document.body.setAttribute('data-stage',String(n));
+    st.activate(views[n]);
+    AZUKI._setHintEl(views[n].querySelector('#rotateHint'));
+    AZUKI.fitScreen(null);
+    wireNav(n);
+    autoStart(n);
+  }
+  function goSelect(){
+    stopAutoStart();
+    hideLoading();
+    if(current){ var st=AZUKI.getStage(current); if(st) st.deactivate(); current=0; }
+    [1,2,3,4].forEach(function(k){ views[k].hidden=true; });
+    selectView.hidden=false;
+    document.body.setAttribute('data-stage','0');
+    syncSelectSwitch();
+    AZUKI._setHintEl(document.getElementById('selRotateHint'));
+    AZUKI.fitScreen(null);
+  }
+  AZUKI.enterStage=enterStage;
+  AZUKI.goSelect=goSelect;
+  document.querySelectorAll('[data-stage-btn]').forEach(function(b){
+    b.addEventListener('click',function(){ enterStage(parseInt(b.getAttribute('data-stage-btn'),10)); });
+  });
+  syncSelectSwitch();
+  AZUKI._setHintEl(document.getElementById('selRotateHint'));
+  AZUKI.fitScreen(null);
+})();
+</script>
 </body>
 </html>
