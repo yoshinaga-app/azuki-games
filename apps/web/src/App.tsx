@@ -93,6 +93,13 @@ function HomePage() {
 
 function PlayPage({ gameId }: { gameId: string }) {
   const game = games.find((g) => g.id === gameId && g.published);
+  const [barVisible, setBarVisible] = useState(true);
+
+  useEffect(() => {
+    if (!barVisible) return;
+    const timer = window.setTimeout(() => setBarVisible(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [barVisible]);
 
   if (!game) {
     return (
@@ -107,11 +114,20 @@ function PlayPage({ gameId }: { gameId: string }) {
 
   return (
     <main className="play-page">
-      <div className="play-bar">
+      <div className={barVisible ? 'play-bar' : 'play-bar play-bar-hidden'}>
         <a href="#/">← ゲーム選択</a>
         <span>{game.title}</span>
         <a href={`#/ranking/${game.id}`}>ランキング</a>
       </div>
+      {!barVisible && (
+        <button
+          type="button"
+          className="play-bar-handle"
+          onClick={() => setBarVisible(true)}
+        >
+          メニュー
+        </button>
+      )}
       <iframe
         className="game-frame"
         src={`/games/${game.id}/index.html`}

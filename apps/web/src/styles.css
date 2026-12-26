@@ -139,6 +139,7 @@ h2 {
 }
 
 .play-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -154,6 +155,11 @@ h2 {
 }
 
 .play-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -161,11 +167,36 @@ h2 {
   padding: 10px 14px;
   font-size: 0.9rem;
   font-weight: 700;
+  background: rgba(255, 247, 249, 0.92);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.play-bar-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .play-bar a {
   text-decoration: none;
   white-space: nowrap;
+}
+
+.play-bar-handle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  padding: 5px 16px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .game-frame {
