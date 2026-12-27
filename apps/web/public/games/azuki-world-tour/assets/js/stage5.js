@@ -178,7 +178,6 @@ function init(view){
   var physState={player:null, coyote:0, jumpBuffer:0};
   var livesState={lives:AZUKI.LIFE.START};
   var dmgState=AZUKI.createDamageState();
-  var jumpPressT=99; /* ジャンプを押してからの経過時間（泡のタイミング判定用） */
 
   /* ---------- 入力（共通キット） ---------- */
   function pressFastFall(){
@@ -225,7 +224,7 @@ function init(view){
   var GAPS=[];
   for(var gi=0;gi<SEGMENTS.length-1;gi++){
     var ga=SEGMENTS[gi], gb=SEGMENTS[gi+1];
-    if(gb.x0>ga.x1) GAPS.push({x0:ga.x1, x1:gb.x0, killY:Math.max(ga.y,gb.y)+380, rx:ga.x1-90, ry:ga.y});
+    if(gb.x0>ga.x1) GAPS.push({x0:ga.x1, x1:gb.x0, killY:Math.max(ga.y,gb.y)+260, rx:ga.x1-90, ry:ga.y});
   }
   function segAt(x){
     for(var i=0;i<SEGMENTS.length;i++){ if(x>=SEGMENTS[i].x0&&x<SEGMENTS[i].x1) return SEGMENTS[i]; }
@@ -363,7 +362,7 @@ function init(view){
     playTime=0; shellCount=0; goldCount=0; goldGot=false; moleCount=0; goldMoleGot=false;
     livesState.lives=AZUKI.LIFE.START;
     AZUKI.resetDamage(dmgState);
-    AU.state.collectCombo=0; AU.state.collectComboT=0; clearWait=0; jumpPressT=99;
+    AU.state.collectCombo=0; AU.state.collectComboT=0; clearWait=0;
     buildLevel(); updateHUD();
   }
   function updateHUD(){
@@ -402,10 +401,11 @@ function init(view){
   }
 
   /* ---------- 泡バウンス ----------
-     落ちている時に泡の上部に触れると跳ねる。小さい跳ねは自動、
-     ジャンプを押した直後（0.16秒以内）なら大きい跳ね。踏んだ泡は
-     割れて約1.2秒で復活する。下から当たった時はすり抜ける */
-  var BUBBLE_SMALL=-615, BUBBLE_BIG=-1010, BUBBLE_RESPAWN=1.2;
+     落ちている時に泡の上部に触れると大きく跳ねる（タップ不要。
+     2026-12-27の実機確認で「タップなしで高く跳ねる方がいい」と
+     本人が決めた）。踏んだ泡は割れて約1.2秒で復活する。
+     下から当たった時はすり抜ける */
+  var BUBBLE_BIG=-1010, BUBBLE_RESPAWN=1.2;
   function updateBubbles(dt){
     bubbles.forEach(function(b){
       if(b.squash>0) b.squash=Math.max(0,b.squash-dt*5);
@@ -422,20 +422,14 @@ function init(view){
       if(Math.abs(dx)>b.r+18) continue;
       var dy=feet-b.y;
       if(dy>-b.r-16&&dy<b.r*0.6){
-        var big=jumpPressT<0.16;
         player.y=(b.y-b.r*0.45)-player.h;
-        player.vy=big?BUBBLE_BIG:BUBBLE_SMALL;
+        player.vy=BUBBLE_BIG;
         player.grounded=false; player.standing=null;
         physState.coyote=0;
         b.state='gone'; b.t=BUBBLE_RESPAWN; b.squash=1;
-        if(big){
-          sfxJump();
-          popup(b.x,b.y-84,'PON!','#bdeaff');
-          burst(b.x,b.y-10,12,'#dff4ff',150);
-        } else {
-          noiseBurst(0.09,0.05,1100);
-          burst(b.x,b.y-6,6,'#dff4ff',90);
-        }
+        sfxJump();
+        popup(b.x,b.y-84,'PON!','#bdeaff');
+        burst(b.x,b.y-10,12,'#dff4ff',150);
         break;
       }
     }
@@ -601,7 +595,6 @@ function init(view){
   }
   function update(dt){
     playTime+=dt;
-    if(IN.jumpBuffer>0) jumpPressT=0; else jumpPressT+=dt;
     IN.jumpBuffer=Math.max(0,IN.jumpBuffer-dt); physState.coyote=Math.max(0,physState.coyote-dt);
     AZUKI.updateDamage(dmgState, dt);
     AU.state.collectComboT-=dt; if(AU.state.collectComboT<=0) AU.state.collectCombo=0;
@@ -611,10 +604,12 @@ function init(view){
     updateWind(dt);
     updateFx(dt);
     var pcx=player.x+player.w/2, pcy=player.y+player.h/2;
-    /* 谷間への落下：今いる谷間の killY より下まで落ちたら落下扱い */
+    /* 谷間への落下：killY より下か、画面の下端より90px下まで落ちたら
+       落下扱い（画面外に消えてから戻るまでの間を短くするため） */
     for(var gi2=0;gi2<GAPS.length;gi2++){
       var g2=GAPS[gi2];
-      if(pcx>g2.x0-40&&pcx<g2.x1+40&&player.y>g2.killY){ pitFall(); if(state!=='play') return; pcx=player.x+player.w/2; pcy=player.y+player.h/2; break; }
+      var killAt=Math.min(g2.killY, cam.y+VH+90-player.h);
+      if(pcx>g2.x0-40&&pcx<g2.x1+40&&player.y>killAt){ pitFall(); if(state!=='play') return; pcx=player.x+player.w/2; pcy=player.y+player.h/2; break; }
     }
     AZUKI.checkCollectibles(shells, pcx, pcy, 54, function(d){
       sfxCollect(); shellCount++;
@@ -818,9 +813,12 @@ function init(view){
     else baseY=groundTopAt(wcx);
     if(isFinite(baseY)){
       var hgt=Math.max(0,baseY-(player.y+player.h));
-      var shS=Math.max(0.45,1-hgt/620);
-      ctx.fillStyle='rgba(46,30,8,'+(0.38*shS)+')';
-      ctx.beginPath(); ctx.ellipse(pcx,baseY+3,26*shS+6,5*shS+1.5,0,0,6.29); ctx.fill();
+      /* 足元から遠い時は影を描かない（谷間に落ちた時に影だけ残るのを防ぐ） */
+      if(hgt<=420){
+        var shS=Math.max(0.45,1-hgt/620);
+        ctx.fillStyle='rgba(46,30,8,'+(0.38*shS)+')';
+        ctx.beginPath(); ctx.ellipse(pcx,baseY+3,26*shS+6,5*shS+1.5,0,0,6.29); ctx.fill();
+      }
     }
     var name, lift=0;
     if(state==='goal'||state==='clear'){ name='azuki-belly'; }
