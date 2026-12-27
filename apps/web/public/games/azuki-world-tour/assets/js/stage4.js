@@ -128,10 +128,10 @@ function init(view){
 
   /* ================================================================
      あずきの世界一周 ステージ4（カリフォルニア）作り直し試作
-     背景（5枚）・「車に乗るあずき」・樽・ボス登場モーダルの絵に
-     加え、作り直しで地面タイル（区間別）・道路タイル・橋のトラスと
-     塔・トラックとペリカン（3ポーズ）も本番素材に差し替え済み
-     （2026-12-27）。描き方はステージ1〜3の方式にそろえた。
+     背景（5枚）・「車に乗るあずき」・樽・ボス登場モーダルの絵・
+     トラックとペリカン（3ポーズ）は本番素材（2026-12-27）。
+     見た目は「背景＋道の帯だけ」に絞った（2026-12-27決定）。
+     地面・柱・橋は描かない。
      仕組み：車で自動走行（380px/s）、操作はジャンプだけ。
      物理値は共通の土台（AZUKI.PHYS：重力／ジャンプ初速／コヨーテ／
      ジャンプバッファ／落下上限）を参照する。
@@ -257,12 +257,9 @@ function init(view){
     'bg-pier':'assets/stage4/s4-bg-pier.webp','bg-bay':'assets/stage4/s4-bg-bay.webp',
     'bg-boss':'assets/stage4/s4-bg-boss.webp','car-azuki':'assets/stage4/s4-car-azuki-dot.png',
     'barrel':'assets/stage4/s4-barrel-dot.png',
-    'road-tile':'assets/stage4/s4-road-tile.webp','truss':'assets/stage4/s4-truss.webp','tower':'assets/stage4/s4-tower.png',
+    'road-ribbon':'assets/stage4/s4-road-ribbon.webp',
     'truck':'assets/stage4/s4-truck-dot.png','pelican-normal':'assets/stage4/s4-pelican-normal.png',
-    'pelican-dizzy':'assets/stage4/s4-pelican-dizzy.png','pelican-tired':'assets/stage4/s4-pelican-tired.png',
-    'ground-city':'assets/stage4/s4-ground-city.webp','ground-dirt':'assets/stage4/s4-ground-dirt.webp',
-    'ground-sand':'assets/stage4/s4-ground-sand.webp','ground-grass':'assets/stage4/s4-ground-grass.webp',
-    'water':'assets/stage4/s4-water.webp'
+    'pelican-dizzy':'assets/stage4/s4-pelican-dizzy.png','pelican-tired':'assets/stage4/s4-pelican-tired.png'
   };
   var imgGate=AZUKI.loadStageImages(IMG_FILES);
   var IMG=imgGate.IMG;
@@ -1074,225 +1071,39 @@ function init(view){
     drawBgLayer(IMG['bg-boss'],tBoss);
   }
 
-  /* 切れ目の区間（本線セグメントの無い範囲）。地面と橋桁はこの区間も
-     一緒に切って描き、見た目と落下判定を一致させる（「道が続いて
-     見えるのに落ちる」の解消）。金門橋の切れ目にも同じく適用する */
-  function trackGaps(){
-    var ms=SEGS.filter(function(s){ return !s.upper; }).slice().sort(function(p,q){ return p.x0-q.x0; });
-    var gaps=[];
-    for(var i=1;i<ms.length;i++){
-      if(ms[i].x0-ms[i-1].x1>8) gaps.push([ms[i-1].x1,ms[i].x0]);
-    }
-    return gaps;
-  }
-  function inGap(gaps,x){ for(var i=0;i<gaps.length;i++){ if(x>gaps[i][0]&&x<gaps[i][1]) return true; } return false; }
-  function subtractGaps(gaps,a,b){
-    var subs=[[a,b]];
-    gaps.forEach(function(g){
-      var out=[];
-      subs.forEach(function(s){
-        if(g[1]<=s[0]||g[0]>=s[1]){ out.push(s); return; }
-        if(g[0]>s[0]) out.push([s[0],g[0]]);
-        if(g[1]<s[1]) out.push([g[1],s[1]]);
-      });
-      subs=out;
-    });
-    return subs.filter(function(s){ return s[1]-s[0]>1; });
-  }
-
-  /* 地面と水面（ワールド座標）。陸の区間は地面の表面が線路の坂に沿う */
-  function groundPath(a,b){
-    var yBot=cam.y+VH+60; /* 縦カメラ分だけ下へ余分に描く */
-    ctx.beginPath();
-    ctx.moveTo(a-cam.x,yBot);
-    ctx.lineTo(a-cam.x,mainYAt(a)+16);
-    for(var wx=a+24;wx<b;wx+=24) ctx.lineTo(wx-cam.x,mainYAt(wx)+16);
-    ctx.lineTo(b-cam.x,mainYAt(b)+16);
-    ctx.lineTo(b-cam.x,yBot);
-    ctx.closePath();
-  }
-  /* ---------- 地面の素材パターン ----------
-     タイルの下部（土の部分）だけを切り出して繰り返し用にし、表面の
-     帯は drawGroundSurface がタイル上端で描く。ステージ3の溶岩地面と
-     同じ二段構え。土の塗りは全区間共通にして、区間の境目は表面の帯の
-     薄い出し入れだけでつなぐ（塗りに境目を作らない） */
-  var s4patCache={};
-  function s4pat(key, imgKey, sy){
-    if(s4patCache[key]!==undefined) return s4patCache[key];
-    var im=IMG[imgKey];
-    if(!im||!im.naturalWidth){ s4patCache[key]=null; return null; }
-    var cv=document.createElement('canvas'); cv.width=384; cv.height=162-sy;
-    cv.getContext('2d').drawImage(im,0,sy,384,162-sy,0,0,384,162-sy);
-    s4patCache[key]=ctx.createPattern(cv,'repeat');
-    return s4patCache[key];
-  }
-  /* 地面の輪郭パスの中をパターンで塗る（位相はワールド座標固定） */
-  function fillGroundPat(a,b,pat,fallback){
-    groundPath(a,b);
-    if(!pat){ ctx.fillStyle=fallback; ctx.fill(); return; }
-    ctx.save(); ctx.clip();
-    var offX=-(((cam.x%384)+384)%384);
-    ctx.translate(offX,0);
-    ctx.fillStyle=pat;
-    ctx.fillRect(a-cam.x-offX-6, cam.y-180, (b-a)+12, VH+360);
-    ctx.restore();
-  }
-  /* 表面の帯：タイルを6pxずつ切り貼りして地面の上面に沿わせる
-     （ステージ3の drawLavaSurface と同じ方式）。区間の端では薄く
-     出し入れして、隣の区間と線で切り替わらないようにする */
-  function drawGroundSurface(imgKey,zx0,zx1,gaps){
-    var im=IMG[imgKey]; if(!im||!im.naturalWidth) return;
-    var TW=384, TH=162, FADE=130;
-    var vx0=Math.max(zx0,cam.x-24), vx1=Math.min(zx1,cam.x+VW+24);
-    ctx.save(); ctx.imageSmoothingEnabled=true;
-    for(var wx=Math.ceil(vx0/6)*6;wx<vx1;wx+=6){
-      if(inGap(gaps,wx+3)) continue;
-      var al=Math.min(1,smooth01((wx-zx0)/FADE),smooth01((zx1-wx)/FADE));
-      if(al<=0.02) continue;
-      ctx.globalAlpha=Math.max(0,al);
-      var srcX=((wx%TW)+TW)%TW, dx=Math.round(wx-cam.x), dy=Math.round(mainYAt(wx)+13);
-      var w1=Math.min(6,TW-srcX);
-      ctx.drawImage(im,srcX,0,w1,TH,dx,dy,w1,TH);
-      if(w1<6) ctx.drawImage(im,0,0,6-w1,TH,dx+w1,dy,6-w1,TH);
-    }
-    ctx.restore();
-  }
-
-  function drawGround(){
-    var x0=Math.floor(cam.x), x1=x0+VW;
-    var gaps=trackGaps();
-    var bounds=[0,3800,7700,8600,11200,15500,WORLD_W];
-    var kinds=['street','dirt','sand','water','bridge','land'];
-    var tileFor={street:'ground-city',dirt:'ground-dirt',sand:'ground-sand',land:'ground-grass'};
-    var flatFor={street:'#9aa0a8',dirt:'#c2a068',sand:'#f2d492',land:'#a9b06b'};
-    var soilPat=s4pat('soil','ground-dirt',62);
-    var seaPat=s4pat('sea','water',54);
-    for(var z=0;z<6;z++){
-      var a=Math.max(x0,bounds[z]), b=Math.min(x1,bounds[z+1]);
-      if(b<=a) continue;
-      var kind=kinds[z];
-      if(kind==='water'||kind==='bridge'){
-        subtractGaps(gaps,a,b).forEach(function(s2){ fillGroundPat(s2[0],s2[1],seaPat,'#2a7ab8'); });
-        drawGroundSurface('water',bounds[z],bounds[z+1],gaps);
-        /* 波の線（従来のゆらぎアニメーション） */
-        ctx.strokeStyle='rgba(255,255,255,.45)'; ctx.lineWidth=2.5;
-        for(var r=0;r<3;r++){
-          ctx.beginPath();
-          for(var d4=0;d4<=b-a;d4+=34){
-            var wxq=a+d4; if(inGap(gaps,wxq)) continue;
-            var wy=mainYAt(wxq)+44+r*30+Math.sin(wxq*0.05+runTime*2+r)*3;
-            if(d4===0) ctx.moveTo(wxq-cam.x,wy); else ctx.lineTo(wxq-cam.x,wy);
-          }
-          ctx.stroke();
-        }
-      } else {
-        (function(tileKey, flat){
-          subtractGaps(gaps,a,b).forEach(function(s2){ fillGroundPat(s2[0],s2[1],soilPat,flat); });
-          drawGroundSurface(tileKey,bounds[z],bounds[z+1],gaps);
-        })(tileFor[kind], flatFor[kind]);
-        /* 地面の小さい模様（タイルより深い所に散らす） */
-        if(kind==='dirt'){
-          ctx.fillStyle='rgba(168,132,63,.55)';
-          for(var wx2=Math.ceil(a/46)*46;wx2<b;wx2+=46){
-            if(inGap(gaps,wx2)) continue;
-            ctx.fillRect(wx2-cam.x+hash(wx2)*20,mainYAt(wx2)+196+hash(wx2+3)*70,16,5);
-          }
-        } else if(kind==='sand'){
-          ctx.fillStyle='rgba(227,192,120,.6)';
-          for(var wx3=Math.ceil(a/60)*60;wx3<b;wx3+=60){
-            if(inGap(gaps,wx3)) continue;
-            ctx.beginPath();
-            ctx.ellipse(wx3-cam.x+hash(wx3+5)*26,mainYAt(wx3)+206+hash(wx3+9)*60,13,4,0,0,6.2832);
-            ctx.fill();
-          }
-        } else if(kind==='land'){
-          ctx.fillStyle='rgba(135,149,79,.55)';
-          for(var wx4=Math.ceil(a/52)*52;wx4<b;wx4+=52){
-            if(inGap(gaps,wx4)) continue;
-            ctx.fillRect(wx4-cam.x+hash(wx4)*22,mainYAt(wx4)+202+hash(wx4+7)*64,15,5);
-          }
-        } else if(kind==='street'){
-          ctx.fillStyle='rgba(70,72,78,.35)';
-          for(var wx5=Math.ceil(a/58)*58;wx5<b;wx5+=58){
-            if(inGap(gaps,wx5)) continue;
-            ctx.beginPath();
-            ctx.ellipse(wx5-cam.x+hash(wx5+11)*24,mainYAt(wx5)+202+hash(wx5+13)*58,10,3.6,0,0,6.2832);
-            ctx.fill();
-          }
-        }
-      }
-    }
-    /* サンタモニカ桟橋の柱（水区間 8600〜11200）。柱の上端は坂に沿う */
-    ctx.fillStyle=soilPat||'#7a5a36';
-    var pa=Math.max(8600,x0), pb=Math.min(11200,x1);
-    for(var px2=Math.floor(pa/150)*150;px2<pb;px2+=150){
-      ctx.fillRect(px2-cam.x-6,mainYAt(px2)+10,12,(cam.y+VH+60)-mainYAt(px2));
-    }
-  }
-
-  /* 金門橋（ワールド座標・道路の背後）。線画はやめ、塔とトラスの
-     本番素材で描く。トラスは切れ目の区間では一緒に切る */
-  function drawBridge(){
-    if(cam.x+VW<11000||cam.x>15800) return;
-    var tim=IMG['tower'];
-    if(tim&&tim.naturalWidth){
-      ctx.imageSmoothingEnabled=true;
-      [12150,14350].forEach(function(tx){
-        var sx=tx-cam.x;
-        if(sx<-180||sx>VW+180) return;
-        ctx.drawImage(tim,sx-75,MAIN_Y+124-460,151,460);
-      });
-    }
-    var rim=IMG['truss'];
-    if(rim&&rim.naturalWidth){
-      ctx.imageSmoothingEnabled=true;
-      [[11200,11500],[11680,13200],[13440,14550],[14710,15500]].forEach(function(iv){
-        var a=Math.max(iv[0],cam.x-40), b=Math.min(iv[1],cam.x+VW+40);
-        if(b<=a) return;
-        var ph=(((a%432)+432)%432);
-        for(var wx=a-ph;wx<b;wx+=432){
-          ctx.drawImage(rim,0,0,864,144,Math.round(wx-cam.x),MAIN_Y+50,432,72);
-        }
-      });
-    }
-  }
-
-  /* 道路（坂に沿って傾けて描く） */
+  /* 道（坂に沿って傾けて描く）。ステージ4の見た目は背景＋道だけに
+     絞った（2026-12-27決定：要素を増やすほど切り貼り感が出たため）。
+     地面・柱・橋は描かず、道の下の薄い影だけで背景から浮かせる。
+     切れ目はセグメント自体が無いので道も切れる */
   function drawTrack(){
     for(var i=0;i<SEGS.length;i++){
       var s=SEGS[i];
       if(s.x1<cam.x-40||s.x0>cam.x+VW+40) continue;
       var x0=s.x0-cam.x, len=s.x1-s.x0;
       var ang=Math.atan2(s.y1-s.y0,len), segLen=Math.sqrt(len*len+(s.y1-s.y0)*(s.y1-s.y0));
-      /* 支柱（縦の柱はワールド座標のまま、長さはその地点の線路高さから決める） */
-      ctx.fillStyle=s4pat('soil','ground-dirt',62)||(s.upper?'#a5793f':'#8a6b42');
-      for(var px=Math.ceil(s.x0/170)*170;px<s.x1;px+=170){
-        var py=segY(s,px);
-        ctx.fillRect(px-cam.x-5,py+50,10,(s.upper?mainYAt(px)-py-20:(cam.y+VH+60)-py-50));
-      }
       ctx.save();
       ctx.translate(x0,s.y0); ctx.rotate(ang);
-      /* 道路（素材をセグメント方向に繰り返す。繰り返しの位相は
-         ワールド座標でそろえ、セグメントの継ぎ目で柄がずれない
-         ようにする。切れ目はセグメント自体が無いので道路も切れる） */
-      var rim=IMG['road-tile'];
+      /* 道の下の薄い影（2段で落として柔らかく見せる） */
+      ctx.fillStyle='rgba(45,55,70,.16)'; ctx.fillRect(-2,42,segLen+4,9);
+      ctx.fillStyle='rgba(45,55,70,.07)'; ctx.fillRect(-2,51,segLen+4,8);
+      /* 道の帯（水彩タイルをセグメント方向に繰り返す。位相は
+         ワールド座標でそろえ、継ぎ目で柄がずれないようにする） */
+      var rim=IMG['road-ribbon'];
       if(rim&&rim.naturalWidth){
         ctx.save();
-        ctx.beginPath(); ctx.rect(-2,-2,segLen+4,54); ctx.clip();
+        ctx.beginPath(); ctx.rect(-2,-3,segLen+4,45); ctx.clip();
         ctx.imageSmoothingEnabled=true;
-        var tileW=384, ph=((s.x0%tileW)+tileW)%tileW;
+        var tileW=512, ph=((s.x0%tileW)+tileW)%tileW;
         for(var rx=-ph;rx<segLen;rx+=tileW){
-          ctx.drawImage(rim,0,0,768,108,Math.round(rx),-2,tileW,54);
+          ctx.drawImage(rim,0,0,1024,180,Math.round(rx),-3,tileW,45);
         }
         ctx.restore();
       } else {
-        ctx.fillStyle='#4a4a50'; ctx.fillRect(0,-2,segLen,54);
+        ctx.fillStyle='#8fa3b8'; ctx.fillRect(0,-3,segLen,45);
       }
       ctx.restore();
     }
   }
-
-  /* 缶バッジ */
   function drawBadge(b,now){
     var sx=b.x-cam.x;
     if(sx<-30||sx>VW+30) return;
@@ -1533,8 +1344,6 @@ function init(view){
        背景は画面基準のまま */
     ctx.save();
     ctx.translate(0,-cam.y);
-    drawGround();
-    drawBridge();
     drawTrack();
     for(var i=0;i<badges.length;i++) if(!badges[i].taken) drawBadge(badges[i],now);
     for(var j=0;j<dropBadges.length;j++) if(!dropBadges[j].taken) drawBadge(dropBadges[j],now);
