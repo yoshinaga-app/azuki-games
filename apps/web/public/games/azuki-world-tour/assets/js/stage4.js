@@ -8,7 +8,7 @@
    BGM再生・演出・共通文言・縦カメラ・HUD／結果の共通部品・ランク
    計算・読み込み／開始は全て AZUKI の共通定義を使う。このファイル
    に残るのはステージ4固有のものだけ：自動走行とスーパーカー、
-   コース・地形・配置、分岐ルート、金門橋の描画、中ボス・ヘイヘイ
+   コース・地形・配置、分岐ルート、金門橋の描画、中ボス・ペリカン
    戦、缶バッジの絵、金モグラの例外方式（上ルート通過で自動出現）。
    操作モードの保存キーは共通キットが管理し、全ステージで引き継がれる。
    ================================================================ */
@@ -37,7 +37,7 @@ var HTML = `
         </div>
       </div>
       <div id="bossHud" style="display:none;position:absolute;top:64px;left:50%;transform:translateX(-50%);background:linear-gradient(180deg,rgba(52,32,20,.88),rgba(30,18,10,.92));border:2px solid #d9a94f;border-radius:999px;padding:6px 18px 7px;box-shadow:0 6px 18px rgba(0,0,0,.5);white-space:nowrap">
-        <span style="font-size:12px;font-weight:800;letter-spacing:.18em;color:#ffe9b8;margin-right:8px">ヘイヘイ</span><span id="bossPips" style="font-size:17px;color:#ff5d7a;letter-spacing:2px">♥♥♥♥♥</span>
+        <span style="font-size:12px;font-weight:800;letter-spacing:.18em;color:#ffe9b8;margin-right:8px">ペリカン</span><span id="bossPips" style="font-size:17px;color:#ff5d7a;letter-spacing:2px">♥♥♥♥♥</span>
       </div>
     </div>
 
@@ -53,12 +53,13 @@ var HTML = `
     <div class="screen hidden" id="resultScreen">
       <div class="panel">
         <h2>STAGE CLEAR!</h2>
-        <div class="lead">ヘイヘイをやっつけてゴール！ カリフォルニア制覇！</div>
+        <div class="lead">ペリカンをやっつけてゴール！ カリフォルニア制覇！</div>
         <img class="result-belly" src="assets/common/azuki-belly.png" alt="へそ天ポーズのあずき">
         <div class="rank-lbl">RANK</div>
         <div class="rank" id="rankVal">S</div>
         <div class="stats">
-          <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="stBone">0 / 100</span>
+          <!-- ステージ4は缶バッジの個数を出さない（分岐で1回では全部取れないため、2026-12-27決定）。要素自体は共通の結果表示が使うので残し、見た目だけ隠す -->
+          <span style="display:none"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="stBone" style="display:none">0 / 100</span>
           <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#ffd94d" stroke="#c9930a" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff8dc"/></svg>金の缶バッジ</span><span class="v" id="stGold">―</span>
           <span><img src="assets/common/mole.png" alt="">モグラ発見</span><span class="v" id="stMole">0 / 6</span>
         </div>
@@ -75,7 +76,8 @@ var HTML = `
         <div class="lead">あずきは おうちに かえりました…</div>
         <img class="result-belly" src="assets/common/azuki-belly.png" alt="へそ天ポーズのあずき">
         <div class="stats">
-          <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="ovBadge">0 / 100</span>
+          <!-- ステージ4は缶バッジの個数を出さない（分岐で1回では全部取れないため、2026-12-27決定）。要素自体は共通の結果表示が使うので残し、見た目だけ隠す -->
+          <span style="display:none"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="ovBadge">0 / 100</span>
           <span>◷ タイム</span><span class="v" id="ovTime">0:00</span>
         </div>
         <div class="btn-col">
@@ -107,7 +109,7 @@ var HTML = `
 
     <div class="screen hidden" id="bossIntroScreen">
       <div class="panel">
-        <canvas id="bossIntroCanvas" width="230" height="150" style="display:block;margin:2px auto 6px"></canvas>
+        <img src="assets/stage4/s4-boss-modal-800.webp" alt="ペリカンが投げた樽を、クラクションで跳ね返す" style="display:block;width:100%;max-width:330px;margin:2px auto 6px;border-radius:12px">
         <div class="lead">HONKで跳ね返せ！</div>
         <div class="btn-col">
           <button class="start-btn" id="bossIntroOkBtn">OK</button>
@@ -126,8 +128,9 @@ function init(view){
 
   /* ================================================================
      あずきの世界一周 ステージ4（カリフォルニア）作り直し試作
-     背景（5枚）・「車に乗るあずき」・道路は本番素材に差し替え
-     済み（2026-12-27）。地面と橋の構造はプログラム描画のまま。
+     背景（5枚）・「車に乗るあずき」・道路・ペリカン・樽・
+     ボス登場モーダルの絵は本番素材に差し替え済み（2026-12-27）。
+     地面と橋の構造はプログラム描画のまま。
      仕組み：車で自動走行（380px/s）、操作はジャンプだけ。
      物理値は共通の土台（AZUKI.PHYS：重力／ジャンプ初速／コヨーテ／
      ジャンプバッファ／落下上限）を参照する。
@@ -159,17 +162,17 @@ function init(view){
      判定。車速対応で波紋の広がる速度だけ上げ（設定値800）、届く範囲
      は最大で概ね360px相当にする。
      中ボス戦：金門橋を完全に渡り切った先（陸側 x=15900）まで来ると
-     ヘイヘイが前方に現れる。その瞬間にゲームを止めて説明モーダル
-     （ヘイヘイの絵・「HONKで跳ね返せ！」の一文・OKボタン）を出し、OKで
-     戦闘が始まる。ボス戦区間に入る（橋の上にはヘイヘイも
+     ペリカンが前方に現れる。その瞬間にゲームを止めて説明モーダル
+     （ペリカンの絵・「HONKで跳ね返せ！」の一文・OKボタン）を出し、OKで
+     戦闘が始まる。ボス戦区間に入る（橋の上にはペリカンも
      切れ目も出ない。バッジも置かない）。ボス区間の線路は「切れ目を
      含む塊（3種類）」を撃破まで順番に繰り返すループ型で、線路の端は
      存在しない。撃破するとループを抜けて、その先に牌坊ゴールが出現し
-     到達でクリア。前方を走るヘイヘイ（木のトラック）が樽を転がして
+     到達でクリア。前方を走るペリカン（木のトラック）が樽を転がして
      くる。樽はジャンプで回避でき、車の前方10〜260pxにある間に
-     クラクションを鳴らすと前方へ跳ね返ってヘイヘイに1ダメージ
+     クラクションを鳴らすと前方へ跳ね返ってペリカンに1ダメージ
      （全ての樽が対象）。5ヒットで撃破。樽に当たるとライフ-1＋
-     ノックバック＋共通の無敵2秒。切れ目ではヘイヘイが先に跳んで
+     ノックバック＋共通の無敵2秒。切れ目ではペリカンが先に跳んで
      合図する。
      ================================================================ */
   var cv=el('cv'), ctx=cv.getContext('2d');
@@ -180,7 +183,7 @@ function init(view){
      橙色の太桁・水面）は主ケーブル端の x=15500 で打ち切り、その先は
      陸地に切り替わる。ボス開始位置は、開始時点で橋の見た目が画面から
      消えているようケーブル端より後ろ（15900）に置く。ゴールは
-     ヘイヘイ撃破後に動的に出現する（goalSpawned/goalX）。ボス区間の
+     ペリカン撃破後に動的に出現する（goalSpawned/goalX）。ボス区間の
      線路はループ型に動的生成するため、ワールド長は実質無制限として扱う */
   var BOSS_START_X=15900;
   var MAIN_Y=436, UP_Y=306;
@@ -252,7 +255,7 @@ function init(view){
     'bg-city':'assets/stage4/s4-bg-city.webp','bg-hollywood':'assets/stage4/s4-bg-hollywood.webp',
     'bg-pier':'assets/stage4/s4-bg-pier.webp','bg-bay':'assets/stage4/s4-bg-bay.webp',
     'bg-boss':'assets/stage4/s4-bg-boss.webp','car-azuki':'assets/stage4/s4-car-azuki-dot.png',
-    'road':'assets/stage4/s4-road.webp'
+    'road':'assets/stage4/s4-road.webp','pelican':'assets/stage4/s4-pelican-dot.png','barrel':'assets/stage4/s4-barrel-dot.png'
   };
   var imgGate=AZUKI.loadStageImages(IMG_FILES);
   var IMG=imgGate.IMG;
@@ -310,7 +313,7 @@ function init(view){
   buildSegs(UP_SEGS,UP_PTS,upYAt,true);
 
   /* ---------- ボス区間のループ線路（項目12） ----------
-     切れ目を含む適度な長さの塊を3種類用意し、ヘイヘイ撃破まで
+     切れ目を含む適度な長さの塊を3種類用意し、ペリカン撃破まで
      A→B→C→A…の順に繰り返して前方へ生成し続ける。線路の端は
      作らないので、戦闘が長引いても落下する構造にはならない。
      撃破したら生成を止め、最後尾にゴールのための直線をつなぐ。
@@ -430,11 +433,11 @@ function init(view){
   var rings=barkSys.rings;
   var particles=[], popups=[], barkPops=[];
   var mole={mode:'wait',t:0}; /* wait | rise | show | gone */
-  /* ---------- 中ボス（ヘイヘイ）戦の状態 ----------
-     ヘイヘイはあずきの前方（HEIHEI_OFFSET先）を走り続け、樽を転がしてくる。
+  /* ---------- 中ボス（ペリカン）戦の状態 ----------
+     ペリカンはあずきの前方（PELICAN_OFFSET先）を走り続け、樽を転がしてくる。
      樽は全部クラクションで跳ね返せる（反射範囲 REFLECT_MIN〜MAX）。
      5ヒットで撃破すると、その先に牌坊ゴールが出現する */
-  var HEIHEI_OFFSET=460, REFLECT_MIN=10, REFLECT_MAX=260;
+  var PELICAN_OFFSET=460, REFLECT_MIN=10, REFLECT_MAX=260;
   var boss=null, barrels=[], goalSpawned=false, goalX=0;
   /* 樽の跳ね返し案内：初めて跳ね返しに成功するまで、樽が跳ね返し
      範囲（REFLECT_MIN〜MAX）に入るたび、車の上に「HONK!」のポップを
@@ -635,26 +638,12 @@ function init(view){
     IN.setControlsVisible(inGame);
   }
   /* ---------- 中ボス登場の説明モーダル ----------
-     ヘイヘイが登場した瞬間に開く。state='bossintro' の間は update が
+     ペリカンが登場した瞬間に開く。state='bossintro' の間は update が
      進まない（ポーズと同じ扱い）のでゲーム内時間は止まる。OKボタン
      （または Enter）で閉じると、そのまま戦闘が始まる */
-  function drawBossIntroPortrait(){
-    var c=el('bossIntroCanvas'); if(!c||!boss) return;
-    var g=c.getContext('2d'); if(!g) return;
-    g.clearRect(0,0,c.width,c.height);
-    /* 現在のプログラム描画（drawHeihei）をそのまま流用して大きく描く。
-       描画先 ctx と、ヘイヘイの足元・カメラ位置を一時的に差し替える */
-    var savedCtx=ctx, savedBottom=boss.bottom, savedCamX=cam.x;
-    ctx=g;
-    boss.bottom=142;              /* 肖像キャンバス内の足元 */
-    cam.x=boss.hx-c.width/2;      /* ヘイヘイを肖像の中央に置く */
-    drawHeihei(0);
-    ctx=savedCtx; boss.bottom=savedBottom; cam.x=savedCamX;
-  }
   function openBossIntro(){
     state='bossintro';
     stopBGM();
-    drawBossIntroPortrait();
     showScreen('bossIntroScreen');
   }
   function closeBossIntro(){
@@ -763,10 +752,10 @@ function init(view){
   function updateBoss(dt){
     var p=player;
     if(!boss) return;
-    /* ボス戦開始：金門橋を渡り切った先まで来たらヘイヘイが前方に現れる */
+    /* ボス戦開始：金門橋を渡り切った先まで来たらペリカンが前方に現れる */
     if(!boss.active&&!boss.defeated&&p.x>=BOSS_START_X){
       boss.active=true;
-      boss.hx=p.x+HEIHEI_OFFSET;
+      boss.hx=p.x+PELICAN_OFFSET;
       boss.bottom=mainYAt(boss.hx); boss.levelTop=boss.bottom;
       boss.grounded=true; boss.vy=0;
       boss.throwTimer=1.5;
@@ -788,8 +777,8 @@ function init(view){
       return;
     }
 
-    /* ヘイヘイの位置：あずきの前方に常に見える位置を保つ */
-    boss.hx=p.x+HEIHEI_OFFSET;
+    /* ペリカンの位置：あずきの前方に常に見える位置を保つ */
+    boss.hx=p.x+PELICAN_OFFSET;
     if(boss.grounded){
       var gs=segAt(boss.hx,false);
       if(!gs){ boss.grounded=false; boss.vy=0; }
@@ -826,7 +815,7 @@ function init(view){
         }
       }
       if(boss.bottom>boss.levelTop+250){
-        /* 万一落ちても次の線路の上に戻す（ヘイヘイは落下で消えない） */
+        /* 万一落ちても次の線路の上に戻す（ペリカンは落下で消えない） */
         boss.bottom=mainYAt(boss.hx); boss.vy=0; boss.grounded=true; boss.levelTop=boss.bottom;
       }
     }
@@ -1007,11 +996,11 @@ function init(view){
       if(mole.t>1.6) mole.mode='gone';
     }
 
-    /* 中ボス戦（開始判定・ヘイヘイ・樽） */
+    /* 中ボス戦（開始判定・ペリカン・樽） */
     updateBoss(dt);
     if(state!=='play') return;
 
-    /* ゴール（ヘイヘイ撃破後に出現する牌坊アーチに到達でクリア） */
+    /* ゴール（ペリカン撃破後に出現する牌坊アーチに到達でクリア） */
     if(goalSpawned&&p.x>=goalX){ gameClear(); return; }
 
     /* カメラ：横・縦とも共通部品。横は車の少し先（画面の36%位置）、
@@ -1329,7 +1318,7 @@ function init(view){
     }
   }
 
-  /* ゴール：ヘイヘイ撃破後にだけ出現する牌坊（パイファン）アーチ */
+  /* ゴール：ペリカン撃破後にだけ出現する牌坊（パイファン）アーチ */
   function drawGoal(){
     if(!goalSpawned) return;
     var gx=goalX-cam.x;
@@ -1393,14 +1382,20 @@ function init(view){
       if(sx<-50||sx>VW+50) continue;
       var cy=b.y-19;
       ctx.save(); ctx.translate(Math.round(sx),Math.round(cy)); ctx.rotate(b.rot);
-      ctx.fillStyle='#a06a32';
-      ctx.beginPath();
-      if(ctx.roundRect) ctx.roundRect(-17,-18,34,36,7); else ctx.rect(-17,-18,34,36);
-      ctx.fill();
-      ctx.strokeStyle='#6e4525'; ctx.lineWidth=2.5; ctx.stroke();
-      ctx.fillStyle='#7d4f22';
-      ctx.fillRect(-17,-7,34,5); ctx.fillRect(-17,4,34,5);
-      ctx.fillStyle='#c98d4b'; ctx.fillRect(-12,-15,7,30);
+      var bim=IMG['barrel'];
+      if(bim&&bim.naturalWidth){
+        ctx.imageSmoothingEnabled=true;
+        ctx.drawImage(bim,-20,-29,40,48);
+      } else {
+        ctx.fillStyle='#a06a32';
+        ctx.beginPath();
+        if(ctx.roundRect) ctx.roundRect(-17,-18,34,36,7); else ctx.rect(-17,-18,34,36);
+        ctx.fill();
+        ctx.strokeStyle='#6e4525'; ctx.lineWidth=2.5; ctx.stroke();
+        ctx.fillStyle='#7d4f22';
+        ctx.fillRect(-17,-7,34,5); ctx.fillRect(-17,4,34,5);
+        ctx.fillStyle='#c98d4b'; ctx.fillRect(-12,-15,7,30);
+      }
       ctx.restore();
       if(b.state==='fly'){
         ctx.save(); ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=2; ctx.lineCap='round';
@@ -1410,10 +1405,10 @@ function init(view){
     }
   }
 
-  /* 中ボス：木のトラックに乗ったヘイヘイ（プログラム描画）
-     赤い大きな頭・ティールの体と尾羽・黄色いくちばし。
-     樽が当たっている間は目を回す */
-  function drawHeihei(now){
+  /* 中ボス：木のトラックに乗ったペリカン（本番素材）
+     体ごと後ろ（あずき側）を向いて樽を投げる絵。ヒット時の
+     目回しは1枚絵では差し替えられないため、傾きの揺れで表す */
+  function drawPelican(now){
     if(!boss||(!boss.active&&!boss.defeated)) return;
     var sx=boss.hx-cam.x;
     if(sx<-220||sx>VW+260) return;
@@ -1427,84 +1422,14 @@ function init(view){
     ctx.rotate(tilt);
     /* 影 */
     ctx.fillStyle='rgba(60,35,10,.25)';
-    ctx.beginPath(); ctx.ellipse(0,5,56,7,0,0,6.2832); ctx.fill();
-    /* 木のトラック（荷台と車輪） */
-    ctx.fillStyle='#8a5a30';
-    ctx.beginPath();
-    if(ctx.roundRect) ctx.roundRect(-56,-26,112,16,4); else ctx.rect(-56,-26,112,16);
-    ctx.fill();
-    ctx.fillStyle='#a5793f'; ctx.fillRect(-56,-26,112,5);
-    ctx.strokeStyle='#6e4525'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(-56,-18); ctx.lineTo(56,-18); ctx.moveTo(-30,-26); ctx.lineTo(-30,-10);
-    ctx.moveTo(4,-26); ctx.lineTo(4,-10); ctx.moveTo(34,-26); ctx.lineTo(34,-10); ctx.stroke();
-    ctx.fillStyle='#7d5a33'; ctx.fillRect(-58,-34,8,10); ctx.fillRect(50,-34,8,10);
-    drawWheel(-36,-8); drawWheel(38,-8);
-    /* 尾羽（ティール） */
-    ctx.fillStyle='#1f8a80';
-    ctx.beginPath();
-    ctx.moveTo(-16,-52); ctx.quadraticCurveTo(-42,-66,-48,-88);
-    ctx.quadraticCurveTo(-34,-84,-30,-70); ctx.quadraticCurveTo(-28,-84,-20,-92);
-    ctx.quadraticCurveTo(-18,-76,-12,-64); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='#2aa198';
-    ctx.beginPath(); ctx.moveTo(-16,-52); ctx.quadraticCurveTo(-30,-62,-34,-76);
-    ctx.quadraticCurveTo(-24,-70,-18,-60); ctx.closePath(); ctx.fill();
-    /* 体（ティール） */
-    ctx.fillStyle='#23a08f';
-    ctx.beginPath(); ctx.ellipse(-2,-46,21,19,-0.15,0,6.2832); ctx.fill();
-    ctx.fillStyle='#35bfa9';
-    ctx.beginPath(); ctx.ellipse(2,-42,13,11,-0.15,0,6.2832); ctx.fill();
-    /* 足 */
-    ctx.strokeStyle='#e8a13a'; ctx.lineWidth=3.5; ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(-8,-30); ctx.lineTo(-8,-24); ctx.moveTo(6,-30); ctx.lineTo(6,-24); ctx.stroke();
-    /* 頭（赤くて大きい） */
-    var hx2=16, hy2=-78, hr=21;
-    if(dizzy){ hx2+=Math.sin(now*26)*2; }
-    ctx.fillStyle='#d8402e';
-    ctx.beginPath(); ctx.arc(hx2,hy2,hr,0,6.2832); ctx.fill();
-    ctx.fillStyle='#e85a41';
-    ctx.beginPath(); ctx.arc(hx2-5,hy2-6,hr*0.62,0,6.2832); ctx.fill();
-    /* とさか */
-    ctx.fillStyle='#c23324';
-    ctx.beginPath(); ctx.ellipse(hx2-2,hy2-hr-3,6,8,0.3,0,6.2832); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(hx2+7,hy2-hr-1,5,6.5,0.5,0,6.2832); ctx.fill();
-    /* くちばし（黄色） */
-    ctx.fillStyle='#f7b731';
-    ctx.beginPath();
-    ctx.moveTo(hx2+hr-4,hy2-3); ctx.lineTo(hx2+hr+15,hy2+2); ctx.lineTo(hx2+hr-4,hy2+8);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle='#e09a1f';
-    ctx.beginPath();
-    ctx.moveTo(hx2+hr-4,hy2+8); ctx.lineTo(hx2+hr+11,hy2+3); ctx.lineTo(hx2+hr-2,hy2+13);
-    ctx.closePath(); ctx.fill();
-    /* 目：通常は前を見る目／当たった時は目を回す（××＋渦巻き星） */
-    if(dizzy){
-      ctx.strokeStyle='#fff'; ctx.lineWidth=2.6;
-      [hx2+4,hx2+14].forEach(function(ex){
-        ctx.beginPath();
-        ctx.moveTo(ex-4,hy2-10); ctx.lineTo(ex+4,hy2-2);
-        ctx.moveTo(ex+4,hy2-10); ctx.lineTo(ex-4,hy2-2);
-        ctx.stroke();
-      });
-      ctx.fillStyle='#ffe94d';
-      for(var si=0;si<3;si++){
-        var sa=now*7+si*2.09, sr=30;
-        var stx=hx2+Math.cos(sa)*sr, sty=hy2-14+Math.sin(sa)*9;
-        ctx.save(); ctx.translate(stx,sty); ctx.rotate(sa);
-        ctx.fillRect(-1.5,-5,3,10); ctx.fillRect(-5,-1.5,10,3);
-        ctx.restore();
-      }
-    } else {
-      ctx.fillStyle='#fff';
-      ctx.beginPath(); ctx.arc(hx2+9,hy2-6,7.5,0,6.2832); ctx.fill();
-      ctx.fillStyle='#26221f';
-      ctx.beginPath(); ctx.arc(hx2+11.5,hy2-6,3.6,0,6.2832); ctx.fill();
-      ctx.fillStyle='#fff';
-      ctx.beginPath(); ctx.arc(hx2+12.5,hy2-7.5,1.3,0,6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-4,6,82,7,0,0,6.2832); ctx.fill();
+    var pim=IMG['pelican'];
+    if(pim&&pim.naturalWidth){
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(pim,-90,-103,170,109);
     }
     ctx.restore();
   }
-
-  /* スーパーカー＋あずき（一体型） */
   function drawCar(now){
     var p=player; if(!p) return;
     var sx=p.x-cam.x, bottom=p.bottom;
@@ -1543,22 +1468,6 @@ function init(view){
       }
     }
   }
-  function drawWheel(x,y){
-    ctx.save(); ctx.translate(x,y);
-    ctx.fillStyle='#1d1f24';
-    ctx.beginPath(); ctx.arc(0,0,14,0,6.2832); ctx.fill();
-    ctx.fillStyle='#9aa0a8';
-    ctx.beginPath(); ctx.arc(0,0,7.5,0,6.2832); ctx.fill();
-    ctx.strokeStyle='#565b63'; ctx.lineWidth=2.4;
-    for(var i=0;i<3;i++){
-      var a=wheelRot+i*Math.PI/3;
-      ctx.beginPath(); ctx.moveTo(-Math.cos(a)*6.4,-Math.sin(a)*6.4);
-      ctx.lineTo(Math.cos(a)*6.4,Math.sin(a)*6.4); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /* ハート（ライフ回復）：線路の少し上に浮かせて上下にゆらす（ステージ1と同じ見せ方） */
   function drawHearts(now){
     var him=IMG['heart'];
     for(var i=0;i<heartPickups.length;i++){
@@ -1599,7 +1508,7 @@ function init(view){
     drawMole(now);
     drawGoal();
     drawBarrels();
-    drawHeihei(now);
+    drawPelican(now);
     drawCar(now);
     /* 波紋・吠え文字・パーティクル・ポップアップは共通の演出描画 */
     AZUKI.drawFx();
