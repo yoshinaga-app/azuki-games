@@ -126,9 +126,8 @@ function init(view){
 
   /* ================================================================
      あずきの世界一周 ステージ4（カリフォルニア）作り直し試作
-     背景（5枚）と「車に乗るあずき」は本番素材に差し替え済み
-     （2026-12-27）。線路・地面・橋はまだプログラム描画で、道路の
-     素材化は次の作業。
+     背景（5枚）・「車に乗るあずき」・道路は本番素材に差し替え
+     済み（2026-12-27）。地面と橋の構造はプログラム描画のまま。
      仕組み：車で自動走行（380px/s）、操作はジャンプだけ。
      物理値は共通の土台（AZUKI.PHYS：重力／ジャンプ初速／コヨーテ／
      ジャンプバッファ／落下上限）を参照する。
@@ -252,7 +251,8 @@ function init(view){
     'heart':'assets/common/heart.png',
     'bg-city':'assets/stage4/s4-bg-city.webp','bg-hollywood':'assets/stage4/s4-bg-hollywood.webp',
     'bg-pier':'assets/stage4/s4-bg-pier.webp','bg-bay':'assets/stage4/s4-bg-bay.webp',
-    'bg-boss':'assets/stage4/s4-bg-boss.webp','car-azuki':'assets/stage4/s4-car-azuki-dot.png'
+    'bg-boss':'assets/stage4/s4-bg-boss.webp','car-azuki':'assets/stage4/s4-car-azuki-dot.png',
+    'road':'assets/stage4/s4-road.webp'
   };
   var imgGate=AZUKI.loadStageImages(IMG_FILES);
   var IMG=imgGate.IMG;
@@ -1234,7 +1234,7 @@ function init(view){
     });
   }
 
-  /* 線路（坂に沿って傾けて描く） */
+  /* 道路（坂に沿って傾けて描く） */
   function drawTrack(){
     for(var i=0;i<SEGS.length;i++){
       var s=SEGS[i];
@@ -1245,24 +1245,32 @@ function init(view){
       ctx.fillStyle=s.upper?'#a5793f':'#8a6b42';
       for(var px=Math.ceil(s.x0/170)*170;px<s.x1;px+=170){
         var py=segY(s,px);
-        ctx.fillRect(px-cam.x-5,py+12,10,(s.upper?mainYAt(px)-py+30:(cam.y+VH+60)-py-12));
+        ctx.fillRect(px-cam.x-5,py+38,10,(s.upper?mainYAt(px)-py-8:(cam.y+VH+60)-py-38));
       }
       ctx.save();
       ctx.translate(x0,s.y0); ctx.rotate(ang);
-      /* 枕木 */
-      ctx.fillStyle='#7a5a36';
-      for(var tx2=0;tx2<segLen;tx2+=26){
-        ctx.fillRect(tx2-3,4,16,7);
+      /* 道路（素材をセグメント方向に繰り返す。繰り返しの位相は
+         ワールド座標でそろえ、セグメントの継ぎ目で柄がずれない
+         ようにする。切れ目はセグメント自体が無いので道路も切れる） */
+      var rim=IMG['road'];
+      if(rim&&rim.naturalWidth){
+        ctx.save();
+        ctx.beginPath(); ctx.rect(-2,-2,segLen+4,40); ctx.clip();
+        ctx.imageSmoothingEnabled=true;
+        var tileW=240, ph=((s.x0%tileW)+tileW)%tileW;
+        for(var rx=-ph;rx<segLen;rx+=tileW){
+          ctx.drawImage(rim,0,0,336,1008,Math.round(rx),-2,tileW,40);
+        }
+        ctx.restore();
+      } else {
+        ctx.fillStyle='#4a4a50'; ctx.fillRect(0,-2,segLen,40);
       }
-      /* 橋の区間は桁を太く（主ケーブル端 x=15500 で打ち切り） */
+      /* 橋の区間は道路の下に桁の縁を出す（主ケーブル端 x=15500 で
+         打ち切り） */
       if(!s.upper&&s.x0>=11200&&s.x0<15500){
         var gLen=(s.x1>15500)?segLen*(15500-s.x0)/(s.x1-s.x0):segLen;
-        ctx.fillStyle='#c2502a'; ctx.fillRect(0,11,gLen,10);
+        ctx.fillStyle='#c2502a'; ctx.fillRect(0,38,gLen,10);
       }
-      /* レール（2本の鋼） */
-      ctx.fillStyle='#5b6068'; ctx.fillRect(0,0,segLen,5);
-      ctx.fillStyle='#c8ccd4'; ctx.fillRect(0,0,segLen,2);
-      ctx.fillStyle='#4a4e55'; ctx.fillRect(0,8,segLen,3);
       ctx.restore();
     }
   }
