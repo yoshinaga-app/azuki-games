@@ -1140,14 +1140,14 @@ function init(view){
   /* 表面の帯：タイルを6pxずつ切り貼りして地面の上面に沿わせる
      （ステージ3の drawLavaSurface と同じ方式）。区間の端では薄く
      出し入れして、隣の区間と線で切り替わらないようにする */
-  function drawGroundSurface(imgKey,x0,x1,gaps){
+  function drawGroundSurface(imgKey,zx0,zx1,gaps){
     var im=IMG[imgKey]; if(!im||!im.naturalWidth) return;
     var TW=384, TH=162, FADE=130;
-    var vx0=Math.max(x0,cam.x-24), vx1=Math.min(x1,cam.x+VW+24);
+    var vx0=Math.max(zx0,cam.x-24), vx1=Math.min(zx1,cam.x+VW+24);
     ctx.save(); ctx.imageSmoothingEnabled=true;
     for(var wx=Math.ceil(vx0/6)*6;wx<vx1;wx+=6){
       if(inGap(gaps,wx+3)) continue;
-      var al=Math.min(1,(wx-x0)/FADE,(x1-wx)/FADE);
+      var al=Math.min(1,smooth01((wx-zx0)/FADE),smooth01((zx1-wx)/FADE));
       if(al<=0.02) continue;
       ctx.globalAlpha=Math.max(0,al);
       var srcX=((wx%TW)+TW)%TW, dx=Math.round(wx-cam.x), dy=Math.round(mainYAt(wx)+13);
@@ -1173,7 +1173,7 @@ function init(view){
       var kind=kinds[z];
       if(kind==='water'||kind==='bridge'){
         subtractGaps(gaps,a,b).forEach(function(s2){ fillGroundPat(s2[0],s2[1],seaPat,'#2a7ab8'); });
-        drawGroundSurface('water',a,b,gaps);
+        drawGroundSurface('water',bounds[z],bounds[z+1],gaps);
         /* 波の線（従来のゆらぎアニメーション） */
         ctx.strokeStyle='rgba(255,255,255,.45)'; ctx.lineWidth=2.5;
         for(var r=0;r<3;r++){
@@ -1188,7 +1188,7 @@ function init(view){
       } else {
         (function(tileKey, flat){
           subtractGaps(gaps,a,b).forEach(function(s2){ fillGroundPat(s2[0],s2[1],soilPat,flat); });
-          drawGroundSurface(tileKey,a,b,gaps);
+          drawGroundSurface(tileKey,bounds[z],bounds[z+1],gaps);
         })(tileFor[kind], flatFor[kind]);
         /* 地面の小さい模様（タイルより深い所に散らす） */
         if(kind==='dirt'){
