@@ -27,7 +27,7 @@ var HTML = `
       <div class="hud-top">
         <div class="lives hud-panel"><span class="lbl">LIFE</span><span id="hearts"><span class="heart">♥</span><span class="heart">♥</span><span class="heart">♥</span></span></div>
         <div class="scorebox hud-panel">
-          <span class="score-item"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><circle cx="20" cy="20" r="10.5" fill="none" stroke="#fff3cf" stroke-width="2"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg><span id="badgeVal">0 / 100</span></span>
+          <span class="score-item" style="display:none"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><circle cx="20" cy="20" r="10.5" fill="none" stroke="#fff3cf" stroke-width="2"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg><span id="badgeVal">0 / 100</span></span>
           <span class="score-item"><span class="cap">TIME</span><span id="timeVal">0:00</span></span>
         </div>
         <div class="hud-right">
@@ -77,7 +77,7 @@ var HTML = `
         <img class="result-belly" src="assets/common/azuki-belly.png" alt="へそ天ポーズのあずき">
         <div class="stats">
           <!-- ステージ4は缶バッジの個数を出さない（分岐で1回では全部取れないため、2026-12-27決定）。要素自体は共通の結果表示が使うので残し、見た目だけ隠す -->
-          <span style="display:none"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="ovBadge">0 / 100</span>
+          <span style="display:none"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#f4b942" stroke="#a86e12" stroke-width="3"/><path d="M20 13l2.1 4.6 5 .6-3.7 3.4 1 4.9L20 24l-4.4 2.5 1-4.9-3.7-3.4 5-.6z" fill="#fff3cf"/></svg>缶バッジ</span><span class="v" id="ovBadge" style="display:none">0 / 100</span>
           <span>◷ タイム</span><span class="v" id="ovTime">0:00</span>
         </div>
         <div class="btn-col">
