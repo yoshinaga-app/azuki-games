@@ -246,9 +246,9 @@ function init(view){
      風の高台の止まり木、下りの上のラインの出発点 */
   var PLATS=[
     {x:9030,y:345,w:110},   /* ④ のぼりの休憩 */
-    {x:9850,y:330,w:120},   /* ④ 金ネズミの棚（中段の屋根の下） */
+    {x:9350,y:330,w:120},   /* ④ 金ネズミの棚（中段の屋根の左端から張り出す） */
     {x:10250,y:90,w:110},   /* ④ 上段への休憩（ハート） */
-    {x:12050,y:-140,w:120}, /* ⑤ 風の高台の止まり木 */
+    {x:12050,y:-380,w:120}, /* ⑤ 風の高台の止まり木（屋根の上） */
     {x:15050,y:-330,w:130}  /* ⑥ 上のラインの出発点 */
   ];
   /* 泡（中心座標）：踏むと跳ねる。配置は谷間・のぼり・下りの
@@ -303,7 +303,7 @@ function init(view){
     grow(10800,3,80);          /* ④ 上段 */
     put(11410,-200); put(11530,-280);              /* ④ のぼり3の弧 */
     grow(11750,3,80);          /* ⑤ 高台 */
-    put(12110,-180);                               /* ⑤ 止まり木の上 */
+    put(12110,-424);                               /* ⑤ 止まり木の上 */
     put(12560,-420); put(12710,-410);              /* ⑤ 風の谷間1の弧 */
     grow(12900,3,80);
     put(13760,-420); put(13910,-410);              /* ⑤ 風の谷間2の弧 */
@@ -315,7 +315,7 @@ function init(view){
     /* 補充の単品（16個）：周囲に何もない屋根の上 */
     [[1000,452],[1480,452],[2300,452],[2650,452],[4150,440],[4400,440],[6050,420],
      [7300,400],[8850,380],[9950,180],[11200,-40],[12300,-260],[13500,-260],
-     [14500,-200],[17100,452],[17350,452]].forEach(function(s){ put(s[0],s[1]-44); });
+     [14500,-200],[3300,452],[13380,-260]].forEach(function(s){ put(s[0],s[1]-44); });
 
     /* ネズミ（モグラの仕組み・絵だけ差し替え）：全6匹（通常5＋金1）。
        屋根の煙突の鉢から顔を出し、吠えが当たるとマカロンを1個落とす。
@@ -327,7 +327,7 @@ function init(view){
       {x:5700, baseY:420,  period:4.4, off:2.1, gold:false, found:false, up:0, linger:0.8, rise:8.5, holdT:0},
       {x:8700, baseY:380,  period:4.8, off:1.9, gold:false, found:false, up:0, linger:1.6, rise:6.0, holdT:0},
       {x:12000,baseY:-260, period:5.0, off:0.7, gold:false, found:false, up:0, linger:0.5, rise:7.0, holdT:0},
-      {x:9910, baseY:330,  period:5.0, off:0.2, gold:true,  found:false, up:0} /* 金ネズミ（隠し）：中段の屋根の下の棚 */
+      {x:9410, baseY:330,  period:5.0, off:0.2, gold:true,  found:false, up:0} /* 金ネズミ（隠し）：中段の屋根の左端の棚 */
     ];
     moles.forEach(function(m){ m.revealed=!m.gold; m.revealCd=0; if(m.gold) m.revealT=0; });
     TOTAL_SHELL=shells.length+moles.length;
@@ -339,17 +339,13 @@ function init(view){
       {x:13200, baseY:-260, taken:false}  /* 風の高台の2つ目の屋根 */
     ];
     bubbles=BUBBLE_SPOTS.map(function(b){ return {x:b[0], y:b[1], r:48, state:'on', t:0, squash:0, ph:Math.random()*6.28}; });
-    /* 屋根の飾り（煙突とドーマー窓）：歩く場所の景色。ネズミ・看板・
-       マカロン・ハート・泡と重ならない位置に置く */
+    /* 屋根の飾り（ドーマー窓）：歩く場所の景色。ネズミ・看板・
+       マカロン・ハート・泡と重ならない位置に置く。
+       煙突は「あるだけなら要らない」と本人が判断し 2026-12-27 に撤去 */
     props=[
-      {img:'chimney', x:1150, baseY:452},
       {img:'dormer',  x:2150, baseY:452},
-      {img:'chimney', x:4250, baseY:440},
       {img:'dormer',  x:5900, baseY:420},
-      {img:'chimney', x:7450, baseY:400},
-      {img:'chimney', x:10030, baseY:180},
       {img:'dormer',  x:11050, baseY:-40},
-      {img:'chimney', x:13380, baseY:-260},
       {img:'dormer',  x:17450, baseY:452}
     ];
   }
