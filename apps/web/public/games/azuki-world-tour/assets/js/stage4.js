@@ -9,7 +9,7 @@
    計算・読み込み／開始は全て AZUKI の共通定義を使う。このファイル
    に残るのはステージ4固有のものだけ：自動走行とスーパーカー、
    コース・地形・配置、分岐ルート、金門橋の描画、中ボス・ペリカン
-   戦、缶バッジの絵、金モグラの例外方式（近づくと自動で顔を出す）。
+   戦、缶バッジの絵、金モグラの例外方式（クラクションで出現し、その場で取得扱い）。
    操作モードの保存キーは共通キットが管理し、全ステージで引き継がれる。
    ================================================================ */
 AZUKI.registerStage(4,(function(){
@@ -444,12 +444,11 @@ function init(view){
   /* 最後の長い坂とボス手前はボーナスステージ扱いで密に並べる。
      坂の上の段（-116）は車の届かない高さで取りこぼし感が出るため
      置かない（2026-12-27） */
-  bLine(32300,33380,120,LY); bLine(33620,34700,120,LY); /* 33500は金モグラの落下バッジと重なるので空ける */
+  bLine(32300,33380,120,LY); bLine(33620,34700,120,LY); /* 33500は金モグラの頭と重なるので空ける */
   bLine(35300,36200,100,LY);
-  /* 金モグラ（本線沿い。落とす金の缶バッジが周囲の配置バッジと
-     重ならない位置） */
+  /* 金モグラ（看板なしの隠しキャラ。クラクションで出現し、その
+     場で取得扱いになる） */
   var MOLE_X=33500; /* 最後の長い坂の途中（2026-12-27：浮き島から移動、本人の提案） */
-  var goldBadge=null;
 
   /* ---------- 通常モグラ15匹（本線沿いの地面のみ。上ルートには置かない） ----------
      仕組み（近接出現・看板・吠え判定）は共通の土台。看板の文字だけ
@@ -578,7 +577,7 @@ function init(view){
     coyote=0; runTime=0; wheelRot=0;
     AU.state.collectCombo=0; AU.state.collectComboT=0;
     rings.length=0; barkPops.length=0;
-    mole={mode:'wait',t:0}; goldBadge=null;
+    mole={mode:'wait',t:0};
     boss=freshBoss(); barrels=[]; goalSpawned=false; goalX=0;
     reflectLearned=false; guideBlinkT=0;
     var barkBtn0=el('btnBark'); if(barkBtn0) barkBtn0.classList.remove('pressed');
@@ -1045,11 +1044,6 @@ function init(view){
       badgeCount++; sfxCollect(); AU.state.collectCombo++; AU.state.collectComboT=1.2; updateHUD();
       burst(db.x,db.y,8,'#ffd94d',110);
     });
-    if(goldBadge) checkBadgesByAzuki([goldBadge], function(gb){
-      goldTaken=true; badgeCount++; sfxGold(); updateHUD();
-      burst(gb.x,gb.y,16,'#ffe94d',160);
-      popup(gb.x,gb.y-40,AZUKI.TEXT.GOLD,'#ffd76a',19);
-    });
 
     /* ハート取得：共通仕様（AZUKI.collectHeart）。満タンでも触れたら
        取った扱いで消える（回復はしない）。取得音は満タンでも鳴らす
@@ -1071,16 +1065,23 @@ function init(view){
       }
     }
 
-    /* 金モグラ：本線を通りかかると自動で顔を出す（ステージ4固有の例外方式） */
-    if(mole.mode==='wait'&&p.grounded&&p.x>MOLE_X-260){
-      mole.mode='rise'; mole.t=0; sfxSurprise();
+    /* 金モグラ：隠れていて、クラクションの波紋が届くと顔を出す。
+       出た時点で取得扱いになる（ステージ4固有方式。車が速いので、
+       出す→当てる→拾うの手間は省く。2026-12-27本人の決定）。
+       波紋の当たり判定は共通モグラと同じ式（中心距離 < 波紋半径+30） */
+    if(mole.mode==='wait'){
+      var gBaseY=mainYAt(MOLE_X);
+      for(var gi=0;gi<rings.length;gi++){
+        var gr=rings[gi];
+        var gdx=MOLE_X-gr.x, gdy=(gBaseY+AZUKI.MOLE.HIT_Y_OFF)-gr.y;
+        if(Math.sqrt(gdx*gdx+gdy*gdy)<gr.r+AZUKI.BARK.HIT_PAD){ mole.mode='rise'; mole.t=0; sfxSurprise(); break; }
+      }
     } else if(mole.mode==='rise'){
       mole.t+=dt;
       if(mole.t>=0.45){
         mole.mode='show'; mole.t=0;
-        goldBadge={x:MOLE_X,y:Math.round(mainYAt(MOLE_X)-46),taken:false}; /* 落下物はモグラの真上（共通仕様） */
-        sfxGold();
-        burst(MOLE_X,mainYAt(MOLE_X)-60,10,'#ffe94d',120);
+        goldTaken=true; badgeCount++; sfxGold(); updateHUD();
+        burst(MOLE_X,mainYAt(MOLE_X)-60,16,'#ffe94d',160);
         popup(MOLE_X,Math.round(mainYAt(MOLE_X))-120,AZUKI.TEXT.GOLD_MOLE,'#ffd76a',19);
       }
     } else if(mole.mode==='show'){
@@ -1435,7 +1436,6 @@ function init(view){
     drawTrack();
     for(var i=0;i<badges.length;i++) if(!badges[i].taken) drawBadge(badges[i],now);
     for(var j=0;j<dropBadges.length;j++) if(!dropBadges[j].taken) drawBadge(dropBadges[j],now);
-    if(goldBadge&&!goldBadge.taken) drawBadge(goldBadge,now);
     drawHearts(now);
     drawNormalMoles(now);
     drawMole(now);
