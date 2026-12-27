@@ -579,7 +579,10 @@ function init(view){
     AZUKI.followCameraX(cam, player, dt, WORLD_W, VW, {anchor:0.40});
     var camTargetY=groundBaseAt(player.x+player.w/2)-VH*0.60;
     camTargetY=Math.max(-640, Math.min(0, camTargetY));
-    cam.y+=(camTargetY-cam.y)*Math.min(1, dt*3.0);
+    var camStepY=(camTargetY-cam.y)*Math.min(1, dt*3.0);
+    var camMaxStepY=260*dt; /* 縦の移動は最大260px/秒。目標が切り替わっても一気に動かない */
+    if(camStepY>camMaxStepY) camStepY=camMaxStepY; else if(camStepY<-camMaxStepY) camStepY=-camMaxStepY;
+    cam.y+=camStepY;
   }
   function updateFx(dt){
     AZUKI.updateFxCore(dt);
