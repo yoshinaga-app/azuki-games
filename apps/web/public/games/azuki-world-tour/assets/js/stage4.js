@@ -209,11 +209,12 @@ function init(view){
      ジャンプで渡れる（全切れ目をシミュレーションで確認済み）。 */
   /* 切れ目の位置（セグメントの区切り）は従来のまま。高さだけを
      ジェットコースター型に組み替えた（2026-12-27） */
-  var MAIN_PTS=[[0,80],[420,70],[800,300],[1150,430],[1310,520],[1700,980],[2300,1120],[2900,990],
-    [3500,1120],[4000,1200],[4170,1300],[4700,1180],[5300,1080],[5900,1750],[6500,1900],[6900,1790],
-    [7450,1720],[7630,1800],[8100,1980],[8600,2060],[9200,1930],[9800,1860],[10400,2010],[10980,1950],
-    [11180,2030],[11500,2040],[11680,2010],[12300,1830],[12900,1760],[13200,1840],[13440,1930],[14000,2280],
-    [14550,2210],[14710,2180],[15300,2260],[16200,2260]];
+  var MAIN_PTS=[[0,200],[500,190],[950,500],[1130,640],[1750,510],[1930,530],[2500,430],[2950,455],
+    [3130,500],[3380,510],[3560,520],[3810,535],[3990,550],[4240,565],[4420,590],[4950,940],
+    [5150,870],[5700,855],[5900,780],[6450,765],[7000,950],[7180,980],[7900,650],[8300,690],
+    [8900,1020],[9060,1040],[9600,880],[9860,905],[10400,1130],[11020,1300],[11200,1260],[11500,1300],
+    [11800,1330],[12400,1150],[12580,1180],[13100,1330],[13640,1510],[14300,1750],[14480,1670],[15000,1650],
+    [16200,1630]];
   /* 上ルート：分岐1（谷の上を高く渡る）／分岐2（下ルートを跨ぐ立体交差。
      最高 y=55 で本線との高低差は最大430px超）／難所（切れ目3つを連続
      ジャンプで渡る短い足場の列。その先のご褒美台にハートと金モグラ）。
@@ -238,11 +239,12 @@ function init(view){
      傾きから目標速度を決め、滑らかに寄せる。空中は跳んだ時の速度を保つ */
   var BASE_SPEED=380;
   /* 減速する登りはこの2か所だけ（大きな落下の前の登り） */
-  var SLOW_CLIMBS=[[4170,5300],[11680,12900]];
+  var SLOW_CLIMBS=[[7180,7900]];
   function speedForSlope(s){
-    /* 登りでは平地の速度（1.0倍）までしか落とさない（2026-12-27変更：
-       登りの遅さが目立ったため）。下りは最大1.5倍 */
-    return BASE_SPEED*Math.max(1.0,Math.min(1.5,1+s*1.7));
+    /* 登りでは平地の速度（1.0倍）までしか落とさない。下りは最大
+       2.5倍まで伸びる（2026-12-27：まず極端に速くして、速すぎたら
+       下げる方針で上限を大きく上げた） */
+    return BASE_SPEED*Math.max(1.0,Math.min(2.5,1+s*2.2));
   }
   function slopeAt(pts,x){ return (profAt(pts,x+12)-profAt(pts,x-12))/24; }
   /* セグメント上の x における線路の高さ（両端の線形補間） */
@@ -291,8 +293,9 @@ function init(view){
   /* ---------- コース定義 ---------- */
   /* 線路セグメント {x0,x1,top}。切れ目はセグメント間の空白（140〜240px） */
   var BOSS_TRACK_X=16200; /* ボス区間のループ線路が始まる x（橋を渡り切った陸側） */
-  var MAIN_SEGS=[[0,1150],[1310,4000],[4170,7450],[7630,10980],[11180,11500],[11680,13200],[13440,14550],[14710,15300],
-    [15300,16200]]; /* 16200 から先はボス区間のループ線路（下記 BOSS_CHUNKS を動的生成）。
+  var MAIN_SEGS=[[0,950],[1130,1750],[1930,2950],[3130,3380],[3560,3810],[3990,4240],[4420,4950],
+    [5150,5700],[5900,7000],[7180,8900],[9060,9600],[9860,10400],[11020,12400],[12580,13100],
+    [13640,16200]]; /* 16200 から先はボス区間のループ線路（下記 BOSS_CHUNKS を動的生成）。
     金門橋の切れ目（11500-11680／13200-13440／14550-14710）は従来のまま。
     本線の切れ目（4000-4170／7450-7630）は合流点から十分離してあり、
     合流の勢いでジャンプしても切れ目の手前に着地できる */
@@ -321,6 +324,12 @@ function init(view){
   }
   buildSegs(MAIN_SEGS,MAIN_PTS,mainYAt,false);
   buildSegs(UP_SEGS,UP_PTS,upYAt,true);
+  /* 切れ目の中の小片2つ（大きな切れ目の真ん中の浮き島と、斜めの小片。
+     高さは本線プロファイルの延長線上に置く）と、本線のすぐ上に
+     並行する線路（跳べば届く距離。乗っても乗らなくても進める） */
+  SEGS.push({x0:10660,x1:10820,y0:mainYAt(10660),y1:mainYAt(10820),upper:false});
+  SEGS.push({x0:13300,x1:13460,y0:mainYAt(13300),y1:mainYAt(13460),upper:false});
+  SEGS.push({x0:11100,x1:11700,y0:mainYAt(11100)-150,y1:mainYAt(11700)-150,upper:true});
 
   /* ---------- ボス区間のループ線路（項目12） ----------
      切れ目を含む適度な長さの塊を3種類用意し、ペリカン撃破まで
@@ -377,30 +386,23 @@ function init(view){
   }
   var LY=function(x){ return mainYAt(x)-46; };
   var MT=function(x){ return mainYAt(x); };
-  /* 新コースに沿って置き直した。分岐区間は上・下とも同数（6個ずつ）にし、
-     難所区間は本線8個／上ルート17個（足場上6＋弧6＋ご褒美台5）。
-     ルート配分の最終決定は後日のため、偏りはこの程度に抑えてある */
-  bLine(420,660,60,LY);
-  bLine(1400,1520,60,LY);
-  bLine(2010,3160,230,LY);
-  bLine(12400,13100,140,LY);   /* 旧分岐1の上ルート分を本線へ移設 */
-  bLine(3620,3800,60,LY);
-  bLine(4180,4450,90,LY);
-  bLine(5000,6500,300,LY);
-  bLine(10460,10940,96,LY);    /* 旧分岐2の上ルート分を本線へ移設 */
-  bLine(6950,7175,75,LY);
-  bLine(7700,10080,340,LY);                            /* 難所区間の本線 */
-  /* 本線の切れ目（序盤3つ＋金門橋3つ）の弧バッジ。切れ目10980-11180には置かない */
-  [[1150,1310],[4000,4170],[7450,7630],[11500,11680],[13200,13440],[14550,14710]]
+  var UY=function(x){ return mainYAt(x)-196; }; /* 並行の上の線路用（線路-150、さらに上に46） */
+  /* トレースした新コースに沿って配置（配置93個） */
+  bLine(120,420,150,LY); bLine(560,920,90,LY); bLine(1200,1600,133,LY);
+  bLine(2000,2400,133,LY); bLine(2560,2880,106,LY);
+  bLine(3180,3330,150,LY); bLine(3610,3760,150,LY); bLine(4040,4190,150,LY);
+  bLine(4480,4900,140,LY); bLine(5200,5560,120,LY); bLine(5960,6400,146,LY);
+  bLine(6500,6950,112,LY); bLine(7240,7840,150,LY); bLine(8360,8840,160,LY);
+  bLine(9120,9540,140,LY); bLine(9920,10360,146,LY);
+  bLine(11060,11760,233,LY); bLine(11160,11640,120,UY);
+  bLine(11860,12360,166,LY); bLine(12640,13040,133,LY);
+  bLine(13700,14240,180,LY); bLine(14540,14960,140,LY);
+  /* 切れ目の弧バッジ（段差を跳び上がる所と斜めの小片の所） */
+  [[1750,1930],[4950,5150],[5700,5900],[13100,13640]]
     .forEach(function(g){ bArc(g[0],g[1],MT,2,MAIN_PTS); });
-  /* 旧難所の上ルート分（17個）を本線の空き区間へ移設 */
-  bLine(14800,15200,80,LY);
-  bLine(5900,6400,100,LY);
-  bLine(15400,15880,120,LY);
-  bLine(11240,11420,60,LY); bLine(12020,12200,60,LY); bLine(13820,14000,60,LY);
   /* 金モグラ（本線沿い。落とす金の缶バッジが周囲の配置バッジと
      重ならない位置） */
-  var MOLE_X=10350;
+  var MOLE_X=10720; /* 大きな切れ目の中の浮き島の上 */
   var goldBadge=null;
 
   /* ---------- 通常モグラ6匹（本線沿いの地面のみ。上ルートには置かない） ----------
@@ -412,7 +414,7 @@ function init(view){
      届く範囲は車速対応で最大概ね360px相当。
      出ている間に輪が届くと驚いて缶バッジを1個、真上に落とす。
      位置は切れ目・橋の塔・バッジのラインと重ならない場所を選んだ */
-  var MOLE_XS=[1000,2550,4620,6750,9200,12500];
+  var MOLE_XS=[1500,2700,4650,6700,9300,12100];
   var moles=[];
   MOLE_XS.forEach(function(x){ moles.push({x:x,baseY:Math.round(mainYAt(x)),found:false,up:0,revealed:true,signText:'HONK!'}); });
   var dropBadges=[]; /* モグラが落とした缶バッジ（その場で拾える） */
@@ -423,7 +425,10 @@ function init(view){
      上ルートの先のご褒美台（x=9980、upper:true で高さは上ルート基準。
      本線からは高さが離れていて届かない）。満タン時は共通仕様で、
      触れたら取った扱いで消えるが回復はしない */
-  var heartPickups=[{x:3550,taken:false},{x:9980,taken:false}];
+  var heartPickups=[{x:3700,taken:false},{x:12850,taken:false}];
+  /* 線路の上の障害物の樽（DKCの倒れたトロッコ相当）。跳んで避ける。
+     当たると樽が壊れてライフ-1（共通のダメージ・無敵2秒） */
+  var OBSTACLES=[{x:12300,broken:false},{x:13900,broken:false},{x:14150,broken:false}];
 
   /* ---------- ゲーム状態 ---------- */
   var state='title'; /* title | play | pause | bossintro | clear | over */
@@ -523,7 +528,7 @@ function init(view){
     /* w:0／face:1 は共通部品（モグラ出現・カメラ・吠え）が中心座標と
        向きを参照するためのもの。車は x を中心として扱う */
     player={x:140,w:0,face:1,bottom:mainYAt(140),vy:0,grounded:true,levelTop:mainYAt(140),upper:false,tilt:0,slope:0};
-    cam.x=0; cam.y=Math.max(-420,Math.min(2100,player.bottom-VH*0.60));
+    cam.x=0; cam.y=Math.max(-300,Math.min(1560,player.bottom-VH*0.60));
     curSpeed=BASE_SPEED;
     livesState.lives=AZUKI.LIFE.START; AZUKI.resetDamage(dmgState);
     badgeCount=0; goldTaken=false; falls=0; playTime=0; moleCount=0;
@@ -542,6 +547,7 @@ function init(view){
     dropBadges=[];
     badges.forEach(function(b){ b.taken=false; });
     heartPickups.forEach(function(h){ h.taken=false; });
+    OBSTACLES.forEach(function(o){ o.broken=false; });
     particles.length=0; popups.length=0;
     updateHUD();
   }
@@ -910,7 +916,7 @@ function init(view){
           if(p.x>=SLOW_CLIMBS[sz][0]&&p.x<=SLOW_CLIMBS[sz][1]){ spdT=Math.min(spdT,BASE_SPEED*0.85); break; }
         }
       }
-      var spdR=(spdT>curSpeed)?3.2:0.9;
+      var spdR=(spdT>curSpeed)?3.2:1.8;
       curSpeed+=(spdT-curSpeed)*Math.min(1,dt*spdR);
     }
     var prevX=p.x;
@@ -1029,6 +1035,15 @@ function init(view){
       if(mole.t>1.6) mole.mode='gone';
     }
 
+    /* 線路の上の障害物の樽との当たり */
+    for(var oi=0;oi<OBSTACLES.length;oi++){
+      var ob=OBSTACLES[oi];
+      if(ob.broken) continue;
+      if(Math.abs(p.x-ob.x)<56&&p.bottom>mainYAt(ob.x)-52){
+        if(dmgState.invuln<=0){ ob.broken=true; hitPlayerByBarrel(ob); if(state!=='play') return; }
+      }
+    }
+
     /* 中ボス戦（開始判定・ペリカン・樽） */
     updateBoss(dt);
     if(state!=='play') return;
@@ -1041,7 +1056,7 @@ function init(view){
        範囲-520〜1010）を共通の縦カメラ部品へ渡す */
     camProxy.x=p.x; camProxy.y=p.bottom; camProxy.vy=p.vy;
     AZUKI.followCameraXY(cam, camProxy, dt, {w:WORLD_W,h:VH}, {w:VW,h:VH},
-      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-420, maxY:2100});
+      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-300, maxY:1560});
 
     updateFx(dt);
   }
@@ -1243,6 +1258,24 @@ function init(view){
     });
   }
 
+  /* 線路の上の障害物の樽 */
+  function drawObstacles(){
+    var bim=IMG['barrel'];
+    for(var i=0;i<OBSTACLES.length;i++){
+      var o=OBSTACLES[i];
+      if(o.broken) continue;
+      var sx=o.x-cam.x;
+      if(sx<-50||sx>VW+50) continue;
+      var cy=mainYAt(o.x)-19;
+      if(bim&&bim.naturalWidth){
+        ctx.drawImage(bim,Math.round(sx)-20,Math.round(cy)-29,40,48);
+      } else {
+        ctx.fillStyle='#a06a32';
+        ctx.fillRect(Math.round(sx)-17,Math.round(cy)-18,34,36);
+      }
+    }
+  }
+
   /* 樽（転がってくる／跳ね返されて飛ぶ） */
   function drawBarrels(){
     for(var i=0;i<barrels.length;i++){
@@ -1381,6 +1414,7 @@ function init(view){
     drawNormalMoles(now);
     drawMole(now);
     drawGoal();
+    drawObstacles();
     drawBarrels();
     drawPelican(now);
     drawCar(now);
