@@ -190,7 +190,7 @@ function init(view){
      消えているようケーブル端より後ろ（15900）に置く。ゴールは
      ペリカン撃破後に動的に出現する（goalSpawned/goalX）。ボス区間の
      線路はループ型に動的生成するため、ワールド長は実質無制限として扱う */
-  var BOSS_START_X=15900;
+  var BOSS_START_X=30400;
   var MAIN_Y=436, UP_Y=306;
 
   /* ---------- コースの高低差（ジェットコースター級）プロファイル ----------
@@ -203,7 +203,11 @@ function init(view){
      深い切れ目→大きな切れ目（真ん中に浮き島、金モグラはその上）→
      でこぼこ直線（すぐ上に並行の線路、跳べば乗れる）→登って穴→
      斜めの小片のある大きな切れ目→急な下り→高い
-     線路へ跳び上がってボス前へ。
+     線路へ跳び上がる。後半も本物の流れの続き：山と穴→斜めの小片の
+     大きな切れ目→穴2つ→でこぼこ直線と2本目の並行線路→深い切れ目
+     の先の上下2択→山と穴→線路の終わりから下の線路へ落下→穴と
+     小さい山→小さい穴3連→斜めの小片の切れ目→小片2つの大きな
+     切れ目→下り坂→小さい穴4連→ボス前へ。
      切れ目の両端はほぼ同じ高さにしてあり、その場所の速度でも従来の
      ジャンプで渡れる（全切れ目をシミュレーションで確認済み）。 */
   /* 切れ目の位置（セグメントの区切り）は従来のまま。高さだけを
@@ -212,8 +216,12 @@ function init(view){
     [3130,500],[3380,510],[3560,520],[3810,535],[3990,550],[4240,565],[4420,590],[4950,940],
     [5150,870],[5700,855],[5900,780],[6450,765],[7000,950],[7180,980],[7900,650],[8300,690],
     [8900,1020],[9060,1040],[9600,880],[9860,905],[10400,1130],[11020,1300],[11200,1260],[11500,1300],
-    [11800,1330],[12400,1150],[12580,1180],[13100,1330],[13640,1510],[14300,1750],[14480,1670],[15000,1650],
-    [16200,1630]];
+    [11800,1330],[12400,1150],[12580,1180],[13100,1330],[13640,1580],[14300,1750],[14480,1670],[15000,1650],
+    [15600,1540],[16200,1490],[16380,1520],[17000,1710],[17540,1920],[18000,1930],[18180,1950],[18600,1880],
+    [18780,1900],[19600,1830],[20800,1900],[21400,1720],[21580,1750],[22300,1690],[22460,1880],[23200,1990],
+    [23380,2010],[23900,1900],[24060,1925],[24300,1945],[24460,1965],[24700,1985],[24860,2005],[25400,2010],
+    [25940,2130],[26100,2140],[26800,1960],[27600,2050],[28200,2190],[28360,2200],[28760,2212],
+    [28910,2222],[29210,2237],[29360,2247],[29660,2262],[29810,2272],[30700,2272]];
   /* 上ルート：分岐1（谷の上を高く渡る）／分岐2（下ルートを跨ぐ立体交差。
      最高 y=55 で本線との高低差は最大430px超）／難所（切れ目3つを連続
      ジャンプで渡る短い足場の列。その先のご褒美台にハートと金モグラ）。
@@ -291,10 +299,13 @@ function init(view){
 
   /* ---------- コース定義 ---------- */
   /* 線路セグメント {x0,x1,top}。切れ目はセグメント間の空白（140〜240px） */
-  var BOSS_TRACK_X=16200; /* ボス区間のループ線路が始まる x（橋を渡り切った陸側） */
+  var BOSS_TRACK_X=30700; /* ボス区間のループ線路が始まる x（橋を渡り切った陸側） */
   var MAIN_SEGS=[[0,950],[1130,1750],[1930,2950],[3130,3380],[3560,3810],[3990,4240],[4420,4950],
     [5150,5700],[5900,7000],[7180,8900],[9060,9600],[9860,10400],[11020,12400],[12580,13100],
-    [13640,16200]]; /* 16200 から先はボス区間のループ線路（下記 BOSS_CHUNKS を動的生成）。
+    [13640,16200],[16380,17000],[17540,18000],[18180,18600],[18780,19600],[19850,21400],
+    [21580,22300],[22460,23200],[23380,23900],[24060,24300],[24460,24700],[24860,25400],
+    [25940,26800],[27600,28200],[28360,28760],[28910,29210],[29360,29660],
+    [29810,30700]]; /* ボス区間のループ線路（下記 BOSS_CHUNKS を動的生成）。
     金門橋の切れ目（11500-11680／13200-13440／14550-14710）は従来のまま。
     本線の切れ目（4000-4170／7450-7630）は合流点から十分離してあり、
     合流の勢いでジャンプしても切れ目の手前に着地できる */
@@ -323,12 +334,19 @@ function init(view){
   }
   buildSegs(MAIN_SEGS,MAIN_PTS,mainYAt,false);
   buildSegs(UP_SEGS,UP_PTS,upYAt,true);
-  /* 切れ目の中の小片2つ（大きな切れ目の真ん中の浮き島と、斜めの小片。
-     高さは本線プロファイルの延長線上に置く）と、本線のすぐ上に
-     並行する線路（跳べば届く距離。乗っても乗らなくても進める） */
+  /* 切れ目の中の小片（浮き島は本線プロファイルの延長線上、斜めの
+     小片は緩やかな傾きで置き、乗り移ってそのまま転がり落ちても
+     先の線路に届くようにしてある）と、本線のすぐ上に並行する線路
+     （跳べば届く距離。乗っても乗らなくても進める） */
   SEGS.push({x0:10660,x1:10820,y0:mainYAt(10660),y1:mainYAt(10820),upper:false});
-  SEGS.push({x0:13300,x1:13460,y0:mainYAt(13300),y1:mainYAt(13460),upper:false});
+  SEGS.push({x0:13300,x1:13460,y0:mainYAt(13300),y1:mainYAt(13300)+20,upper:false});
   SEGS.push({x0:11100,x1:11700,y0:mainYAt(11100)-150,y1:mainYAt(11700)-150,upper:true});
+  SEGS.push({x0:17200,x1:17360,y0:mainYAt(17200),y1:mainYAt(17200)+20,upper:false});
+  SEGS.push({x0:18900,x1:19500,y0:mainYAt(18900)-150,y1:mainYAt(19500)-150,upper:true});
+  SEGS.push({x0:19800,x1:20350,y0:mainYAt(19800)-140,y1:mainYAt(20350)-140,upper:true});
+  SEGS.push({x0:25580,x1:25860,y0:mainYAt(25580),y1:mainYAt(25580)+20,upper:false});
+  SEGS.push({x0:27050,x1:27200,y0:mainYAt(27050),y1:mainYAt(27200),upper:false});
+  SEGS.push({x0:27350,x1:27595,y0:mainYAt(27350),y1:mainYAt(27595),upper:false});
 
   /* ---------- ボス区間のループ線路（項目12） ----------
      切れ目を含む適度な長さの塊を3種類用意し、ペリカン撃破まで
@@ -355,7 +373,7 @@ function init(view){
       var ch=BOSS_CHUNKS[bossChunkIdx%BOSS_CHUNKS.length]; bossChunkIdx++;
       for(var i=0;i<ch.segs.length;i++){
         SEGS.push({x0:bossTrackEnd+ch.segs[i][0],x1:bossTrackEnd+ch.segs[i][1],
-                   y0:mainYAt(16200),y1:mainYAt(16200),upper:false,gen:true});
+                   y0:mainYAt(BOSS_TRACK_X),y1:mainYAt(BOSS_TRACK_X),upper:false,gen:true});
       }
       bossTrackEnd+=ch.len;
     }
@@ -363,7 +381,7 @@ function init(view){
   function finishBossTrack(){
     /* 撃破後：ループ生成を止め、ゴールの先まで届く直線をつなぐ */
     bossTrackDone=true;
-    SEGS.push({x0:bossTrackEnd,x1:bossTrackEnd+2400,y0:mainYAt(16200),y1:mainYAt(16200),upper:false,gen:true});
+    SEGS.push({x0:bossTrackEnd,x1:bossTrackEnd+2400,y0:mainYAt(BOSS_TRACK_X),y1:mainYAt(BOSS_TRACK_X),upper:false,gen:true});
     bossTrackEnd+=2400;
   }
   /* ---------- 缶バッジ配置（配置93個。内訳は配置93＋通常モグラ落下6
@@ -387,18 +405,20 @@ function init(view){
   var MT=function(x){ return mainYAt(x); };
   var UY=function(x){ return mainYAt(x)-196; }; /* 並行の上の線路用（線路-150、さらに上に46） */
   /* トレースした新コースに沿って配置（配置93個） */
-  bLine(120,420,150,LY); bLine(560,920,90,LY); bLine(1200,1600,133,LY);
-  bLine(2000,2400,133,LY); bLine(2560,2880,106,LY);
+  bLine(120,420,150,LY); bLine(560,920,90,LY); bLine(2560,2880,106,LY);
   bLine(3180,3330,150,LY); bLine(3610,3760,150,LY); bLine(4040,4190,150,LY);
-  bLine(4480,4900,140,LY); bLine(5200,5560,120,LY); bLine(5960,6400,146,LY);
-  bLine(6500,6950,112,LY); bLine(7240,7840,150,LY); bLine(8360,8840,160,LY);
-  bLine(9120,9540,140,LY); bLine(9920,10360,146,LY);
-  bLine(11060,11760,233,LY); bLine(11160,11640,120,UY);
+  bLine(4480,4900,140,LY); bLine(5200,5560,120,LY);
+  bLine(6500,6950,150,LY); bLine(7240,7840,200,LY);
+  bLine(9120,9540,140,LY);
+  bLine(11060,11760,233,LY); bLine(11160,11640,160,UY);
   bLine(11860,12360,166,LY); bLine(12640,13040,133,LY);
   bLine(13700,14240,180,LY); bLine(14540,14960,140,LY);
   /* 切れ目の弧バッジ（段差を跳び上がる所と斜めの小片の所） */
-  [[1750,1930],[4950,5150],[5700,5900],[13100,13640]]
+  [[1750,1930],[4950,5150],[5700,5900],[13100,13640],[25400,25940],[26800,27600]]
     .forEach(function(g){ bArc(g[0],g[1],MT,2,MAIN_PTS); });
+  /* 後半の配置 */
+  bLine(15700,16100,200,LY); bLine(16450,16900,150,LY); bLine(17600,17950,350,LY);
+  bLine(18840,19540,233,LY); bLine(18960,19440,160,UY); bLine(26500,26750,250,LY);
   /* 金モグラ（本線沿い。落とす金の缶バッジが周囲の配置バッジと
      重ならない位置） */
   var MOLE_X=10720; /* 大きな切れ目の中の浮き島の上 */
@@ -413,7 +433,7 @@ function init(view){
      届く範囲は車速対応で最大概ね360px相当。
      出ている間に輪が届くと驚いて缶バッジを1個、真上に落とす。
      位置は切れ目・橋の塔・バッジのラインと重ならない場所を選んだ */
-  var MOLE_XS=[1500,2700,4650,6700,9300,12100];
+  var MOLE_XS=[1500,2700,4650,6700,19100,27900];
   var moles=[];
   MOLE_XS.forEach(function(x){ moles.push({x:x,baseY:Math.round(mainYAt(x)),found:false,up:0,revealed:true,signText:'HONK!'}); });
   var dropBadges=[]; /* モグラが落とした缶バッジ（その場で拾える） */
@@ -424,7 +444,7 @@ function init(view){
      上ルートの先のご褒美台（x=9980、upper:true で高さは上ルート基準。
      本線からは高さが離れていて届かない）。満タン時は共通仕様で、
      触れたら取った扱いで消えるが回復はしない */
-  var heartPickups=[{x:3700,taken:false},{x:12850,taken:false}];
+  var heartPickups=[{x:3700,taken:false},{x:24180,taken:false}];
 
   /* ---------- ゲーム状態 ---------- */
   var state='title'; /* title | play | pause | bossintro | clear | over */
@@ -524,7 +544,7 @@ function init(view){
     /* w:0／face:1 は共通部品（モグラ出現・カメラ・吠え）が中心座標と
        向きを参照するためのもの。車は x を中心として扱う */
     player={x:140,w:0,face:1,bottom:mainYAt(140),vy:0,grounded:true,levelTop:mainYAt(140),upper:false,tilt:0,slope:0};
-    cam.x=0; cam.y=Math.max(-300,Math.min(1560,player.bottom-VH*0.60));
+    cam.x=0; cam.y=Math.max(-300,Math.min(2000,player.bottom-VH*0.60));
     curSpeed=BASE_SPEED;
     livesState.lives=AZUKI.LIFE.START; AZUKI.resetDamage(dmgState);
     badgeCount=0; goldTaken=false; falls=0; playTime=0; moleCount=0;
@@ -1042,7 +1062,7 @@ function init(view){
        範囲-520〜1010）を共通の縦カメラ部品へ渡す */
     camProxy.x=p.x; camProxy.y=p.bottom; camProxy.vy=p.vy;
     AZUKI.followCameraXY(cam, camProxy, dt, {w:WORLD_W,h:VH}, {w:VW,h:VH},
-      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-300, maxY:1560});
+      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-300, maxY:2000});
 
     updateFx(dt);
   }
@@ -1069,9 +1089,9 @@ function init(view){
      ================================================================ */
   function hash(n){ var x=Math.sin(n*127.1)*43758.5453; return x-Math.floor(x); }
   function zoneAt(wx){
-    if(wx<3800) return 0;         /* パームツリーの街並み */
-    if(wx<7700) return 1;         /* ハリウッドの丘 */
-    if(wx<11200) return 2;        /* サンタモニカ */
+    if(wx<7600) return 0;         /* パームツリーの街並み */
+    if(wx<15400) return 1;         /* ハリウッドの丘 */
+    if(wx<22400) return 2;        /* サンタモニカ */
     return 3;                     /* 金門橋 */
   }
   /* 背景は本番素材5枚（街並み／ハリウッド／桟橋／橋の海／ボス戦の橋）。
@@ -1090,10 +1110,10 @@ function init(view){
   function drawBackground(){
     ctx.fillStyle='#8fc7ef'; ctx.fillRect(0,0,VW,VH);
     var camCx=cam.x+VW/2;
-    var tHolly=smooth01((camCx-3800)/1200);  /* 街並み→ハリウッド */
-    var tPier=smooth01((camCx-7700)/1200);   /* ハリウッド→桟橋 */
-    var tBay=smooth01((camCx-11200)/1200);   /* 桟橋→橋の海 */
-    var tBoss=smooth01((camCx-15900)/1400);  /* 橋の海→ボス戦の橋 */
+    var tHolly=smooth01((camCx-7600)/1200);  /* 街並み→ハリウッド */
+    var tPier=smooth01((camCx-15400)/1200);   /* ハリウッド→桟橋 */
+    var tBay=smooth01((camCx-22400)/1200);   /* 桟橋→橋の海 */
+    var tBoss=smooth01((camCx-30400)/1400);  /* 橋の海→ボス戦の橋 */
     drawBgLayer(IMG['bg-city'],1);
     drawBgLayer(IMG['bg-hollywood'],tHolly);
     drawBgLayer(IMG['bg-pier'],tPier);
