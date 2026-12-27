@@ -478,17 +478,18 @@ function init(view){
     return null;
   }
   /* ---------- 缶バッジの取得判定（あずきの描画範囲に合わせる） ----------
-     drawCar は「車に乗るあずき」の一体イラスト（200×96）を、
-     中心＝player.x、タイヤの下端＝player.bottom+8 で描く。判定の
-     矩形は、その絵の中であずきが描かれている範囲（絵の中の
-     x 48〜132／y 0〜64）に合わせる。バッジは、その矩形とバッジの
-     円（通常r14／金r17、drawBadge と同じ）が重なった時に取得する。
+     drawCar は「車に乗るあずき」の一体イラスト（元素材200×96を
+     150×72に縮小）を、中心＝player.x、タイヤの下端＝
+     player.bottom+8 で描く。判定の矩形は、その絵の中であずきが
+     描かれている範囲（元素材の x 48〜132／y 0〜64 を縮小した
+     範囲）に合わせる。バッジは、その矩形とバッジの円（通常r14／
+     金r17、drawBadge と同じ）が重なった時に取得する。
      車体の傾き・上下のバウンスは判定に含めない */
-  /* バッジ判定の矩形は、車に乗るあずきの一体イラスト（200×96）の中で
-     あずきが描かれている範囲に合わせる（絵の中の x 48〜132／y 0〜64。
+  /* バッジ判定の矩形は、車に乗るあずきの一体イラストの中で
+     あずきが描かれている範囲に合わせる（150×72表示での範囲。
      絵は中心＝p.x、タイヤの下端＝p.bottom+8 で描く） */
   function azukiDrawRect(p){
-    return {x0:p.x-52, x1:p.x+32, y0:p.bottom-88, y1:p.bottom-24};
+    return {x0:p.x-39, x1:p.x+24, y0:p.bottom-64, y1:p.bottom-16};
   }
   function checkBadgesByAzuki(items, onCollect){
     if(!player) return;
@@ -1513,14 +1514,15 @@ function init(view){
     /* 影 */
     ctx.fillStyle='rgba(60,35,10,.28)';
     ctx.beginPath(); ctx.ellipse(0,5,58,7,0,0,6.2832); ctx.fill();
-    /* 車に乗るあずき（車と一体のイラスト1枚、200×96）。
-       中心＝p.x、タイヤの下端＝p.bottom+8 になる位置に描く。
+    /* 車に乗るあずき（車と一体のイラスト1枚）。元の素材は200×96
+       だが、元の車（幅130）の見た目に寄せて 150×72 で描く。
+       中心＝p.x、タイヤの下端＝p.bottom+8 になる位置。
        影・傾き・上下の揺れは従来通りで、走行感はこの後の風切り線と
        背景・地面の流れで出す */
     var cim=IMG['car-azuki'];
     if(cim&&cim.naturalWidth){
       ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(cim,Math.round(-100),Math.round(-88),200,96);
+      ctx.drawImage(cim,Math.round(-75),Math.round(-64),150,72);
     }
     ctx.restore();
     /* スピード感の風切り線（走行中のみ） */
