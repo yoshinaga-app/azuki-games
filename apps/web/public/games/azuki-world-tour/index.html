@@ -23,6 +23,7 @@
     box-shadow:0 18px 60px rgba(0,0,0,.6),0 0 0 2px rgba(217,169,79,.4)}
   body[data-stage="1"] #stage{background:#9fd3e8}
   body[data-stage="4"] #stage{background:#f7c873}
+  body[data-stage="5"] #stage{background:#8a6a9e}
   canvas{display:block;width:100%;height:100%}
   .stage-view{position:absolute;inset:0}
   [hidden]{display:none!important}
@@ -272,6 +273,11 @@
             <span class="sb-name">カリフォルニア</span>
             <span class="sb-sub"><span class="sb-en">CALIFORNIA</span><span class="sb-item"> ・ 缶バッジ ×100</span></span>
           </button>
+          <button type="button" class="stage-btn" data-stage-btn="5">
+            <span class="sb-num">STAGE 5</span>
+            <span class="sb-name">パリ</span>
+            <span class="sb-sub"><span class="sb-en">PARIS</span><span class="sb-item"> ・ マカロン ×100</span></span>
+          </button>
         </div>
         <div class="control-switch">
           <div class="cs-label">CONTROL</div>
@@ -297,13 +303,14 @@
 <script src="assets/js/stage2.js"></script>
 <script src="assets/js/stage3.js"></script>
 <script src="assets/js/stage4.js"></script>
+<script src="assets/js/stage5.js"></script>
 <script>
 (function(){
   "use strict";
   var stageEl=document.getElementById('stage');
   var selectView=document.getElementById('selectView');
   var views={}, current=0;
-  [1,2,3,4].forEach(function(n){
+  [1,2,3,4,5].forEach(function(n){
     var v=document.createElement('div');
     v.className='stage-view'; v.id='view'+n; v.hidden=true;
     stageEl.appendChild(v); views[n]=v;
@@ -331,7 +338,7 @@
      ボタンは常にこのステージ選択画面へ直接戻す */
   var loadingView=document.getElementById('loadingView');
   var loadingStageName=document.getElementById('loadingStageName');
-  var STAGE_LABELS={1:'STAGE 1 ・ 日本',2:'STAGE 2 ・ 香港',3:'STAGE 3 ・ ハワイ',4:'STAGE 4 ・ カリフォルニア'};
+  var STAGE_LABELS={1:'STAGE 1 ・ 日本',2:'STAGE 2 ・ 香港',3:'STAGE 3 ・ ハワイ',4:'STAGE 4 ・ カリフォルニア',5:'STAGE 5 ・ パリ'};
   function showLoading(n){
     loadingStageName.textContent=STAGE_LABELS[n]||'';
     loadingView.hidden=false;
@@ -356,7 +363,7 @@
       var nb=document.createElement('button');
       nb.type='button'; nb.className='start-btn'; nb.setAttribute('data-next-stage','1');
       nb.textContent='次のステージへ';
-      nb.addEventListener('click',function(){ if(n<4) enterStage(n+1); else goSelect(); });
+      nb.addEventListener('click',function(){ if(n<5) enterStage(n+1); else goSelect(); });
       var ab=col.querySelector('#againBtn');
       if(ab) col.insertBefore(nb,ab); else col.appendChild(nb);
     }
@@ -374,7 +381,7 @@
     current=n;
     selectView.hidden=true;
     showLoading(n);
-    [1,2,3,4].forEach(function(k){ views[k].hidden=(k!==n); });
+    [1,2,3,4,5].forEach(function(k){ views[k].hidden=(k!==n); });
     document.body.setAttribute('data-stage',String(n));
     st.activate(views[n]);
     AZUKI._setHintEl(views[n].querySelector('#rotateHint'));
@@ -386,7 +393,7 @@
     stopAutoStart();
     hideLoading();
     if(current){ var st=AZUKI.getStage(current); if(st) st.deactivate(); current=0; }
-    [1,2,3,4].forEach(function(k){ views[k].hidden=true; });
+    [1,2,3,4,5].forEach(function(k){ views[k].hidden=true; });
     selectView.hidden=false;
     document.body.setAttribute('data-stage','0');
     syncSelectSwitch();
