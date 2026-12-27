@@ -126,9 +126,10 @@ function init(view){
 
   /* ================================================================
      あずきの世界一周 ステージ4（カリフォルニア）作り直し試作
-     トロッコ形式のベース確認版：車・線路・背景は全てプログラム描画の
-     仮の姿。あずきだけ既存ドット素材（azuki2系）を使う。
-     仕組み：スーパーカーで自動走行（380px/s）、操作はジャンプだけ。
+     背景（5枚）と「車に乗るあずき」は本番素材に差し替え済み
+     （2026-12-27）。線路・地面・橋はまだプログラム描画で、道路の
+     素材化は次の作業。
+     仕組み：車で自動走行（380px/s）、操作はジャンプだけ。
      物理値は共通の土台（AZUKI.PHYS：重力／ジャンプ初速／コヨーテ／
      ジャンプバッファ／落下上限）を参照する。
      舞台はカリフォルニア名所巡り：パームツリーの街並み→ハリウッド
@@ -150,9 +151,9 @@ function init(view){
      ハートは合計2個：本線の合流直後に1個、難所の上ルートの先の
      ご褒美台に1個（ライフ回復。共通仕様で満タンでも触れたら
      取った扱いで消えるが回復はしない。取得音は満タンでも鳴る）。
-     缶バッジの取得判定は、車に乗ったあずきの描画範囲（drawSpriteInCar
-     の描画位置・幅88px・現在のスプライトの高さ）に合わせた矩形＋
-     バッジの円との重なり判定（ステージ4固有）。
+     缶バッジの取得判定は、車に乗るあずきの一体イラストの中で
+     あずきが描かれている範囲に合わせた矩形＋バッジの円との
+     重なり判定（ステージ4固有）。
      クラクションは共通の吠えの仕組みに「名前・音・文字を差し替えた
      吠え」として乗せる：クールダウンは吠えと同じで、車の前方から
      金／クリーム色の二重波紋が広がり、モグラ判定は広がる輪との円形
@@ -247,9 +248,11 @@ function init(view){
 
   /* ---------- 画像（あずき系のみ実素材。読み込み・完了判定は共通の仕組み） ---------- */
   var IMG_FILES={
-    'azuki-idle':'assets/common/azuki-idle.png','azuki-jump':'assets/common/azuki-jump.png',
-    'azuki-fall':'assets/common/azuki-fall.png','mole':'assets/common/mole.png','mole-gold':'assets/common/mole-gold.png',
-    'heart':'assets/common/heart.png'
+    'mole':'assets/common/mole.png','mole-gold':'assets/common/mole-gold.png',
+    'heart':'assets/common/heart.png',
+    'bg-city':'assets/stage4/s4-bg-city.webp','bg-hollywood':'assets/stage4/s4-bg-hollywood.webp',
+    'bg-pier':'assets/stage4/s4-bg-pier.webp','bg-bay':'assets/stage4/s4-bg-bay.webp',
+    'bg-boss':'assets/stage4/s4-bg-boss.webp','car-azuki':'assets/stage4/s4-car-azuki-dot.png'
   };
   var imgGate=AZUKI.loadStageImages(IMG_FILES);
   var IMG=imgGate.IMG;
@@ -475,23 +478,17 @@ function init(view){
     return null;
   }
   /* ---------- 缶バッジの取得判定（あずきの描画範囲に合わせる） ----------
-     drawCar は drawSpriteInCar(aname,2,-16,88) であずきを描く：
-     車の中心＋2px を中心に幅88px、下端は車の底面（player.bottom）から
-     16px上。高さは車中スプライト3種（azuki-idle／azuki-jump／
-     azuki-fall）のうち最大のものを使う：ポーズ切替のたびに判定が
-     縮むと、接地ポーズの頭上に見えるバッジ（例：本線の切れ目
-     10980-11180を跳んで上ルートに着地した直後の弧バッジ）が
-     取れなくなるため。バッジは、その矩形とバッジの円（通常r14／
-     金r17、drawBadge と同じ）が重なった時に取得する。
+     drawCar は「車に乗るあずき」の一体イラスト（200×96）を、
+     中心＝player.x、タイヤの下端＝player.bottom+8 で描く。判定の
+     矩形は、その絵の中であずきが描かれている範囲（絵の中の
+     x 48〜132／y 0〜64）に合わせる。バッジは、その矩形とバッジの
+     円（通常r14／金r17、drawBadge と同じ）が重なった時に取得する。
      車体の傾き・上下のバウンスは判定に含めない */
+  /* バッジ判定の矩形は、車に乗るあずきの一体イラスト（200×96）の中で
+     あずきが描かれている範囲に合わせる（絵の中の x 48〜132／y 0〜64。
+     絵は中心＝p.x、タイヤの下端＝p.bottom+8 で描く） */
   function azukiDrawRect(p){
-    var w=88, h=0;
-    ['azuki-idle','azuki-jump','azuki-fall'].forEach(function(name){
-      var im=IMG[name];
-      if(im&&im.naturalWidth) h=Math.max(h, w*im.naturalHeight/im.naturalWidth);
-    });
-    if(!h) h=76;
-    return {x0:p.x+2-w/2, x1:p.x+2+w/2, y0:p.bottom-16-h, y1:p.bottom-16};
+    return {x0:p.x-52, x1:p.x+32, y0:p.bottom-88, y1:p.bottom-24};
   }
   function checkBadgesByAzuki(items, onCollect){
     if(!player) return;
@@ -1052,128 +1049,31 @@ function init(view){
     if(wx<11200) return 2;        /* サンタモニカ */
     return 3;                     /* 金門橋 */
   }
-  var SKY=[[ '#7ec8f7','#ffe3ae' ],[ '#86c9f5','#ffdf9e' ],[ '#79bdf2','#ffd9a3' ],[ '#8fc7ef','#ffe0b0' ]];
-
-  function drawSky(){
-    /* カメラ範囲にかかる区間ごとに空の色を敷く */
-    var x0=cam.x, x1=cam.x+VW;
-    var bounds=[0,3800,7700,11200,WORLD_W];
-    for(var z=0;z<4;z++){
-      var a=Math.max(x0,bounds[z]), b=Math.min(x1,bounds[z+1]);
-      if(b<=a) continue;
-      var g=ctx.createLinearGradient(0,0,0,VH);
-      g.addColorStop(0,SKY[z][0]); g.addColorStop(0.75,SKY[z][1]); g.addColorStop(1,SKY[z][1]);
-      ctx.fillStyle=g;
-      ctx.fillRect(Math.floor(a-x0),0,Math.ceil(b-a)+1,VH);
-    }
-    /* 太陽 */
-    var sunX=VW*0.78-cam.x*0.02%200, sunY=86;
-    ctx.fillStyle='rgba(255,236,170,.9)';
-    ctx.beginPath(); ctx.arc(sunX,sunY,34,0,6.2832); ctx.fill();
-    ctx.fillStyle='rgba(255,244,200,.35)';
-    ctx.beginPath(); ctx.arc(sunX,sunY,52,0,6.2832); ctx.fill();
-    /* 雲（遠景パララックス） */
-    ctx.fillStyle='rgba(255,255,255,.85)';
-    for(var i=0;i<14;i++){
-      var cx=((i*613+hash(i)*180)-cam.x*0.15)%(VW+260);
-      if(cx<-160) cx+=VW+260;
-      var cyy=44+hash(i+40)*110-cam.y*0.12, s=0.7+hash(i+80)*0.7;
-      ctx.beginPath();
-      ctx.ellipse(cx,cyy,44*s,15*s,0,0,6.2832);
-      ctx.ellipse(cx+30*s,cyy+4*s,32*s,12*s,0,0,6.2832);
-      ctx.ellipse(cx-32*s,cyy+5*s,28*s,11*s,0,0,6.2832);
-      ctx.fill();
-    }
+  /* 背景は本番素材5枚（街並み／ハリウッド／桟橋／橋の海／ボス戦の橋）。
+     ステージ3と同じ方式：比率を保ち高さ=VHで敷き、区間の境目は
+     カメラ中心の位置で次の絵を薄く重ねてフェードさせる */
+  function drawBgLayer(im,alpha){
+    if(!im||!im.naturalWidth||alpha<=0.001) return;
+    var dispW=VH*im.naturalWidth/im.naturalHeight;
+    var offX=cam.x*((dispW-VW)/(WORLD_W-VW));
+    ctx.save(); ctx.globalAlpha=Math.min(1,alpha);
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(im,-offX,0,dispW,VH);
+    ctx.restore(); ctx.imageSmoothingEnabled=false;
   }
-
-  /* 遠景（パララックス0.35）：区間ごとの名所シルエット */
-  function drawFar(){
-    var f=0.35, off=cam.x*f;
-    /* ハリウッドの丘とサイン（区間2の間ずっと見える位置に配置） */
-    var hillFx=2350; /* 遠景座標：cam.x 3800〜7700 で画面内 */
-    var hx=hillFx-off;
-    if(hx>-900&&hx<VW+300){
-      ctx.fillStyle='#b99b62';
-      ctx.beginPath();
-      ctx.moveTo(hx-520,VH); ctx.quadraticCurveTo(hx+60,196,hx+560,330);
-      ctx.quadraticCurveTo(hx+760,392,hx+900,VH); ctx.closePath(); ctx.fill();
-      ctx.fillStyle='#cbb27a';
-      ctx.beginPath();
-      ctx.moveTo(hx-520,VH); ctx.quadraticCurveTo(hx+60,196,hx+560,330);
-      ctx.quadraticCurveTo(hx+700,380,hx+820,VH); ctx.closePath(); ctx.fill();
-      /* HOLLYWOOD の白文字 */
-      ctx.save();
-      ctx.translate(hx+96,268); ctx.rotate(-0.055);
-      ctx.font='800 44px "M PLUS Rounded 1c",sans-serif';
-      ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillStyle='#ffffff';
-      ctx.shadowColor='rgba(90,60,10,.35)'; ctx.shadowBlur=3; ctx.shadowOffsetY=2;
-      ctx.fillText('HOLLYWOOD',0,0);
-      ctx.restore();
-    }
-    /* 街のビル群（区間1の遠景） */
-    ctx.fillStyle='rgba(120,130,170,.55)';
-    for(var i=0;i<10;i++){
-      var bx=i*210+hash(i+7)*60-off;
-      bx=((bx%(VW+300))+(VW+300))%(VW+300)-150;
-      if(cam.x>3400) break;
-      var bh=90+hash(i+21)*130;
-      ctx.fillRect(bx,MAIN_Y-40-bh,86+hash(i+3)*50,bh+40);
-    }
-    /* サンタモニカの観覧車（区間3・遠景） */
-    var wx2=3050-off;
-    if(cam.x>6800&&cam.x<11800&&wx2>-320&&wx2<VW+320){
-      var wcx=wx2, wcy=252, wr=118;
-      ctx.strokeStyle='rgba(240,240,255,.9)'; ctx.lineWidth=5;
-      ctx.beginPath(); ctx.arc(wcx,wcy,wr,0,6.2832); ctx.stroke();
-      ctx.lineWidth=3;
-      var rot=runTime*0.25;
-      for(var k=0;k<8;k++){
-        var a=rot+k*Math.PI/4;
-        ctx.beginPath(); ctx.moveTo(wcx,wcy);
-        ctx.lineTo(wcx+Math.cos(a)*wr,wcy+Math.sin(a)*wr); ctx.stroke();
-        ctx.fillStyle=['#ff6b81','#ffd94d','#6bcBff','#7ee08a'][k%4];
-        ctx.beginPath(); ctx.arc(wcx+Math.cos(a)*wr,wcy+Math.sin(a)*wr,10,0,6.2832); ctx.fill();
-      }
-      ctx.strokeStyle='rgba(200,205,220,.9)'; ctx.lineWidth=7;
-      ctx.beginPath(); ctx.moveTo(wcx-52,MAIN_Y+30); ctx.lineTo(wcx,wcy); ctx.lineTo(wcx+52,MAIN_Y+30); ctx.stroke();
-    }
-    /* 金門橋の遠景の山（区間4） */
-    if(cam.x>10200){
-      ctx.fillStyle='rgba(110,140,120,.5)';
-      ctx.beginPath();
-      ctx.moveTo(-50,VH); ctx.quadraticCurveTo(VW*0.4,240,VW*0.75,330);
-      ctx.quadraticCurveTo(VW*0.95,380,VW+50,VH); ctx.closePath(); ctx.fill();
-    }
-  }
-
-  /* 中景（パララックス0.6）：パームツリーなど */
-  function drawPalm(sx,baseY,s,flip){
-    ctx.save(); ctx.translate(sx,baseY); ctx.scale(flip*-s||s,s);
-    ctx.strokeStyle='#8a6b42'; ctx.lineWidth=7; ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(7,-58,16,-104); ctx.stroke();
-    ctx.strokeStyle='#3f9e4d'; ctx.lineWidth=5;
-    for(var i=0;i<6;i++){
-      var a=-0.25-i*0.42;
-      ctx.beginPath(); ctx.moveTo(16,-104);
-      ctx.quadraticCurveTo(16+Math.cos(a)*30,-104+Math.sin(a)*22-8,16+Math.cos(a)*52,-104+Math.sin(a)*40+12);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  function drawMid(){
-    var f=0.6, off=cam.x*f;
-    var span=340;
-    var startI=Math.floor(off/span)-1, endI=startI+Math.ceil(VW/span)+3;
-    for(var i=startI;i<endI;i++){
-      var sx=i*span+hash(i)*120-off;
-      /* その画面位置に対応するワールド座標で区間を判定し、
-         パームツリーは街並み（区間1）とビーチ（区間3）だけに出す */
-      var zoneHere=zoneAt(cam.x+sx);
-      if(zoneHere===0||zoneHere===2){
-        drawPalm(sx,mainYAt(cam.x+sx)+58,0.9+hash(i+99)*0.35,i%2?1:-1);
-      }
-    }
+  function smooth01(t){ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); }
+  function drawBackground(){
+    ctx.fillStyle='#8fc7ef'; ctx.fillRect(0,0,VW,VH);
+    var camCx=cam.x+VW/2;
+    var tHolly=smooth01((camCx-3800)/1200);  /* 街並み→ハリウッド */
+    var tPier=smooth01((camCx-7700)/1200);   /* ハリウッド→桟橋 */
+    var tBay=smooth01((camCx-11200)/1200);   /* 桟橋→橋の海 */
+    var tBoss=smooth01((camCx-15900)/1400);  /* 橋の海→ボス戦の橋 */
+    drawBgLayer(IMG['bg-city'],1);
+    drawBgLayer(IMG['bg-hollywood'],tHolly);
+    drawBgLayer(IMG['bg-pier'],tPier);
+    drawBgLayer(IMG['bg-bay'],tBay);
+    drawBgLayer(IMG['bg-boss'],tBoss);
   }
 
   /* 切れ目の区間（本線セグメントの無い範囲）。地面と橋桁はこの区間も
@@ -1613,47 +1513,15 @@ function init(view){
     /* 影 */
     ctx.fillStyle='rgba(60,35,10,.28)';
     ctx.beginPath(); ctx.ellipse(0,5,58,7,0,0,6.2832); ctx.fill();
-    /* あずき（座席から上半身） */
-    var aname=p.grounded?'azuki-idle':(p.vy<40?'azuki-jump':'azuki-fall');
-    drawSpriteInCar(aname,2,-16,88);
-    /* 車体：いかついスーパーカー */
-    var bodyGrad=ctx.createLinearGradient(0,-44,0,0);
-    bodyGrad.addColorStop(0,'#ff5a3c'); bodyGrad.addColorStop(0.55,'#e0342c'); bodyGrad.addColorStop(1,'#a31d18');
-    ctx.fillStyle=bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(-58,-8);
-    ctx.lineTo(-56,-24);            /* リア */
-    ctx.lineTo(-38,-27);
-    ctx.lineTo(-16,-40);            /* キャビン後端 */
-    ctx.lineTo(14,-42);
-    ctx.lineTo(34,-30);             /* フロントガラス〜ボンネット */
-    ctx.lineTo(56,-20);
-    ctx.lineTo(60,-10);
-    ctx.lineTo(58,-4);
-    ctx.lineTo(-54,-3);
-    ctx.closePath(); ctx.fill();
-    /* キャビン（ガラス） */
-    ctx.fillStyle='#2b3a4a';
-    ctx.beginPath();
-    ctx.moveTo(-14,-39); ctx.lineTo(12,-41); ctx.lineTo(30,-30); ctx.lineTo(-4,-29);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle='rgba(160,220,255,.55)';
-    ctx.beginPath();
-    ctx.moveTo(2,-40); ctx.lineTo(12,-40.5); ctx.lineTo(26,-31); ctx.lineTo(10,-30);
-    ctx.closePath(); ctx.fill();
-    /* リアスポイラー */
-    ctx.fillStyle='#7d130e';
-    ctx.fillRect(-62,-38,7,16);
-    ctx.fillRect(-70,-44,26,6);
-    /* サイドのラインとドア */
-    ctx.strokeStyle='rgba(90,10,5,.6)'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(-30,-26); ctx.lineTo(-28,-6); ctx.moveTo(24,-24); ctx.lineTo(30,-6); ctx.stroke();
-    ctx.fillStyle='#ffd94d'; ctx.fillRect(38,-19,14,5);  /* ヘッドライト */
-    ctx.fillStyle='#7d130e'; ctx.fillRect(-59,-16,5,7);  /* テール */
-    /* 排気 */
-    ctx.fillStyle='#3c4046'; ctx.fillRect(-63,-9,6,5);
-    /* タイヤ */
-    drawWheel(-36,-6); drawWheel(38,-6);
+    /* 車に乗るあずき（車と一体のイラスト1枚、200×96）。
+       中心＝p.x、タイヤの下端＝p.bottom+8 になる位置に描く。
+       影・傾き・上下の揺れは従来通りで、走行感はこの後の風切り線と
+       背景・地面の流れで出す */
+    var cim=IMG['car-azuki'];
+    if(cim&&cim.naturalWidth){
+      ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(cim,Math.round(-100),Math.round(-88),200,96);
+    }
     ctx.restore();
     /* スピード感の風切り線（走行中のみ） */
     if(state==='play'&&p.grounded){
@@ -1663,13 +1531,6 @@ function init(view){
         ctx.beginPath(); ctx.moveTo(lx,ly2); ctx.lineTo(lx+30,ly2); ctx.stroke();
       }
     }
-  }
-  function drawSpriteInCar(name,cx,bottomY,w){
-    var im=IMG[name]; if(!im||!im.naturalWidth) return;
-    var h=w*im.naturalHeight/im.naturalWidth;
-    ctx.save(); ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(im,Math.round(cx-w/2),Math.round(bottomY-h),w,h);
-    ctx.restore();
   }
   function drawWheel(x,y){
     ctx.save(); ctx.translate(x,y);
@@ -1711,18 +1572,11 @@ function init(view){
 
   function render(now){
     ctx.clearRect(0,0,VW,VH);
-    drawSky();
-    /* 遠景にも縦カメラのパララックスを付け、坂の上下動が背景からも
-       伝わるようにする（中景・地面・線路はワールド変換で完全追従） */
-    ctx.save();
-    ctx.translate(0,-cam.y*0.35);
-    drawFar();
-    ctx.restore();
+    drawBackground();
     /* ワールド描画は縦カメラ分だけずらす（ステージ3と同じ方式）。
-       空と遠景は画面基準のまま */
+       背景は画面基準のまま */
     ctx.save();
     ctx.translate(0,-cam.y);
-    drawMid();
     drawGround();
     drawBridge();
     drawTrack();
