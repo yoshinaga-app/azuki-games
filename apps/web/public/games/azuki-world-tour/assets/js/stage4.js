@@ -201,8 +201,8 @@ function init(view){
      大きな山と端の穴→小さい足場3連→急な下り→跳ぶたびに高い足場へ
      上がる段差2連→大きな山（ここだけ減速）→下って小さい穴→登って
      深い切れ目→大きな切れ目（真ん中に浮き島、金モグラはその上）→
-     でこぼこ直線（すぐ上に並行の線路、跳べば乗れる）→登って障害物
-     樽と穴→斜めの小片のある大きな切れ目→急な下りと樽2つ→高い
+     でこぼこ直線（すぐ上に並行の線路、跳べば乗れる）→登って穴→
+     斜めの小片のある大きな切れ目→急な下り→高い
      線路へ跳び上がってボス前へ。
      切れ目の両端はほぼ同じ高さにしてあり、その場所の速度でも従来の
      ジャンプで渡れる（全切れ目をシミュレーションで確認済み）。 */
@@ -425,9 +425,6 @@ function init(view){
      本線からは高さが離れていて届かない）。満タン時は共通仕様で、
      触れたら取った扱いで消えるが回復はしない */
   var heartPickups=[{x:3700,taken:false},{x:12850,taken:false}];
-  /* 線路の上の障害物の樽（DKCの倒れたトロッコ相当）。跳んで避ける。
-     当たると樽が壊れてライフ-1（共通のダメージ・無敵2秒） */
-  var OBSTACLES=[{x:12300,broken:false},{x:13900,broken:false},{x:14150,broken:false}];
 
   /* ---------- ゲーム状態 ---------- */
   var state='title'; /* title | play | pause | bossintro | clear | over */
@@ -546,7 +543,6 @@ function init(view){
     dropBadges=[];
     badges.forEach(function(b){ b.taken=false; });
     heartPickups.forEach(function(h){ h.taken=false; });
-    OBSTACLES.forEach(function(o){ o.broken=false; });
     particles.length=0; popups.length=0;
     updateHUD();
   }
@@ -1034,15 +1030,6 @@ function init(view){
       if(mole.t>1.6) mole.mode='gone';
     }
 
-    /* 線路の上の障害物の樽との当たり */
-    for(var oi=0;oi<OBSTACLES.length;oi++){
-      var ob=OBSTACLES[oi];
-      if(ob.broken) continue;
-      if(Math.abs(p.x-ob.x)<56&&p.bottom>mainYAt(ob.x)-52){
-        if(dmgState.invuln<=0){ ob.broken=true; hitPlayerByBarrel(ob); if(state!=='play') return; }
-      }
-    }
-
     /* 中ボス戦（開始判定・ペリカン・樽） */
     updateBoss(dt);
     if(state!=='play') return;
@@ -1257,24 +1244,6 @@ function init(view){
     });
   }
 
-  /* 線路の上の障害物の樽 */
-  function drawObstacles(){
-    var bim=IMG['barrel'];
-    for(var i=0;i<OBSTACLES.length;i++){
-      var o=OBSTACLES[i];
-      if(o.broken) continue;
-      var sx=o.x-cam.x;
-      if(sx<-50||sx>VW+50) continue;
-      var cy=mainYAt(o.x)-19;
-      if(bim&&bim.naturalWidth){
-        ctx.drawImage(bim,Math.round(sx)-20,Math.round(cy)-29,40,48);
-      } else {
-        ctx.fillStyle='#a06a32';
-        ctx.fillRect(Math.round(sx)-17,Math.round(cy)-18,34,36);
-      }
-    }
-  }
-
   /* 樽（転がってくる／跳ね返されて飛ぶ） */
   function drawBarrels(){
     for(var i=0;i<barrels.length;i++){
@@ -1413,7 +1382,6 @@ function init(view){
     drawNormalMoles(now);
     drawMole(now);
     drawGoal();
-    drawObstacles();
     drawBarrels();
     drawPelican(now);
     drawCar(now);
