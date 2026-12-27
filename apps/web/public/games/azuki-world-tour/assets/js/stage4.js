@@ -210,19 +210,17 @@ function init(view){
      ジャンプで渡れる（全切れ目をシミュレーションで確認済み）。 */
   /* 切れ目の位置（セグメントの区切り）は従来のまま。高さだけを
      ジェットコースター型に組み替えた（2026-12-27） */
-  var MAIN_PTS=[[0,520],[420,500],[800,640],[1150,690],[1310,750],[1700,1080],[2300,1180],[2900,1020],
-    [3500,760],[4000,700],[4170,720],[4700,330],[5300,-40],[5900,880],[6500,1120],[6900,760],
-    [7450,720],[7630,740],[8100,940],[8600,1010],[9200,700],[9800,620],[10400,900],[10980,830],
-    [11180,850],[11500,860],[11680,830],[12300,480],[12900,430],[13200,560],[13440,640],[14000,1010],
-    [14550,950],[14710,920],[15300,700],[16200,700]];
+  var MAIN_PTS=[[0,150],[420,140],[800,330],[1150,400],[1310,470],[1700,760],[2300,860],[2900,700],
+    [3500,790],[4000,720],[4170,760],[4700,560],[5300,300],[5900,1050],[6500,1250],[6900,1080],
+    [7450,1030],[7630,1060],[8100,1180],[8600,1240],[9200,1060],[9800,1000],[10400,1180],[10980,1120],
+    [11180,1150],[11500,1160],[11680,1130],[12300,900],[12900,860],[13200,950],[13440,1030],[14000,1330],
+    [14550,1280],[14710,1250],[15300,1330],[16200,1330]];
   /* 上ルート：分岐1（谷の上を高く渡る）／分岐2（下ルートを跨ぐ立体交差。
      最高 y=55 で本線との高低差は最大430px超）／難所（切れ目3つを連続
      ジャンプで渡る短い足場の列。その先のご褒美台にハートと金モグラ）。
      各分岐とも入口は本線の約115〜140px上（ジャンプで届く高さ）に置き、
      合流の手前で本線の高さまで降りて1本に戻る */
-  var UP_PTS=[[1700,955],[2100,700],[2700,620],[3200,680],[3500,745],
-    [4800,143],[5400,60],[6000,40],[6600,300],[6880,760],
-    [8200,816],[8580,808],[8740,806],[9120,795],[9280,793],[9660,782],[9820,780],[10300,790],[10400,885]];
+  var UP_PTS=[]; /* 上ルートは2026-12-27に廃止（単一コース化） */
   function profAt(pts,x){
     if(x<=pts[0][0]) return pts[0][1];
     for(var i=1;i<pts.length;i++){
@@ -234,7 +232,7 @@ function init(view){
     return pts[pts.length-1][1];
   }
   function mainYAt(x){ return profAt(MAIN_PTS,x); }
-  function upYAt(x){ return profAt(UP_PTS,x); }
+  function upYAt(x){ return mainYAt(x); } /* 互換用（上ルート廃止後は本線と同じ） */
   /* ---------- 速度の緩急 ----------
      平地の基準速度は380px/s。下り坂（slope>0）では最大1.5倍まで加速し、
      登り坂（slope<0）では最小0.92倍まで減速する。接地中は現在の坂の
@@ -295,7 +293,7 @@ function init(view){
     金門橋の切れ目（11500-11680／13200-13440／14550-14710）は従来のまま。
     本線の切れ目（4000-4170／7450-7630）は合流点から十分離してあり、
     合流の勢いでジャンプしても切れ目の手前に着地できる */
-  var UP_SEGS=[[1700,3500],[4800,6880],[8200,8580],[8740,9120],[9280,9660],[9820,10400]];
+  var UP_SEGS=[];
   /* 難所の上ルートは切れ目160px×3（8580-8740／9120-9280／9660-9820）を
      連続ジャンプで渡る構成。ご褒美台は 9820-10400 で、末尾で下りて
      本線へ落ちて合流する（合流でジャンプしても本線に着地でき、
@@ -346,7 +344,7 @@ function init(view){
       var ch=BOSS_CHUNKS[bossChunkIdx%BOSS_CHUNKS.length]; bossChunkIdx++;
       for(var i=0;i<ch.segs.length;i++){
         SEGS.push({x0:bossTrackEnd+ch.segs[i][0],x1:bossTrackEnd+ch.segs[i][1],
-                   y0:436,y1:436,upper:false,gen:true});
+                   y0:mainYAt(16200),y1:mainYAt(16200),upper:false,gen:true});
       }
       bossTrackEnd+=ch.len;
     }
@@ -354,7 +352,7 @@ function init(view){
   function finishBossTrack(){
     /* 撃破後：ループ生成を止め、ゴールの先まで届く直線をつなぐ */
     bossTrackDone=true;
-    SEGS.push({x0:bossTrackEnd,x1:bossTrackEnd+2400,y0:436,y1:436,upper:false,gen:true});
+    SEGS.push({x0:bossTrackEnd,x1:bossTrackEnd+2400,y0:mainYAt(16200),y1:mainYAt(16200),upper:false,gen:true});
     bossTrackEnd+=2400;
   }
   /* ---------- 缶バッジ配置（配置93個。内訳は配置93＋通常モグラ落下6
@@ -374,29 +372,31 @@ function init(view){
       badges.push({x:Math.round(gx0+d),y:Math.round(yOf(gx0+d)-52-h+18),gold:false,taken:false});
     }
   }
-  var LY=function(x){ return mainYAt(x)-46; }, UY=function(x){ return upYAt(x)-46; };
-  var MT=function(x){ return mainYAt(x); }, UT=function(x){ return upYAt(x); };
+  var LY=function(x){ return mainYAt(x)-46; };
+  var MT=function(x){ return mainYAt(x); };
   /* 新コースに沿って置き直した。分岐区間は上・下とも同数（6個ずつ）にし、
      難所区間は本線8個／上ルート17個（足場上6＋弧6＋ご褒美台5）。
      ルート配分の最終決定は後日のため、偏りはこの程度に抑えてある */
   bLine(420,660,60,LY);
   bLine(1400,1520,60,LY);
-  bLine(2010,3160,230,LY); bLine(1900,3020,224,UY);   /* 分岐1：下6／上6 */
+  bLine(2010,3160,230,LY);
+  bLine(12400,13100,140,LY);   /* 旧分岐1の上ルート分を本線へ移設 */
   bLine(3620,3800,60,LY);
   bLine(4180,4450,90,LY);
-  bLine(5000,6500,300,LY); bLine(5050,6550,300,UY);   /* 分岐2：下6／上6 */
+  bLine(5000,6500,300,LY);
+  bLine(10460,10940,96,LY);    /* 旧分岐2の上ルート分を本線へ移設 */
   bLine(6950,7175,75,LY);
   bLine(7700,10080,340,LY);                            /* 難所区間の本線 */
   /* 本線の切れ目（序盤3つ＋金門橋3つ）の弧バッジ。切れ目10980-11180には置かない */
   [[1150,1310],[4000,4170],[7450,7630],[11500,11680],[13200,13440],[14550,14710]]
     .forEach(function(g){ bArc(g[0],g[1],MT,2,MAIN_PTS); });
-  /* 難所の上ルート：足場の上のラインと、切れ目3つの弧 */
-  bLine(8320,8480,160,UY); bLine(8850,9010,160,UY); bLine(9380,9540,160,UY);
-  bArc(8580,8740,UT,2,UP_PTS); bArc(9120,9280,UT,2,UP_PTS); bArc(9660,9820,UT,2,UP_PTS);
-  bLine(9920,10400,120,UY);                            /* ご褒美台 */
+  /* 旧難所の上ルート分（17個）を本線の空き区間へ移設 */
+  bLine(14800,15200,80,LY);
+  bLine(5900,6400,100,LY);
+  bLine(15400,15880,120,LY);
   bLine(11240,11420,60,LY); bLine(12020,12200,60,LY); bLine(13820,14000,60,LY);
-  /* 金モグラ（難所の上ルートの先のご褒美台。落とす金の缶バッジが
-     周囲の配置バッジと重ならない位置） */
+  /* 金モグラ（本線沿い。落とす金の缶バッジが周囲の配置バッジと
+     重ならない位置） */
   var MOLE_X=10350;
   var goldBadge=null;
 
@@ -420,7 +420,7 @@ function init(view){
      上ルートの先のご褒美台（x=9980、upper:true で高さは上ルート基準。
      本線からは高さが離れていて届かない）。満タン時は共通仕様で、
      触れたら取った扱いで消えるが回復はしない */
-  var heartPickups=[{x:3550,taken:false},{x:9980,taken:false,upper:true}];
+  var heartPickups=[{x:3550,taken:false},{x:9980,taken:false}];
 
   /* ---------- ゲーム状態 ---------- */
   var state='title'; /* title | play | pause | bossintro | clear | over */
@@ -520,7 +520,7 @@ function init(view){
     /* w:0／face:1 は共通部品（モグラ出現・カメラ・吠え）が中心座標と
        向きを参照するためのもの。車は x を中心として扱う */
     player={x:140,w:0,face:1,bottom:mainYAt(140),vy:0,grounded:true,levelTop:mainYAt(140),upper:false,tilt:0,slope:0};
-    cam.x=0; cam.y=Math.max(-520,Math.min(1010,player.bottom-VH*0.60));
+    cam.x=0; cam.y=Math.max(-330,Math.min(1330,player.bottom-VH*0.60));
     curSpeed=BASE_SPEED;
     livesState.lives=AZUKI.LIFE.START; AZUKI.resetDamage(dmgState);
     badgeCount=0; goldTaken=false; falls=0; playTime=0; moleCount=0;
@@ -746,7 +746,7 @@ function init(view){
       if(s.upper===player.upper&&s.x1>player.x&&(!next||s.x0<next.x0)) next=s;
     }
     if(!next){
-      var yOf=player.upper?upYAt:mainYAt;
+      var yOf=mainYAt;
       next={x0:player.x,x1:player.x+400,y0:yOf(player.x),y1:yOf(player.x+400),upper:player.upper};
     }
     player.x=next.x0+44;
@@ -984,7 +984,7 @@ function init(view){
     for(var hj=0;hj<heartPickups.length;hj++){
       var hp2=heartPickups[hj];
       if(hp2.taken) continue;
-      var hy2=Math.round((hp2.upper?upYAt(hp2.x):mainYAt(hp2.x))-46);
+      var hy2=Math.round(mainYAt(hp2.x)-46);
       if(Math.abs(hp2.x-p.x)<40&&Math.abs(hy2-pcy)<52){
         var hrt4=AZUKI.collectHeart(livesState);
         hp2.taken=true;
@@ -997,17 +997,17 @@ function init(view){
       }
     }
 
-    /* 金モグラ：上のルートを通りかかると自動で顔を出す（ステージ4固有の例外方式） */
-    if(mole.mode==='wait'&&p.grounded&&p.upper&&p.x>MOLE_X-260){
+    /* 金モグラ：本線を通りかかると自動で顔を出す（ステージ4固有の例外方式） */
+    if(mole.mode==='wait'&&p.grounded&&p.x>MOLE_X-260){
       mole.mode='rise'; mole.t=0; sfxSurprise();
     } else if(mole.mode==='rise'){
       mole.t+=dt;
       if(mole.t>=0.45){
         mole.mode='show'; mole.t=0;
-        goldBadge={x:MOLE_X,y:Math.round(upYAt(MOLE_X)-46),taken:false}; /* 落下物はモグラの真上（共通仕様） */
+        goldBadge={x:MOLE_X,y:Math.round(mainYAt(MOLE_X)-46),taken:false}; /* 落下物はモグラの真上（共通仕様） */
         sfxGold();
-        burst(MOLE_X,upYAt(MOLE_X)-60,10,'#ffe94d',120);
-        popup(MOLE_X,Math.round(upYAt(MOLE_X))-120,AZUKI.TEXT.GOLD_MOLE,'#ffd76a',19);
+        burst(MOLE_X,mainYAt(MOLE_X)-60,10,'#ffe94d',120);
+        popup(MOLE_X,Math.round(mainYAt(MOLE_X))-120,AZUKI.TEXT.GOLD_MOLE,'#ffd76a',19);
       }
     } else if(mole.mode==='show'){
       mole.t+=dt;
@@ -1026,7 +1026,7 @@ function init(view){
        範囲-520〜1010）を共通の縦カメラ部品へ渡す */
     camProxy.x=p.x; camProxy.y=p.bottom; camProxy.vy=p.vy;
     AZUKI.followCameraXY(cam, camProxy, dt, {w:WORLD_W,h:VH}, {w:VW,h:VH},
-      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-520, maxY:1010});
+      {anchor:0.36, lead:0, ease:8, footAnchor:0.60, lookAheadY:0.10, easeY:4.2, minY:-330, maxY:1330});
 
     updateFx(dt);
   }
@@ -1154,7 +1154,7 @@ function init(view){
   function drawMole(now){
     if(mole.mode==='wait'||mole.mode==='gone') return;
     var reveal=mole.mode==='rise'?Math.min(1,mole.t/0.45):1;
-    var top=upYAt(MOLE_X);
+    var top=mainYAt(MOLE_X);
     goldMoleView.baseY=top; goldMoleView.up=reveal;
     AZUKI.drawMole(goldMoleView);
     if(mole.mode==='show'){
@@ -1336,7 +1336,7 @@ function init(view){
       if(h.taken) continue;
       var sx=h.x-cam.x;
       if(sx<-80||sx>VW+80) continue;
-      var top=h.upper?upYAt(h.x):mainYAt(h.x);
+      var top=mainYAt(h.x);
       var bob=Math.sin(now*3+h.x)*3;
       ctx.fillStyle='rgba(60,40,10,.22)';
       ctx.beginPath(); ctx.ellipse(sx,top+5,17,4.5,0,0,6.29); ctx.fill();
