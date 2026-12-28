@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.14)</title>
+<title>Azuki Shape Fireworks (Prototype v13.15)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -124,14 +124,14 @@ var BGM_MEL = [
 function nf(m){ return 440 * Math.pow(2, (m - 69) / 12); }
 function bgmStep(s, delay){
   var bar = Math.floor(s / 8) % 4, st = s % 8;
-  if (st === 0) for (var i = 0; i < 3; i++) tone(nf(BGM_PADS[bar][i]), BGM_SPB * 8, "triangle", 0.030, delay);
+  if (st === 0) for (var i = 0; i < 3; i++) tone(nf(BGM_PADS[bar][i]), BGM_SPB * 8, "triangle", 0.055, delay);
   if (st === 0 || st === 4){
-    tone(nf(BGM_ROOTS[bar]), 0.5, "sine", 0.11, delay);
-    tone(120, 0.12, "sine", 0.09, delay, 45);
+    tone(nf(BGM_ROOTS[bar]), 0.5, "sine", 0.16, delay);
+    tone(120, 0.12, "sine", 0.13, delay, 45);
   }
-  if (st === 2 || st === 6) noiseBurst(0.03, 0.010, 7000, delay);
+  if (st === 2 || st === 6) noiseBurst(0.03, 0.018, 7000, delay);
   var m = BGM_MEL[bar][st];
-  if (m){ tone(nf(m), 0.32, "sine", 0.048, delay); tone(nf(m) * 2, 0.18, "sine", 0.014, delay); }
+  if (m){ tone(nf(m), 0.32, "sine", 0.095, delay); tone(nf(m) * 2, 0.18, "sine", 0.030, delay); }
 }
 function bgmTick(){
   if (!bgm.on || !AC) return;
@@ -189,15 +189,16 @@ var sfx = {
   lvup: function(){ [523, 659, 784, 1046, 1318].forEach(function(f,i){ tone(f, 0.3, "triangle", 0.13, i*0.07); }); },
   ready: function(){ tone(1180, 0.09, "sine", 0.035, 0, 1560); },
   go: function(){
-    [1319, 1568, 1976].forEach(function(f, i){ tone(f, 0.4, "sine", 0.045, i * 0.07); });
-    tone(2637, 0.5, "sine", 0.018, 0.21);
+    tone(659, 0.35, "sine", 0.06, 0);
+    [1319, 1568, 1976].forEach(function(f, i){ tone(f, 0.4, "sine", 0.12, i * 0.07); });
+    tone(2637, 0.5, "sine", 0.05, 0.21);
   },
   finale: function(){
-    tone(300, 0.35, "sine", 0.04, 0, 900);
-    noiseBurst(0.5, 0.15, 1600, 0.35);
-    tone(110, 0.4, "triangle", 0.13, 0.35, 38);
+    tone(300, 0.35, "sine", 0.08, 0, 900);
+    noiseBurst(0.5, 0.22, 1600, 0.35);
+    tone(110, 0.4, "triangle", 0.18, 0.35, 38);
     crackle(8, 0.45);
-    [2637, 1976, 1568].forEach(function(f, i){ tone(f, 0.35, "sine", 0.028, 0.55 + i * 0.12); });
+    [2637, 1976, 1568].forEach(function(f, i){ tone(f, 0.35, "sine", 0.065, 0.55 + i * 0.12); });
   }
 };
 
