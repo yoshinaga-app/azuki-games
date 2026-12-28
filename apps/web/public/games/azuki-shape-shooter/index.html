@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.17)</title>
+<title>Azuki Shape Fireworks (Prototype v14)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -44,9 +44,9 @@
   <div id="chain-pop"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
-    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Sparks ignite neighbors — build the biggest chain!<br>Ready shapes fade away in 5 seconds, so don't hoard them.</p>
+    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Clear quick missions — burst shapes, build combos, pop stars!<br>Clear all 6 and the FINALE fills the sky. Ready shapes fade in 5 seconds!</p>
     <button class="btn" id="startBtn">START</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60-second score attack · Neon night sky</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · Mission rally + finale · Neon night sky</p>
   </div>
   <button id="pauseBtn" class="hidden">&#10073;&#10073;</button>
   <div class="overlay hidden" id="pauseOv">
@@ -211,6 +211,10 @@ var sfx = {
   },
   lvup: function(){ [523, 659, 784, 1046, 1318].forEach(function(f,i){ tone(f, 0.3, "triangle", 0.13, i*0.07); }); },
   ready: function(){ tone(1180, 0.09, "sine", 0.035, 0, 1560); },
+  clear: function(){
+    tone(1568, 0.25, "sine", 0.07, 0);
+    tone(2093, 0.4, "sine", 0.07, 0.09);
+  },
   tick: function(){
     noiseBurst(0.025, 0.10, 2500, 0);
     tone(196, 0.05, "sine", 0.08, 0, 120);
@@ -240,6 +244,10 @@ var STAGES = [
 function stageR(t){ return t.r; }
 var WEIGHTS = [34, 60, 80, 93, 100];
 var GAME_T = 60, MAX_TARGETS = 15;
+var MISSION_TIME = 12, MISSION_COUNT = 6, FINALE_TIME = 10;
+var runPhase = "mission", missionIdx = 0, missionT = 0, finaleT = 0, missionWait = 0;
+var mission = null, lastMissionKind = "", missionsCleared = 0, azukiJoy = 0;
+var fadeScale = 1, lifeScale = 1;
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
@@ -280,7 +288,7 @@ function spawnTarget(initial){
   var t = {
     stage: st, r: st === 4 ? 23 : 18 + Math.random() * 5,
     x: px, y: py,
-    phase: "in", tIn: 0, fadeDur: rand(FADE_IN_MIN, FADE_IN_MIN + FADE_IN_VAR),
+    phase: "in", tIn: 0, fadeDur: rand(FADE_IN_MIN, FADE_IN_MIN + FADE_IN_VAR) * fadeScale,
     readyT: 0, outT: 0, swayP: rand(0, 6.28), swayS: rand(0.4, 0.8),
     igniteT: -1, chain: 0, dead: false, pop: 0
   };
@@ -288,13 +296,74 @@ function spawnTarget(initial){
   targets.push(t);
   return t;
 }
+var MISSION_POOL = [
+  { kind: "burst", goal: 8, text: "BURST 8 SHAPES" },
+  { kind: "burst", goal: 12, text: "BURST 12 SHAPES" },
+  { kind: "combo", goal: 4, text: "REACH A x4 COMBO" },
+  { kind: "stars", goal: 2, text: "BURST 2 STARS" },
+  { kind: "shape", goal: 5, text: "" }
+];
+var SHAPE_NAMES = ["CIRCLES", "TRIANGLES", "SQUARES", "PENTAGONS"];
+function showBigPop(text){
+  var el = document.getElementById("chain-pop");
+  if (!el || !el.classList) return;
+  el.textContent = text;
+  el.classList.remove("show");
+  void el.offsetWidth;
+  el.classList.add("show");
+}
+function setupMission(){
+  var def, guard = 0;
+  do { def = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)]; guard++; }
+  while (def.kind === lastMissionKind && guard < 8);
+  lastMissionKind = def.kind;
+  mission = { kind: def.kind, goal: def.goal, prog: 0, shape: -1, text: def.text };
+  if (def.kind === "shape"){
+    mission.shape = Math.floor(Math.random() * 4);
+    mission.text = "BURST 5 " + SHAPE_NAMES[mission.shape];
+  }
+  missionT = MISSION_TIME;
+  showBigPop("MISSION " + (missionIdx + 1) + ": " + mission.text);
+}
+function clearMission(){
+  missionsCleared++;
+  score += 500;
+  mission = null; missionWait = 1.0;
+  azukiJoy = 0.7;
+  sfx.clear();
+  showBigPop("MISSION CLEAR! +500");
+}
+function failMission(){
+  mission = null; missionWait = 0.7;
+  showBigPop("TIME UP!");
+}
+function startFinale(){
+  runPhase = "finale";
+  finaleT = FINALE_TIME;
+  MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6;
+  lastTickSec = 99;
+  sfx.go();
+  showBigPop("FINALE!");
+}
+function missionProgress(stage){
+  if (!mission || runPhase !== "mission") return;
+  var hit = mission.kind === "burst" ||
+    (mission.kind === "stars" && stage === 4) ||
+    (mission.kind === "shape" && stage === mission.shape);
+  if (hit){ mission.prog++; if (mission.prog >= mission.goal) clearMission(); }
+}
 function startGame(){
   targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = [];
   score = 0; timeLeft = GAME_T; elapsed = 0; lastTickSec = 99;
   padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
   cannonX = W/2; azukiX = W/2 - 52; firing = false; fireT = 0;
   spawnFillT = 0;
+  runPhase = "mission"; missionIdx = 0; missionsCleared = 0;
+  mission = null; missionWait = 0; lastMissionKind = ""; azukiJoy = 0;
+  MAX_TARGETS = 15; fadeScale = 1; lifeScale = 1;
+  timeLeft = MISSION_TIME;
   state = "play";
+  setupMission();
   document.getElementById("pauseBtn").classList.remove("hidden");
   document.getElementById("titleOv").classList.add("hidden");
   document.getElementById("resultOv").classList.add("hidden");
@@ -308,6 +377,7 @@ function endGame(){
   document.getElementById("resultStats").innerHTML =
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
     "Max combo <b>" + maxChain + "</b><br>" +
+    "Missions cleared <b>" + missionsCleared + " / " + MISSION_COUNT + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
     "Direct hit rate <b>" + acc + "%</b>";
   document.getElementById("resultOv").classList.remove("hidden");
@@ -328,6 +398,11 @@ function burstTarget(t){
   score += pts;
   if (combo > maxChain) maxChain = combo;
   if (combo >= 3) showChainPop(combo);
+  missionProgress(t.stage);
+  if (mission && mission.kind === "combo"){
+    if (combo > mission.prog) mission.prog = combo;
+    if (mission.prog >= mission.goal) clearMission();
+  }
   booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 0.62, maxR: st.maxR || 0, len: st.len || 0 });
   sfx.burst(combo, t.stage);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
@@ -352,14 +427,7 @@ function burstTarget(t){
     if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1);
   }
 }
-function showChainPop(n){
-  var el = document.getElementById("chain-pop");
-  if (!el || !el.classList) return;
-  el.textContent = "COMBO x" + n + "!";
-  el.classList.remove("show");
-  void el.offsetWidth;
-  el.classList.add("show");
-}
+function showChainPop(n){ showBigPop("COMBO x" + n + "!"); }
 function shellBurst(s){
   var R = BURST_R[padLv - 1];
   booms.push({ x: s.x, y: s.y, stage: -1, color: "#ffd9ec", t: 0, life: 0.62, maxR: R, len: 0 });
@@ -380,10 +448,27 @@ function update(dt){
     spawnFillT -= dt;
     if (spawnFillT <= 0){ spawnTarget(false); spawnFillT = 0.35; }
   }
-  elapsed += dt; timeLeft = Math.max(0, GAME_T - elapsed);
-  var cs = Math.ceil(timeLeft);
-  if (timeLeft <= 5.05 && cs >= 1 && cs !== lastTickSec){ lastTickSec = cs; sfx.tick(); }
-  if (timeLeft <= 0){ endGame(); return; }
+  elapsed += dt;
+  if (azukiJoy > 0) azukiJoy -= dt;
+  if (runPhase === "mission"){
+    if (missionWait > 0){
+      missionWait -= dt;
+      if (missionWait <= 0){
+        missionIdx++;
+        if (missionIdx >= MISSION_COUNT) startFinale(); else setupMission();
+      }
+    } else if (mission){
+      missionT -= dt;
+      timeLeft = Math.max(0, missionT);
+      if (missionT <= 0) failMission();
+    }
+  } else {
+    finaleT -= dt;
+    timeLeft = Math.max(0, finaleT);
+    var cs = Math.ceil(timeLeft);
+    if (timeLeft <= 5.05 && cs >= 1 && cs !== lastTickSec){ lastTickSec = cs; sfx.tick(); }
+    if (finaleT <= 0){ endGame(); return; }
+  }
   cannonX += (aim.x - cannonX) * Math.min(1, dt * 14);
   azukiX += ((cannonX - 52) - azukiX) * Math.min(1, dt * 3.2);
   recoil = Math.max(0, recoil - dt * 26);
@@ -418,7 +503,7 @@ function update(dt){
     if (t.pop > 0) t.pop = Math.max(0, t.pop - dt * 3);
     if (t.igniteT >= 0){ t.igniteT -= dt; if (t.igniteT < 0) burstTarget(t); continue; }
     if (t.phase === "in"){ t.tIn += dt; if (t.tIn >= t.fadeDur){ t.phase = "ready"; t.readyT = 0; t.pop = 1; sfx.ready(); } }
-    else if (t.phase === "ready"){ t.readyT += dt; if (t.readyT >= READY_LIFE){ t.phase = "out"; t.outT = 0; } }
+    else if (t.phase === "ready"){ t.readyT += dt; if (t.readyT >= READY_LIFE * lifeScale){ t.phase = "out"; t.outT = 0; } }
     else if (t.phase === "out"){ t.outT += dt; if (t.outT >= FADE_OUT){ targets.splice(k, 1); spawnTarget(false); } }
   }
   /* sparks */
@@ -529,6 +614,7 @@ function drawAzuki(){
   /* ---- Azuki (side-view long dog, follows 52px left of the pad) ---- */
   var dir = cannonX - 52 >= azukiX ? 1 : -1;
   var bounce = firing ? Math.abs(Math.sin(elapsed * 13)) * 2.2 : 0;
+  if (azukiJoy > 0) bounce += Math.abs(Math.sin((0.7 - azukiJoy) * 14)) * 5;
   var x = azukiX, base = gy - bounce;
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,.30)";
@@ -697,15 +783,26 @@ function draw(){
     neonText(score.toLocaleString("en-US"), 94, 51, "bold 22px sans-serif", "#4dd8ff");
     ctx.textAlign = "left";
     /* time box */
-    var tcol = timeLeft <= 10 ? "#ff5f7a" : "#ff6b9d";
+    var tcol = timeLeft <= 5 ? "#ff5f7a" : "#ff6b9d";
     hudBox(W - 110, 10, 100, 48, tcol);
     ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = timeLeft <= 10 ? "#ff9db1" : "#ff9ecf";
+    ctx.fillStyle = timeLeft <= 5 ? "#ff9db1" : "#ff9ecf";
     ctx.shadowColor = tcol; ctx.shadowBlur = 7;
     ctx.fillText("T I M E", W - 60, 27);
     ctx.shadowBlur = 0;
     var tp = timeLeft <= 5 ? 1 + 0.3 * Math.max(0, ((timeLeft % 1) - 0.72) / 0.28) : 1;
     neonText(Math.ceil(timeLeft) + "", W - 60, 51, "bold " + Math.round(22 * tp) + "px sans-serif", tcol);
+    ctx.textAlign = "left";
+    /* mission box */
+    var mtext;
+    if (runPhase === "finale") mtext = "FINALE - BURST EVERYTHING!";
+    else if (!mission) mtext = "MISSION " + Math.min(missionIdx + 1, MISSION_COUNT) + " / " + MISSION_COUNT;
+    else mtext = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT + "   " + mission.text + "   " + Math.min(mission.prog, mission.goal) + " / " + mission.goal;
+    hudBox(W / 2 - 200, 52, 400, 34, "#ffd166");
+    ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd166"; ctx.shadowBlur = 6;
+    ctx.fillText(mtext, W / 2, 74);
+    ctx.shadowBlur = 0;
     ctx.textAlign = "left";
   }
   ctx.restore();
