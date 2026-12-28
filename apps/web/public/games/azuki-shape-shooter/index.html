@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作v6）</title>
+<title>あずきシェイプシューター（試作v7）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -31,7 +31,7 @@
     <h1>あずき<br>シェイプシューター</h1>
     <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>当てると経験値が貯まって、武器がどんどん強くなるよ。<br>武器が育つほど、的も深い形まで育つようになる。<br>星は最後まで育った姿。序盤には出てこないよ。</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作v6：60秒スコアアタック・ステッチ刺繍の世界観です</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v7：60秒スコアアタック・ステッチ刺繍の世界観です</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -192,6 +192,7 @@ function projectileOffsets(){
   return [-20, 0, 20];
 }
 function shootOne(ox){
+  shots++;
   var px = aim.x + ox, py = aim.y;
   var ax = W/2, ay = H - 62 + recoil;
   var beam = weaponLv >= 5;
@@ -214,7 +215,6 @@ function shootOne(ox){
   }
 }
 function shoot(){
-  shots++;
   sfx.shoot();
   var offs = projectileOffsets();
   for (var i=0;i<offs.length;i++) shootOne(offs[i]);
