@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.9)</title>
+<title>Azuki Shape Fireworks (Prototype v13.10)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -139,8 +139,8 @@ var WEIGHTS = [34, 60, 80, 93, 100];
 var GAME_T = 60, MAX_TARGETS = 15;
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
-var SHELL_INTERVAL = [0.24, 0.22, 0.20, 0.18, 0.16];
-var BURST_R = [36, 43, 50, 57, 64];
+var SHELL_INTERVAL = [0.20];
+var BURST_R = [50];
 
 var state = "title";
 var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [];
@@ -204,9 +204,9 @@ function endGame(){
   var acc = shellsFired ? Math.round(directHits / shellsFired * 100) : 0;
   document.getElementById("resultStats").innerHTML =
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
-    "Max chain <b>" + maxChain + "</b><br>" +
+    "Max combo <b>" + maxChain + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
-    "Pad Lv <b>" + padLv + "</b> · Direct hit rate <b>" + acc + "%</b>";
+    "Direct hit rate <b>" + acc + "%</b>";
   document.getElementById("resultOv").classList.remove("hidden");
 }
 function addPopup(x, y, text, color, size){
@@ -249,7 +249,6 @@ function burstTarget(t){
     var reach = ([64, 78, 85, 92, 100][t.stage] + o.r) * (t.readyT >= 1.2 ? 1 : 0.35);
     if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1);
   }
-  gainXp(t.stage === 4 ? 20 : 10);
 }
 function showChainPop(n){
   var el = document.getElementById("chain-pop");
@@ -258,14 +257,6 @@ function showChainPop(n){
   el.classList.remove("show");
   void el.offsetWidth;
   el.classList.add("show");
-}
-function gainXp(v){
-  xp += v;
-  if (padLv < 5 && xp >= XP_THRESH[padLv - 1]){
-    padLv++;
-    addPopup(cannonX, H - 118, "SHAPE UP! Pad Lv" + padLv, "#ffe066", 19);
-    sfx.lvup();
-  }
 }
 function shellBurst(s){
   var R = BURST_R[padLv - 1];
@@ -566,23 +557,6 @@ function draw(){
     ctx.shadowColor = "#8ef2ff"; ctx.shadowBlur = 8;
     ctx.fillText(score.toLocaleString("en-US"), 22, 50);
     ctx.shadowBlur = 0;
-    /* pad level box */
-    hudBox(W / 2 - 84, 10, 168, 46, "#ffcf56");
-    ctx.font = "bold 15px sans-serif"; ctx.fillStyle = "#ffe066";
-    ctx.shadowColor = "#ffcf56"; ctx.shadowBlur = 7;
-    ctx.fillText("PAD Lv" + padLv, W / 2 - 72, 39);
-    ctx.shadowBlur = 0;
-    if (padLv < 5){
-      var prev = padLv >= 2 ? XP_THRESH[padLv - 2] : 0;
-      var frac = (xp - prev) / (XP_THRESH[padLv - 1] - prev);
-      ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(W / 2 + 6, 29, 66, 5);
-      ctx.fillStyle = "#4dd8ff"; ctx.shadowColor = "#4dd8ff"; ctx.shadowBlur = 7;
-      ctx.fillRect(W / 2 + 6, 29, 66 * Math.max(0, Math.min(1, frac)), 5);
-      ctx.shadowBlur = 0;
-    } else {
-      ctx.font = "bold 10px sans-serif"; ctx.fillStyle = "#8ef2ff";
-      ctx.fillText("MAX", W / 2 + 10, 39);
-    }
     /* time box */
     var tcol = timeLeft <= 10 ? "#ff5f7a" : "#ff6b9d";
     hudBox(W - 118, 10, 108, 46, tcol);
