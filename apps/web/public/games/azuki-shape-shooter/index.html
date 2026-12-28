@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v14)</title>
+<title>Azuki Shape Fireworks (Prototype v14.1)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -53,6 +53,17 @@
     <h1>PAUSED</h1>
     <button class="btn" id="resumeBtn">RESUME</button>
     <button class="btn" id="pauseTitleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
+  </div>
+  <div class="overlay hidden" id="missionOv">
+    <h1 id="missionTitle">MISSION 1</h1>
+    <p class="sub" id="missionText" style="font-size:20px;font-weight:700;"></p>
+    <button class="btn" id="missionStartBtn">START</button>
+    <button class="btn" id="missionTitleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
+  </div>
+  <div class="overlay hidden" id="clearOv">
+    <h1 id="clearTitle">MISSION CLEAR!</h1>
+    <div id="clearStats"></div>
+    <button class="btn" id="nextBtn">NEXT</button>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>RESULTS</h1>
@@ -296,14 +307,18 @@ function spawnTarget(initial){
   targets.push(t);
   return t;
 }
-var MISSION_POOL = [
+var MISSION_DEFS = [
   { kind: "burst", goal: 8, text: "BURST 8 SHAPES" },
   { kind: "burst", goal: 12, text: "BURST 12 SHAPES" },
   { kind: "combo", goal: 4, text: "REACH A x4 COMBO" },
+  { kind: "combo", goal: 6, text: "REACH A x6 COMBO" },
   { kind: "stars", goal: 2, text: "BURST 2 STARS" },
-  { kind: "shape", goal: 5, text: "" }
+  { kind: "stars", goal: 3, text: "BURST 3 STARS" },
+  { kind: "shape", goal: 5, text: "" },
+  { kind: "each", goal: 5, text: "BURST ONE OF EACH SHAPE" }
 ];
 var SHAPE_NAMES = ["CIRCLES", "TRIANGLES", "SQUARES", "PENTAGONS"];
+var deck = [];
 function showBigPop(text){
   var el = document.getElementById("chain-pop");
   if (!el || !el.classList) return;
@@ -312,44 +327,96 @@ function showBigPop(text){
   void el.offsetWidth;
   el.classList.add("show");
 }
-function setupMission(){
-  var def, guard = 0;
-  do { def = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)]; guard++; }
-  while (def.kind === lastMissionKind && guard < 8);
-  lastMissionKind = def.kind;
-  mission = { kind: def.kind, goal: def.goal, prog: 0, shape: -1, text: def.text };
-  if (def.kind === "shape"){
-    mission.shape = Math.floor(Math.random() * 4);
-    mission.text = "BURST 5 " + SHAPE_NAMES[mission.shape];
+function buildDeck(){
+  var idx = [0, 1, 2, 3, 4, 5, 6, 7];
+  for (var i = idx.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1)), t = idx[i]; idx[i] = idx[j]; idx[j] = t;
   }
-  missionT = MISSION_TIME;
-  showBigPop("MISSION " + (missionIdx + 1) + ": " + mission.text);
+  deck = idx.slice(0, MISSION_COUNT).map(function(di){
+    var d = MISSION_DEFS[di];
+    var m = { kind: d.kind, goal: d.goal, prog: 0, shape: -1, text: d.text,
+              seen: [false, false, false, false, false] };
+    if (d.kind === "shape"){
+      m.shape = Math.floor(Math.random() * 4);
+      m.text = "BURST 5 " + SHAPE_NAMES[m.shape];
+    }
+    return m;
+  });
+}
+function duckBgm(v){
+  if (bgmBus && AC && bgm.on) bgmBus.gain.setTargetAtTime(v, AC.currentTime, 0.08);
+}
+function enterBrief(){
+  firing = false;
+  targets = []; shells = [];
+  if (missionIdx >= MISSION_COUNT){
+    runPhase = "finale";
+    MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6;
+    document.getElementById("missionTitle").textContent = "FINALE";
+    document.getElementById("missionText").innerHTML = "BURST EVERYTHING!<br>10 seconds - the sky fills with fireworks.";
+  } else {
+    mission = deck[missionIdx];
+    document.getElementById("missionTitle").textContent = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT;
+    document.getElementById("missionText").textContent = mission.text;
+  }
+  for (var i = 0; i < 10; i++){
+    var t = spawnTarget(false);
+    t.tIn = rand(0, t.fadeDur * 0.85);
+  }
+  document.getElementById("missionOv").classList.remove("hidden");
+  document.getElementById("pauseBtn").classList.add("hidden");
+  duckBgm(0.3);
+  state = "brief";
+}
+function startMission(){
+  document.getElementById("missionOv").classList.add("hidden");
+  document.getElementById("pauseBtn").classList.remove("hidden");
+  duckBgm(0.9);
+  if (runPhase === "finale"){
+    finaleT = FINALE_TIME; lastTickSec = 99;
+    timeLeft = FINALE_TIME;
+    sfx.go();
+    showBigPop("FINALE!");
+  } else {
+    missionT = MISSION_TIME;
+    timeLeft = MISSION_TIME;
+    showBigPop("START!");
+  }
+  state = "play";
+}
+function stageEnd(cleared){
+  firing = false;
+  mission = null;
+  document.getElementById("clearTitle").textContent = cleared ? "MISSION CLEAR!" : "TIME UP";
+  document.getElementById("clearStats").innerHTML =
+    (cleared ? "+500 bonus<br>" : "") + "Score <b>" + score.toLocaleString("en-US") + "</b>";
+  document.getElementById("nextBtn").textContent =
+    missionIdx + 1 >= MISSION_COUNT ? "TO FINALE" : "NEXT MISSION";
+  document.getElementById("clearOv").classList.remove("hidden");
+  document.getElementById("pauseBtn").classList.add("hidden");
+  duckBgm(0.3);
+  state = "stageclear";
 }
 function clearMission(){
   missionsCleared++;
   score += 500;
-  mission = null; missionWait = 1.0;
   azukiJoy = 0.7;
   sfx.clear();
-  showBigPop("MISSION CLEAR! +500");
+  stageEnd(true);
 }
-function failMission(){
-  mission = null; missionWait = 0.7;
-  showBigPop("TIME UP!");
-}
-function startFinale(){
-  runPhase = "finale";
-  finaleT = FINALE_TIME;
-  MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6;
-  lastTickSec = 99;
-  sfx.go();
-  showBigPop("FINALE!");
+function failMission(){ stageEnd(false); }
+function nextStage(){
+  document.getElementById("clearOv").classList.add("hidden");
+  missionIdx++;
+  enterBrief();
 }
 function missionProgress(stage){
   if (!mission || runPhase !== "mission") return;
   var hit = mission.kind === "burst" ||
     (mission.kind === "stars" && stage === 4) ||
-    (mission.kind === "shape" && stage === mission.shape);
+    (mission.kind === "shape" && stage === mission.shape) ||
+    (mission.kind === "each" && !mission.seen[stage]);
+  if (mission.kind === "each" && hit) mission.seen[stage] = true;
   if (hit){ mission.prog++; if (mission.prog >= mission.goal) clearMission(); }
 }
 function startGame(){
@@ -362,11 +429,10 @@ function startGame(){
   mission = null; missionWait = 0; lastMissionKind = ""; azukiJoy = 0;
   MAX_TARGETS = 15; fadeScale = 1; lifeScale = 1;
   timeLeft = MISSION_TIME;
-  state = "play";
-  setupMission();
-  document.getElementById("pauseBtn").classList.remove("hidden");
+  buildDeck();
   document.getElementById("titleOv").classList.add("hidden");
   document.getElementById("resultOv").classList.add("hidden");
+  enterBrief();
   playGoWhenReady(12); startBgmDelayed();
 }
 function endGame(){
@@ -451,13 +517,7 @@ function update(dt){
   elapsed += dt;
   if (azukiJoy > 0) azukiJoy -= dt;
   if (runPhase === "mission"){
-    if (missionWait > 0){
-      missionWait -= dt;
-      if (missionWait <= 0){
-        missionIdx++;
-        if (missionIdx >= MISSION_COUNT) startFinale(); else setupMission();
-      }
-    } else if (mission){
+    if (mission){
       missionT -= dt;
       timeLeft = Math.max(0, missionT);
       if (missionT <= 0) failMission();
@@ -868,6 +928,14 @@ function resumeGame(){
   document.getElementById("pauseBtn").classList.remove("hidden");
   if (bgmBus && AC && bgm.on) bgmBus.gain.setTargetAtTime(0.9, AC.currentTime, 0.1);
 }
+document.getElementById("missionStartBtn").addEventListener("click", function(){ initAudio(); startMission(); });
+document.getElementById("nextBtn").addEventListener("click", function(){ nextStage(); });
+document.getElementById("missionTitleBtn").addEventListener("click", function(){
+  document.getElementById("missionOv").classList.add("hidden");
+  document.getElementById("titleOv").classList.remove("hidden");
+  stopBgm();
+  state = "title";
+});
 document.getElementById("pauseBtn").addEventListener("click", function(){ pauseGame(); });
 document.getElementById("resumeBtn").addEventListener("click", function(){ resumeGame(); });
 document.getElementById("pauseTitleBtn").addEventListener("click", function(){
