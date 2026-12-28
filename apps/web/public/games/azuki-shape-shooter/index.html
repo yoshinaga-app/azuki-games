@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作v5）</title>
+<title>あずきシェイプシューター（試作v6）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -29,9 +29,9 @@
   <canvas id="game"></canvas>
   <div class="overlay" id="titleOv">
     <h1>あずき<br>シェイプシューター</h1>
-    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>当てると経験値が貯まって、武器がどんどん強くなるよ。<br>武器が育つほど、的も深い形まで育つようになる。<br>星は最後まで育った姿。序盤には出てこないよ。<br>最後の15秒には大きな的が登場！</p>
+    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>当てると経験値が貯まって、武器がどんどん強くなるよ。<br>武器が育つほど、的も深い形まで育つようになる。<br>星は最後まで育った姿。序盤には出てこないよ。</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作v5：60秒スコアアタック・ステッチ刺繍の世界観です</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v6：60秒スコアアタック・ステッチ刺繍の世界観です</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -123,14 +123,7 @@ function spawnTarget(){
     stage:0, prog:0, wob: Math.random()*Math.PI*2, growFx:0, dead:false, boss:false, sizeMul:1, needMul:1
   });
 }
-function spawnBoss(){
-  targets.push({
-    x: W/2, y: 120, vx: 0, vy: 0,
-    stage:0, prog:0, wob: 0, growFx:0, dead:false, boss:true, sizeMul:2.3, needMul:3
-  });
-  popup(W/2, 60, "おおきな的 あらわる！", "#ffe066", 20);
-  sfx.lvup();
-}
+
 function burst(t, big){
   var st = STAGES[t.stage];
   var n = big ? 30 : 14;
@@ -254,10 +247,8 @@ function update(dt){
   if (state !== "play") return;
   elapsed += dt; timeLeft -= dt;
   if (timeLeft <= 0){ timeLeft = 0; endGame(); return; }
-  if (!bossSpawned && timeLeft <= 15){ bossSpawned = true; spawnBoss(); }
-  var bossAlive = targets.some(function(t){ return t.boss && !t.dead; });
   spawnT -= dt;
-  if (spawnT <= 0 && targets.length < 5 && !bossAlive){ spawnTarget(); spawnT = Math.max(0.55, rand(0.9, 1.4) - elapsed * 0.006); }
+  if (spawnT <= 0 && targets.length < 5){ spawnTarget(); spawnT = Math.max(0.55, rand(0.9, 1.4) - elapsed * 0.006); }
   if (shakeT > 0) shakeT -= dt;
   if (firing){
     fireT -= dt;
