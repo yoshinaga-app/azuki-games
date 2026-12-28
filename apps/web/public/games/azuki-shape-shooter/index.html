@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作）</title>
+<title>あずきシェイプシューター（試作v2）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -29,9 +29,9 @@
   <canvas id="game"></canvas>
   <div class="overlay" id="titleOv">
     <h1>あずき<br>シェイプシューター</h1>
-    <p class="sub">ながおしで連射！<br>的は放っておくと ○→△→□→五角形→星 と<br><b style="color:#ffe066">SHAPE UP</b> して硬く・高得点になるよ。<br>星は5秒で逃げちゃう！</p>
+    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>星を壊すと大爆発＋武器がレベルアップ。<br>1個の的を育て切るのがコツだよ。</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作版：60秒・形の的の進化だけのテストです</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v2：60秒・撃つほど育つ方式のテストです</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -74,97 +74,134 @@ function tone(freq, dur, type, vol, delay){
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
 }
 var sfx = {
-  shoot: function(){ tone(720 + Math.random()*80, 0.07, "square", 0.05); },
-  hit:   function(st){ tone(500 + st*90, 0.08, "sine", 0.10); },
+  shoot: function(){ tone(720 + Math.random()*80, 0.07, "square", 0.045); },
+  hit:   function(st){ tone(500 + st*90, 0.08, "sine", 0.09); },
   grow:  function(st){ tone(440 + st*110, 0.16, "triangle", 0.12); tone(660 + st*110, 0.2, "triangle", 0.08, 0.05); },
-  brk:   function(st){ var b = 520 + st*70; [b, b*1.25, b*1.5, b*2].forEach(function(f,i){ tone(f, 0.22, "triangle", 0.13, i*0.045); }); },
-  esc:   function(){ tone(900, 0.25, "sine", 0.08); tone(600, 0.3, "sine", 0.06, 0.08); },
+  brk:   function(){ [660, 830, 990, 1320].forEach(function(f,i){ tone(f, 0.24, "triangle", 0.13, i*0.045); }); },
+  lvup:  function(){ [523, 659, 784, 1046, 1318].forEach(function(f,i){ tone(f, 0.3, "triangle", 0.13, i*0.07); }); },
   go:    function(){ [523,659,784,1046].forEach(function(f,i){ tone(f, 0.3, "triangle", 0.12, i*0.09); }); }
 };
 
-/* ---- shape stages ---- */
+/* ---- stages: hits needed to grow to next stage (star: hits to break) ---- */
 var STAGES = [
-  { name:"まる",   hp:1,  score:100,  r:16, color:"#ff6b9d" },
-  { name:"さんかく", hp:3,  score:300,  r:20, color:"#ffa94d" },
-  { name:"しかく",  hp:6,  score:600,  r:24, color:"#ffd43b" },
-  { name:"ごかく",  hp:10, score:1000, r:28, color:"#69db7c" },
-  { name:"ほし",   hp:16, score:2000, r:33, color:"#4dd8ff" }
+  { name:"まる",   need:2, r:16, color:"#ff6b9d" },
+  { name:"さんかく", need:3, r:20, color:"#ffa94d" },
+  { name:"しかく",  need:4, r:24, color:"#ffd43b" },
+  { name:"ごかく",  need:5, r:28, color:"#69db7c" },
+  { name:"ほし",   need:6, r:33, color:"#4dd8ff" }
 ];
-var GROW_T = 2.5, STAR_ESCAPE_T = 5.0, GAME_T = 60, FIRE_INTERVAL = 1/7;
+var GAME_T = 60, STAR_SCORE = 2000;
 
-var state = "title"; /* title / play / result */
+var state = "title";
 var targets = [], particles = [], popups = [], tracers = [];
 var score = 0, timeLeft = GAME_T, spawnT = 0, elapsed = 0;
 var firing = false, aim = { x: W/2, y: 200 }, fireT = 0, recoil = 0;
-var brokenByStage = [0,0,0,0,0], escaped = 0, shots = 0, hits = 0;
+var weaponLv = 1, starsBroken = 0, grownCount = 0, shots = 0, hits = 0;
 
 function rand(a,b){ return a + Math.random()*(b-a); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function fireInterval(){ return weaponLv >= 4 ? 1/10 : 1/7; }
 
 function spawnTarget(){
   var dir = Math.random() < 0.5 ? 1 : -1;
-  var x = dir > 0 ? -30 : W + 30;
-  var y = rand(70, 300);
   targets.push({
-    x:x, y:y, vx: dir * rand(28, 46), vy: rand(-8, 8),
-    stage:0, hp:STAGES[0].hp, age:0, starAge:0, wob: Math.random()*Math.PI*2,
-    growFx:0
+    x: dir > 0 ? -30 : W + 30, y: rand(70, 300),
+    vx: dir * rand(20, 34), vy: rand(-6, 6),
+    stage:0, prog:0, wob: Math.random()*Math.PI*2, growFx:0, dead:false
   });
 }
 function burst(t, big){
   var st = STAGES[t.stage];
-  var n = big ? 26 : 14;
+  var n = big ? 30 : 14;
   for (var i=0;i<n;i++){
-    var a = Math.random()*Math.PI*2, sp = rand(40, big?230:150);
+    var a = Math.random()*Math.PI*2, sp = rand(40, big?250:150);
     particles.push({ x:t.x, y:t.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 30,
-      life: rand(0.35, 0.8), t:0, color: st.color, size: rand(2, big?5:4), shape: t.stage });
+      life: rand(0.35, 0.85), t:0, color: st.color, size: rand(2, big?5:4) });
   }
 }
 function popup(x, y, text, color, size){
   popups.push({ x:x, y:y, text:text, color:color||"#fff", size:size||16, t:0, life:0.9 });
 }
-function breakTarget(t){
-  var st = STAGES[t.stage];
-  score += st.score;
-  brokenByStage[t.stage]++;
-  burst(t, t.stage >= 3);
-  popup(t.x, t.y - st.r - 6, "+" + st.score, st.color, t.stage >= 3 ? 22 : 16);
-  if (t.stage >= 2) popup(t.x, t.y + st.r + 16, st.name + "ブレイク！", "#fff", 13);
-  sfx.brk(t.stage);
+function addProgress(t, n, depth){
+  /* apply n hits worth of growth to target t; may evolve, and star may break */
+  for (var i=0;i<n;i++){
+    if (t.dead) return;
+    t.prog++;
+    if (t.prog >= STAGES[t.stage].need){
+      if (t.stage < 4){
+        t.stage++; t.prog = 0; t.growFx = 0.35; grownCount++;
+        score += 100 * t.stage;
+        popup(t.x, t.y - STAGES[t.stage].r - 8, "SHAPE UP!", STAGES[t.stage].color, 15);
+        sfx.grow(t.stage);
+      } else {
+        breakStar(t, depth || 0);
+        return;
+      }
+    }
+  }
+}
+function breakStar(t, depth){
   t.dead = true;
+  starsBroken++;
+  score += STAR_SCORE;
+  burst(t, true);
+  popup(t.x, t.y - 44, "+" + STAR_SCORE, "#4dd8ff", 24);
+  sfx.brk();
+  /* explosion grows nearby targets by 3 hits (can chain) */
+  for (var i=0;i<targets.length;i++){
+    var o = targets[i];
+    if (o !== t && !o.dead && Math.hypot(o.x - t.x, o.y - t.y) < 115){
+      burst(o, false);
+      if (depth < 2) addProgress(o, 3, depth + 1); else addProgress(o, 3, depth + 1);
+    }
+  }
+  /* weapon level up */
+  if (weaponLv < 5){
+    weaponLv++;
+    popup(W/2, 120, "LEVEL UP! 武器 Lv" + weaponLv, "#ffe066", 22);
+    sfx.lvup();
+  } else {
+    score += 1000;
+    popup(t.x, t.y + 50, "MAXボーナス +1000", "#ffe066", 14);
+  }
 }
-function evolve(t){
-  t.stage++;
-  var st = STAGES[t.stage];
-  t.hp = st.hp; t.age = 0; t.growFx = 0.35;
-  popup(t.x, t.y - st.r - 8, "SHAPE UP!", st.color, 15);
-  sfx.grow(t.stage);
+function projectileOffsets(){
+  if (weaponLv === 1) return [0];
+  if (weaponLv === 2) return [-13, 13];
+  return [-20, 0, 20];
 }
-function shoot(){
-  shots++;
+function shootOne(ox){
+  var px = aim.x + ox, py = aim.y;
   var ax = W/2, ay = H - 62 + recoil;
-  tracers.push({ x1:ax, y1:ay, x2:aim.x, y2:aim.y, t:0, life:0.07 });
-  sfx.shoot();
-  /* nearest target within radius of aim point */
+  var beam = weaponLv >= 5;
+  tracers.push({ x1:ax, y1:ay, x2:px, y2:py, t:0, life:0.07, w: beam ? 9 : 3 });
   var best = null, bestD = 1e9;
   for (var i=0;i<targets.length;i++){
     var t = targets[i]; if (t.dead) continue;
     var st = STAGES[t.stage];
-    var d = Math.hypot(t.x - aim.x, t.y - aim.y);
-    if (d < st.r + 14 && d < bestD){ best = t; bestD = d; }
+    var d = Math.hypot(t.x - px, t.y - py);
+    var rad = st.r + (beam ? 36 : 14);
+    if (d < rad && d < bestD){ best = t; bestD = d; }
   }
   if (best){
     hits++;
-    best.hp--; best.wob += 0.6;
+    score += 10;
+    best.wob += 0.6;
     sfx.hit(best.stage);
-    if (best.hp <= 0) breakTarget(best);
+    addProgress(best, beam ? 2 : 1, 0);
   }
+}
+function shoot(){
+  shots++;
+  sfx.shoot();
+  var offs = projectileOffsets();
+  for (var i=0;i<offs.length;i++) shootOne(offs[i]);
   recoil = 3;
 }
 function startGame(){
   targets = []; particles = []; popups = []; tracers = [];
   score = 0; timeLeft = GAME_T; spawnT = 0; elapsed = 0;
-  brokenByStage = [0,0,0,0,0]; escaped = 0; shots = 0; hits = 0;
+  weaponLv = 1; starsBroken = 0; grownCount = 0; shots = 0; hits = 0;
   firing = false;
   state = "play";
   document.getElementById("titleOv").classList.add("hidden");
@@ -174,10 +211,9 @@ function startGame(){
 }
 function endGame(){
   state = "result"; firing = false;
-  var total = brokenByStage.reduce(function(a,b){ return a+b; }, 0);
   var html = "スコア <b>" + score.toLocaleString("ja-JP") + "</b><br>" +
-    "壊した的 " + total + "個（星 " + brokenByStage[4] + "個）<br>" +
-    "逃がした星 " + escaped + "個<br>" +
+    "星を壊した数 " + starsBroken + "個<br>" +
+    "育てた回数 " + grownCount + "回 / 武器 Lv" + weaponLv + "<br>" +
     "命中率 " + (shots ? Math.round(hits/shots*100) : 0) + "%";
   document.getElementById("resultStats").innerHTML = html;
   document.getElementById("resultOv").classList.remove("hidden");
@@ -190,10 +226,10 @@ function update(dt){
   elapsed += dt; timeLeft -= dt;
   if (timeLeft <= 0){ timeLeft = 0; endGame(); return; }
   spawnT -= dt;
-  if (spawnT <= 0 && targets.length < 6){ spawnTarget(); spawnT = rand(0.8, 1.3); }
+  if (spawnT <= 0 && targets.length < 5){ spawnTarget(); spawnT = rand(0.9, 1.4); }
   if (firing){
     fireT -= dt;
-    while (fireT <= 0){ shoot(); fireT += FIRE_INTERVAL; }
+    while (fireT <= 0){ shoot(); fireT += fireInterval(); }
   } else fireT = 0;
   recoil *= Math.pow(0.001, dt);
   for (var i=targets.length-1;i>=0;i--){
@@ -202,17 +238,6 @@ function update(dt){
     t.x += t.vx * dt; t.y += t.vy * dt + Math.sin(elapsed*2 + t.wob) * 6 * dt;
     t.wob += dt * 2;
     if (t.growFx > 0) t.growFx -= dt;
-    if (t.stage < 4){
-      t.age += dt;
-      if (t.age >= GROW_T) evolve(t);
-    } else {
-      t.starAge += dt;
-      if (t.starAge >= STAR_ESCAPE_T){
-        popup(t.x, t.y - 40, "にげた！", "#aab", 14);
-        sfx.esc(); escaped++;
-        targets.splice(i,1); continue;
-      }
-    }
     if (t.x < -60 || t.x > W + 60 || t.y < -40 || t.y > H - 120) targets.splice(i,1);
   }
   updateFx(dt);
@@ -241,56 +266,46 @@ function drawShapePath(cx, cy, r, stage, rot){
 function drawTarget(t){
   var st = STAGES[t.stage];
   var scale = t.growFx > 0 ? 1 + Math.sin(t.growFx/0.35*Math.PI)*0.25 : 1;
-  var blink = (t.stage === 4 && t.starAge > STAR_ESCAPE_T - 1.6) ? (Math.sin(elapsed*16) > 0 ? 0.45 : 1) : 1;
-  ctx.save(); ctx.globalAlpha = blink;
+  ctx.save();
   ctx.translate(t.x, t.y); ctx.scale(scale, scale);
-  /* contact shadow */
   ctx.fillStyle = "rgba(0,0,0,.25)";
   ctx.beginPath(); ctx.ellipse(0, st.r + 8, st.r*0.8, 5, 0, 0, Math.PI*2); ctx.fill();
-  /* stitched outline */
   ctx.setLineDash([5,4]); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)";
   drawShapePath(0, 0, st.r + 5, t.stage, t.wob*0.15); ctx.stroke();
   ctx.setLineDash([]);
   drawShapePath(0, 0, st.r, t.stage, t.wob*0.15);
   ctx.fillStyle = st.color; ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.stroke();
-  /* face */
   ctx.fillStyle = "rgba(40,20,20,.8)";
   ctx.beginPath(); ctx.arc(-st.r*0.32, -st.r*0.1, 2.6, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc( st.r*0.32, -st.r*0.1, 2.6, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc(0, st.r*0.22, st.r*0.18, 0.15*Math.PI, 0.85*Math.PI); ctx.strokeStyle = "rgba(40,20,20,.8)"; ctx.lineWidth = 2; ctx.stroke();
-  /* hp pips for grown shapes */
-  if (t.stage > 0){
-    ctx.fillStyle = "rgba(255,255,255,.9)";
-    ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("あと" + t.hp, 0, st.r + 20);
+  /* growth pips: filled = progress to next shape */
+  var need = st.need, i;
+  for (i=0;i<need;i++){
+    ctx.beginPath(); ctx.arc((i - (need-1)/2) * 11, st.r + 18, 4, 0, Math.PI*2);
+    ctx.fillStyle = i < t.prog ? "#ffe066" : "rgba(255,255,255,.3)"; ctx.fill();
   }
   ctx.restore();
 }
 function drawAzuki(){
   var cx = W/2, cy = H - 40 + recoil;
   ctx.save(); ctx.translate(cx, cy);
-  /* tail */
   ctx.strokeStyle = "#8a5a33"; ctx.lineWidth = 7; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(34, 6); ctx.quadraticCurveTo(52, 2 + Math.sin(elapsed*6)*3, 56, -8); ctx.stroke();
-  /* long body */
   ctx.fillStyle = "#a06a3b";
   ctx.beginPath(); ctx.ellipse(0, 4, 40, 15, 0, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = "#8a5a33";
   ctx.beginPath(); ctx.ellipse(-4, 0, 30, 10, 0, 0, Math.PI); ctx.fill();
-  /* legs */
   ctx.fillStyle = "#7c4f27";
   ctx.fillRect(-26, 14, 9, 8); ctx.fillRect(16, 14, 9, 8);
-  /* head, turned toward aim */
   var hx = clamp((aim.x - cx) * 0.03, -6, 6);
   ctx.save(); ctx.translate(-34 + hx, -8);
   ctx.fillStyle = "#a06a3b";
   ctx.beginPath(); ctx.ellipse(0, 0, 17, 14, 0, 0, Math.PI*2); ctx.fill();
-  /* long ears */
   ctx.fillStyle = "#7c4f27";
   ctx.beginPath(); ctx.ellipse(-11, 8, 6, 13, 0.35, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(11, 8, 6, 13, -0.35, 0, Math.PI*2); ctx.fill();
-  /* muzzle */
   ctx.fillStyle = "#d9b48c";
   ctx.beginPath(); ctx.ellipse(0, 5, 9, 6.5, 0, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = "#3a2415";
@@ -302,16 +317,15 @@ function drawAzuki(){
   ctx.restore();
 }
 function draw(){
-  /* background: dark navy + cross-stitch dots */
   ctx.fillStyle = "#1b1b33"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "rgba(255,255,255,.06)";
   for (var gx=12; gx<W; gx+=24) for (var gy=12; gy<H; gy+=24){ ctx.fillRect(gx, gy, 2, 2); }
   ctx.fillStyle = "#232344"; ctx.fillRect(0, H-110, W, 110);
   ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.setLineDash([6,5]);
   ctx.beginPath(); ctx.moveTo(0, H-110); ctx.lineTo(W, H-110); ctx.stroke(); ctx.setLineDash([]);
-  /* tracers */
-  for (var i=0;i<tracers.length;i++){ var tr = tracers[i];
-    ctx.strokeStyle = "rgba(255,230,120," + (1 - tr.t/tr.life) + ")"; ctx.lineWidth = 3;
+  var i;
+  for (i=0;i<tracers.length;i++){ var tr = tracers[i];
+    ctx.strokeStyle = "rgba(255,230,120," + (1 - tr.t/tr.life) + ")"; ctx.lineWidth = tr.w || 3;
     ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); }
   for (i=0;i<targets.length;i++) drawTarget(targets[i]);
   for (i=0;i<particles.length;i++){ var p = particles[i];
@@ -319,7 +333,6 @@ function draw(){
     ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size); }
   ctx.globalAlpha = 1;
   drawAzuki();
-  /* aim */
   if (state === "play"){
     ctx.strokeStyle = "rgba(255,224,102,.95)"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(aim.x, aim.y, 13, 0, Math.PI*2); ctx.stroke();
@@ -336,12 +349,14 @@ function draw(){
     ctx.lineWidth = 4; ctx.strokeStyle = "rgba(20,20,40,.8)";
     ctx.strokeText(u.text, u.x, u.y); ctx.fillStyle = u.color; ctx.fillText(u.text, u.x, u.y); }
   ctx.globalAlpha = 1;
-  /* HUD */
   if (state === "play"){
-    ctx.fillStyle = "rgba(10,10,26,.55)"; ctx.fillRect(0, 0, W, 46);
+    ctx.fillStyle = "rgba(10,10,26,.55)"; ctx.fillRect(0, 0, W, 54);
     ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "left";
-    ctx.fillText("SCORE " + score.toLocaleString("ja-JP"), 12, 30);
+    ctx.fillText("SCORE " + score.toLocaleString("ja-JP"), 12, 26);
+    ctx.font = "bold 13px sans-serif"; ctx.fillStyle = "#ffe066";
+    ctx.fillText("武器 Lv" + weaponLv + " / 星 " + starsBroken, 12, 46);
     ctx.textAlign = "right";
+    ctx.font = "bold 20px sans-serif";
     ctx.fillStyle = timeLeft <= 10 ? "#ff8787" : "#fff";
     ctx.fillText("⏱ " + Math.ceil(timeLeft), W - 12, 30);
   }
