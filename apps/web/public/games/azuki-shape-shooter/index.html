@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.10)</title>
+<title>Azuki Shape Fireworks (Prototype v13.11)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -452,13 +452,27 @@ function drawAzuki(){
 }
 function hudBox(x, y, w, h, color){
   ctx.save();
-  ctx.fillStyle = "rgba(8,10,30,.55)";
-  ctx.strokeStyle = color; ctx.lineWidth = 1.6;
-  ctx.shadowColor = color; ctx.shadowBlur = 9;
   ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(x, y, w, h, 9); else ctx.rect(x, y, w, h);
-  ctx.fill(); ctx.stroke();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, 10); else ctx.rect(x, y, w, h);
+  ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6;
+  ctx.shadowColor = color; ctx.shadowBlur = 13;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 7); else ctx.rect(x + 3, y + 3, w - 6, h - 6);
+  ctx.strokeStyle = "rgba(255,255,255,.38)"; ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.restore();
+}
+function neonText(text, cx, y, font, color){
+  ctx.font = font; ctx.textAlign = "center";
+  ctx.shadowColor = color; ctx.shadowBlur = 13;
+  ctx.fillStyle = color; ctx.fillText(text, cx, y);
+  ctx.shadowBlur = 5;
+  ctx.fillStyle = "#ffffff"; ctx.fillText(text, cx, y);
+  ctx.shadowBlur = 0;
+  ctx.textAlign = "left";
 }
 function draw(){
   ctx.save();
@@ -550,22 +564,23 @@ function draw(){
   if (state === "play"){
     ctx.textAlign = "left";
     /* score box */
-    hudBox(10, 10, 188, 46, "#4dd8ff");
-    ctx.font = "bold 9px sans-serif"; ctx.fillStyle = "#8ef2ff";
-    ctx.fillText("SCORE", 22, 27);
-    ctx.font = "bold 21px sans-serif"; ctx.fillStyle = "#fff";
-    ctx.shadowColor = "#8ef2ff"; ctx.shadowBlur = 8;
-    ctx.fillText(score.toLocaleString("en-US"), 22, 50);
+    hudBox(10, 10, 168, 48, "#4dd8ff");
+    ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#8ef2ff"; ctx.shadowColor = "#4dd8ff"; ctx.shadowBlur = 7;
+    ctx.fillText("S C O R E", 94, 27);
     ctx.shadowBlur = 0;
+    neonText(score.toLocaleString("en-US"), 94, 51, "bold 22px sans-serif", "#4dd8ff");
+    ctx.textAlign = "left";
     /* time box */
     var tcol = timeLeft <= 10 ? "#ff5f7a" : "#ff6b9d";
-    hudBox(W - 118, 10, 108, 46, tcol);
-    ctx.font = "bold 9px sans-serif"; ctx.fillStyle = timeLeft <= 10 ? "#ff9db1" : "#ff9ecf";
-    ctx.fillText("TIME", W - 106, 27);
-    ctx.font = "bold 21px sans-serif"; ctx.fillStyle = timeLeft <= 10 ? "#ff8787" : "#fff";
-    ctx.shadowColor = tcol; ctx.shadowBlur = 8;
-    ctx.fillText(Math.ceil(timeLeft) + "", W - 106, 50);
+    hudBox(W - 110, 10, 100, 48, tcol);
+    ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = timeLeft <= 10 ? "#ff9db1" : "#ff9ecf";
+    ctx.shadowColor = tcol; ctx.shadowBlur = 7;
+    ctx.fillText("T I M E", W - 60, 27);
     ctx.shadowBlur = 0;
+    neonText(Math.ceil(timeLeft) + "", W - 60, 51, "bold 22px sans-serif", tcol);
+    ctx.textAlign = "left";
   }
   ctx.restore();
 }
