@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作v4）</title>
+<title>あずきシェイプシューター（試作v5）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -29,9 +29,9 @@
   <canvas id="game"></canvas>
   <div class="overlay" id="titleOv">
     <h1>あずき<br>シェイプシューター</h1>
-    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>星を壊すと大爆発＋武器がレベルアップ。<br>1個の的を育て切るのがコツだよ。<br>最後の15秒には大きな的が登場！</p>
+    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>当てると経験値が貯まって、武器がどんどん強くなるよ。<br>武器が育つほど、的も深い形まで育つようになる。<br>星は最後まで育った姿。序盤には出てこないよ。<br>最後の15秒には大きな的が登場！</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作v4：60秒スコアアタック・ステッチ刺繍の世界観です</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v5：60秒スコアアタック・ステッチ刺繍の世界観です</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -96,8 +96,20 @@ var state = "title";
 var targets = [], particles = [], popups = [], tracers = [];
 var score = 0, timeLeft = GAME_T, spawnT = 0, elapsed = 0;
 var firing = false, aim = { x: W/2, y: 200 }, fireT = 0, recoil = 0;
-var weaponLv = 1, starsBroken = 0, starsSinceLv = 0, grownCount = 0, shots = 0, hits = 0, shakeT = 0, bossSpawned = false;
+var weaponLv = 1, starsBroken = 0, grownCount = 0, shots = 0, hits = 0, shakeT = 0, bossSpawned = false;
+var xp = 0;
+var XP_THRESH = [120, 340, 640, 1020]; /* cumulative XP to reach Lv2,3,4,5 */
+var STAGE_SCORE = [100, 300, 600, 1000, 2000];
 function effNeed(t){ return STAGES[t.stage].need * (t.needMul || 1); }
+function capStage(t){ return t.boss ? 4 : Math.min(4, weaponLv); } /* Lv1:△ Lv2:□ Lv3:⬟ Lv4+:★ */
+function addXP(n){
+  xp += n;
+  while (weaponLv < 5 && xp >= XP_THRESH[weaponLv - 1]){
+    weaponLv++;
+    popup(W/2, 120, "LEVEL UP! 武器 Lv" + weaponLv, "#ffe066", 22);
+    sfx.lvup();
+  }
+}
 
 function rand(a,b){ return a + Math.random()*(b-a); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
@@ -132,22 +144,32 @@ function popup(x, y, text, color, size){
   popups.push({ x:x, y:y, text:text, color:color||"#fff", size:size||16, t:0, life:0.9 });
 }
 function addProgress(t, n, depth){
-  /* apply n hits worth of growth to target t; may evolve, and star may break */
+  /* apply n hits worth of growth; evolve until the weapon-level cap, then break */
   for (var i=0;i<n;i++){
     if (t.dead) return;
     t.prog++;
     if (t.prog >= effNeed(t)){
-      if (t.stage < 4){
+      if (t.stage < capStage(t)){
         t.stage++; t.prog = 0; t.growFx = 0.35; grownCount++;
         score += 100 * t.stage;
-        popup(t.x, t.y - STAGES[t.stage].r - 8, "SHAPE UP!", STAGES[t.stage].color, 15);
+        addXP(10);
+        popup(t.x, t.y - STAGES[t.stage].r * (t.sizeMul || 1) - 8, "SHAPE UP!", STAGES[t.stage].color, 15);
         sfx.grow(t.stage);
       } else {
-        breakStar(t, depth || 0);
+        breakTarget(t, depth || 0);
         return;
       }
     }
   }
+}
+function breakTarget(t, depth){
+  if (t.stage >= 4){ breakStar(t, depth); return; }
+  t.dead = true;
+  var pts = STAGE_SCORE[t.stage];
+  score += pts;
+  burst(t, false);
+  popup(t.x, t.y - 40, "+" + pts, "#ffd43b", 18);
+  sfx.grow(2);
 }
 function breakStar(t, depth){
   t.dead = true;
@@ -165,14 +187,8 @@ function breakStar(t, depth){
       addProgress(o, 15, depth + 1);
     }
   }
-  /* weapon level up: one star per level (growth itself is the XP curve now) */
-  starsSinceLv++;
   shakeT = Math.max(shakeT, 0.22);
-  if (weaponLv < 5 && starsSinceLv >= 1){
-    weaponLv++; starsSinceLv = 0;
-    popup(W/2, 120, "LEVEL UP! 武器 Lv" + weaponLv, "#ffe066", 22);
-    sfx.lvup();
-  } else if (weaponLv >= 5){
+  if (weaponLv >= 5){
     score += 1000;
     popup(t.x, t.y + 50, "MAXボーナス +1000", "#ffe066", 14);
   }
@@ -200,6 +216,7 @@ function shootOne(ox){
     score += 10;
     best.wob += 0.6;
     sfx.hit(best.stage, best.prog / effNeed(best));
+    addXP(beam ? 2 : 1);
     addProgress(best, beam ? 2 : 1, 0);
   }
 }
@@ -213,7 +230,7 @@ function shoot(){
 function startGame(){
   targets = []; particles = []; popups = []; tracers = [];
   score = 0; timeLeft = GAME_T; spawnT = 0; elapsed = 0;
-  weaponLv = 1; starsBroken = 0; starsSinceLv = 0; grownCount = 0; shots = 0; hits = 0; shakeT = 0; bossSpawned = false;
+  weaponLv = 1; starsBroken = 0; grownCount = 0; shots = 0; hits = 0; shakeT = 0; bossSpawned = false; xp = 0;
   firing = false;
   state = "play";
   document.getElementById("titleOv").classList.add("hidden");
@@ -408,7 +425,14 @@ function draw(){
     ctx.fillText("SCORE " + score.toLocaleString("ja-JP"), 12, 26);
     ctx.font = "bold 13px sans-serif"; ctx.fillStyle = "#ffe066";
     ctx.fillText("武器 Lv" + weaponLv + " / 星 " + starsBroken +
-      (weaponLv < 5 ? "（星を壊すとLvアップ）" : "（MAX）"), 12, 46);
+      (weaponLv < 5 ? "（あと" + (XP_THRESH[weaponLv - 1] - xp) + "XPでLvアップ）" : "（MAX）"), 12, 46);
+    /* XP bar */
+    if (weaponLv < 5){
+      var prev = weaponLv >= 2 ? XP_THRESH[weaponLv - 2] : 0;
+      var frac = (xp - prev) / (XP_THRESH[weaponLv - 1] - prev);
+      ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(12, 49, 130, 4);
+      ctx.fillStyle = "#ffe066"; ctx.fillRect(12, 49, 130 * Math.max(0, Math.min(1, frac)), 4);
+    }
     ctx.textAlign = "right";
     ctx.font = "bold 20px sans-serif";
     ctx.fillStyle = timeLeft <= 10 ? "#ff8787" : "#fff";
