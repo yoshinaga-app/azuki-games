@@ -288,7 +288,7 @@ function drawShapePath(cx, cy, r, stage, rot){
 }
 function drawTarget(t){
   var st = STAGES[t.stage];
-  var R = R * (t.sizeMul || 1);
+  var R = st.r * (t.sizeMul || 1);
   var scale = t.growFx > 0 ? 1 + Math.sin(t.growFx/0.35*Math.PI)*0.25 : 1;
   ctx.save();
   ctx.translate(t.x, t.y); ctx.scale(scale, scale);
