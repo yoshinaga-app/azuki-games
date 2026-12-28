@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作v3）</title>
+<title>あずきシェイプシューター（試作v4）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -31,7 +31,7 @@
     <h1>あずき<br>シェイプシューター</h1>
     <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>星を壊すと大爆発＋武器がレベルアップ。<br>1個の的を育て切るのがコツだよ。<br>最後の15秒には大きな的が登場！</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作v3：60秒スコアアタック・ステッチ刺繍の世界観です</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v4：60秒スコアアタック・ステッチ刺繍の世界観です</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -84,11 +84,11 @@ var sfx = {
 
 /* ---- stages: hits needed to grow to next stage (star: hits to break) ---- */
 var STAGES = [
-  { name:"まる",   need:2, r:16, color:"#ff6b9d" },
-  { name:"さんかく", need:3, r:20, color:"#ffa94d" },
-  { name:"しかく",  need:4, r:24, color:"#ffd43b" },
-  { name:"ごかく",  need:5, r:28, color:"#69db7c" },
-  { name:"ほし",   need:6, r:33, color:"#4dd8ff" }
+  { name:"まる",   need:10, r:16, color:"#ff6b9d" },
+  { name:"さんかく", need:15, r:20, color:"#ffa94d" },
+  { name:"しかく",  need:20, r:24, color:"#ffd43b" },
+  { name:"ごかく",  need:25, r:28, color:"#69db7c" },
+  { name:"ほし",   need:30, r:33, color:"#4dd8ff" }
 ];
 var GAME_T = 60, STAR_SCORE = 2000;
 
@@ -107,7 +107,7 @@ function spawnTarget(){
   var dir = Math.random() < 0.5 ? 1 : -1;
   targets.push({
     x: dir > 0 ? -30 : W + 30, y: rand(70, 300),
-    vx: dir * rand(20, 34) * (1 + elapsed / GAME_T * 0.35), vy: rand(-6, 6),
+    vx: dir * rand(20, 34) * 0.85 * (1 + elapsed / GAME_T * 0.35), vy: rand(-6, 6),
     stage:0, prog:0, wob: Math.random()*Math.PI*2, growFx:0, dead:false, boss:false, sizeMul:1, needMul:1
   });
 }
@@ -162,13 +162,13 @@ function breakStar(t, depth){
     var o = targets[i];
     if (o !== t && !o.dead && Math.hypot(o.x - t.x, o.y - t.y) < 115){
       burst(o, false);
-      if (depth < 2) addProgress(o, 3, depth + 1); else addProgress(o, 3, depth + 1);
+      addProgress(o, 15, depth + 1);
     }
   }
-  /* weapon level up: XP curve — Lv up needs weaponLv stars (1,2,3,4) */
+  /* weapon level up: one star per level (growth itself is the XP curve now) */
   starsSinceLv++;
   shakeT = Math.max(shakeT, 0.22);
-  if (weaponLv < 5 && starsSinceLv >= weaponLv){
+  if (weaponLv < 5 && starsSinceLv >= 1){
     weaponLv++; starsSinceLv = 0;
     popup(W/2, 120, "LEVEL UP! 武器 Lv" + weaponLv, "#ffe066", 22);
     sfx.lvup();
@@ -319,10 +319,10 @@ function drawTarget(t){
   ctx.beginPath(); ctx.arc(-R*0.32, -R*0.1, 2.6, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc( R*0.32, -R*0.1, 2.6, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc(0, R*0.22, R*0.18, 0.15*Math.PI, 0.85*Math.PI); ctx.strokeStyle = "rgba(40,20,20,.8)"; ctx.lineWidth = 2; ctx.stroke();
-  /* growth pips: filled = progress to next shape (boss shows remaining count) */
-  if (t.boss){
+  /* growth indicator: remaining count as text (needs are large now) */
+  if (t.boss || effNeed(t) > 8){
     ctx.fillStyle = "rgba(255,255,255,.92)";
-    ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
+    ctx.font = "bold " + (t.boss ? 15 : 12) + "px sans-serif"; ctx.textAlign = "center";
     ctx.fillText(t.stage < 4 ? "次の形まで あと" + (effNeed(t) - t.prog) : "壊すまで あと" + (effNeed(t) - t.prog), 0, R + 24);
   } else {
     var need = st.need, i;
@@ -408,7 +408,7 @@ function draw(){
     ctx.fillText("SCORE " + score.toLocaleString("ja-JP"), 12, 26);
     ctx.font = "bold 13px sans-serif"; ctx.fillStyle = "#ffe066";
     ctx.fillText("武器 Lv" + weaponLv + " / 星 " + starsBroken +
-      (weaponLv < 5 ? "（次のLvまで星あと" + (weaponLv - starsSinceLv) + "）" : "（MAX）"), 12, 46);
+      (weaponLv < 5 ? "（星を壊すとLvアップ）" : "（MAX）"), 12, 46);
     ctx.textAlign = "right";
     ctx.font = "bold 20px sans-serif";
     ctx.fillStyle = timeLeft <= 10 ? "#ff8787" : "#fff";
