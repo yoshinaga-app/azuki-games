@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>あずきシェイプシューター（試作v2）</title>
+<title>あずきシェイプシューター（試作v3）</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -29,9 +29,9 @@
   <canvas id="game"></canvas>
   <div class="overlay" id="titleOv">
     <h1>あずき<br>シェイプシューター</h1>
-    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>星を壊すと大爆発＋武器がレベルアップ。<br>1個の的を育て切るのがコツだよ。</p>
+    <p class="sub">ながおしで連射！ 的を撃ち続けると<br>○→△→□→五角形→星 と <b style="color:#ffe066">SHAPE UP</b>！<br>星を壊すと大爆発＋武器がレベルアップ。<br>1個の的を育て切るのがコツだよ。<br>最後の15秒には大きな的が登場！</p>
     <button class="btn" id="startBtn">スタート</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">試作v2：60秒・撃つほど育つ方式のテストです</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">試作v3：60秒スコアアタック・ステッチ刺繍の世界観です</p>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>けっか</h1>
@@ -75,7 +75,7 @@ function tone(freq, dur, type, vol, delay){
 }
 var sfx = {
   shoot: function(){ tone(720 + Math.random()*80, 0.07, "square", 0.045); },
-  hit:   function(st){ tone(500 + st*90, 0.08, "sine", 0.09); },
+  hit:   function(st, progRatio){ tone(500 + st*90 + (progRatio||0)*160, 0.08, "sine", 0.09); },
   grow:  function(st){ tone(440 + st*110, 0.16, "triangle", 0.12); tone(660 + st*110, 0.2, "triangle", 0.08, 0.05); },
   brk:   function(){ [660, 830, 990, 1320].forEach(function(f,i){ tone(f, 0.24, "triangle", 0.13, i*0.045); }); },
   lvup:  function(){ [523, 659, 784, 1046, 1318].forEach(function(f,i){ tone(f, 0.3, "triangle", 0.13, i*0.07); }); },
@@ -96,7 +96,8 @@ var state = "title";
 var targets = [], particles = [], popups = [], tracers = [];
 var score = 0, timeLeft = GAME_T, spawnT = 0, elapsed = 0;
 var firing = false, aim = { x: W/2, y: 200 }, fireT = 0, recoil = 0;
-var weaponLv = 1, starsBroken = 0, grownCount = 0, shots = 0, hits = 0;
+var weaponLv = 1, starsBroken = 0, starsSinceLv = 0, grownCount = 0, shots = 0, hits = 0, shakeT = 0, bossSpawned = false;
+function effNeed(t){ return STAGES[t.stage].need * (t.needMul || 1); }
 
 function rand(a,b){ return a + Math.random()*(b-a); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
@@ -106,9 +107,17 @@ function spawnTarget(){
   var dir = Math.random() < 0.5 ? 1 : -1;
   targets.push({
     x: dir > 0 ? -30 : W + 30, y: rand(70, 300),
-    vx: dir * rand(20, 34), vy: rand(-6, 6),
-    stage:0, prog:0, wob: Math.random()*Math.PI*2, growFx:0, dead:false
+    vx: dir * rand(20, 34) * (1 + elapsed / GAME_T * 0.35), vy: rand(-6, 6),
+    stage:0, prog:0, wob: Math.random()*Math.PI*2, growFx:0, dead:false, boss:false, sizeMul:1, needMul:1
   });
+}
+function spawnBoss(){
+  targets.push({
+    x: W/2, y: 120, vx: 0, vy: 0,
+    stage:0, prog:0, wob: 0, growFx:0, dead:false, boss:true, sizeMul:2.3, needMul:3
+  });
+  popup(W/2, 60, "おおきな的 あらわる！", "#ffe066", 20);
+  sfx.lvup();
 }
 function burst(t, big){
   var st = STAGES[t.stage];
@@ -127,7 +136,7 @@ function addProgress(t, n, depth){
   for (var i=0;i<n;i++){
     if (t.dead) return;
     t.prog++;
-    if (t.prog >= STAGES[t.stage].need){
+    if (t.prog >= effNeed(t)){
       if (t.stage < 4){
         t.stage++; t.prog = 0; t.growFx = 0.35; grownCount++;
         score += 100 * t.stage;
@@ -143,9 +152,10 @@ function addProgress(t, n, depth){
 function breakStar(t, depth){
   t.dead = true;
   starsBroken++;
-  score += STAR_SCORE;
+  var pts = t.boss ? STAR_SCORE * 5 : STAR_SCORE;
+  score += pts;
   burst(t, true);
-  popup(t.x, t.y - 44, "+" + STAR_SCORE, "#4dd8ff", 24);
+  popup(t.x, t.y - 44, (t.boss ? "ボスブレイク！ +" : "+") + pts, "#4dd8ff", t.boss ? 26 : 24);
   sfx.brk();
   /* explosion grows nearby targets by 3 hits (can chain) */
   for (var i=0;i<targets.length;i++){
@@ -155,12 +165,14 @@ function breakStar(t, depth){
       if (depth < 2) addProgress(o, 3, depth + 1); else addProgress(o, 3, depth + 1);
     }
   }
-  /* weapon level up */
-  if (weaponLv < 5){
-    weaponLv++;
+  /* weapon level up: XP curve — Lv up needs weaponLv stars (1,2,3,4) */
+  starsSinceLv++;
+  shakeT = Math.max(shakeT, 0.22);
+  if (weaponLv < 5 && starsSinceLv >= weaponLv){
+    weaponLv++; starsSinceLv = 0;
     popup(W/2, 120, "LEVEL UP! 武器 Lv" + weaponLv, "#ffe066", 22);
     sfx.lvup();
-  } else {
+  } else if (weaponLv >= 5){
     score += 1000;
     popup(t.x, t.y + 50, "MAXボーナス +1000", "#ffe066", 14);
   }
@@ -180,14 +192,14 @@ function shootOne(ox){
     var t = targets[i]; if (t.dead) continue;
     var st = STAGES[t.stage];
     var d = Math.hypot(t.x - px, t.y - py);
-    var rad = st.r + (beam ? 36 : 14);
+    var rad = st.r * (t.sizeMul || 1) + (beam ? 36 : 14);
     if (d < rad && d < bestD){ best = t; bestD = d; }
   }
   if (best){
     hits++;
     score += 10;
     best.wob += 0.6;
-    sfx.hit(best.stage);
+    sfx.hit(best.stage, best.prog / effNeed(best));
     addProgress(best, beam ? 2 : 1, 0);
   }
 }
@@ -201,7 +213,7 @@ function shoot(){
 function startGame(){
   targets = []; particles = []; popups = []; tracers = [];
   score = 0; timeLeft = GAME_T; spawnT = 0; elapsed = 0;
-  weaponLv = 1; starsBroken = 0; grownCount = 0; shots = 0; hits = 0;
+  weaponLv = 1; starsBroken = 0; starsSinceLv = 0; grownCount = 0; shots = 0; hits = 0; shakeT = 0; bossSpawned = false;
   firing = false;
   state = "play";
   document.getElementById("titleOv").classList.add("hidden");
@@ -225,8 +237,11 @@ function update(dt){
   if (state !== "play") return;
   elapsed += dt; timeLeft -= dt;
   if (timeLeft <= 0){ timeLeft = 0; endGame(); return; }
+  if (!bossSpawned && timeLeft <= 15){ bossSpawned = true; spawnBoss(); }
+  var bossAlive = targets.some(function(t){ return t.boss && !t.dead; });
   spawnT -= dt;
-  if (spawnT <= 0 && targets.length < 5){ spawnTarget(); spawnT = rand(0.9, 1.4); }
+  if (spawnT <= 0 && targets.length < 5 && !bossAlive){ spawnTarget(); spawnT = Math.max(0.55, rand(0.9, 1.4) - elapsed * 0.006); }
+  if (shakeT > 0) shakeT -= dt;
   if (firing){
     fireT -= dt;
     while (fireT <= 0){ shoot(); fireT += fireInterval(); }
@@ -235,10 +250,18 @@ function update(dt){
   for (var i=targets.length-1;i>=0;i--){
     var t = targets[i];
     if (t.dead){ targets.splice(i,1); continue; }
-    t.x += t.vx * dt; t.y += t.vy * dt + Math.sin(elapsed*2 + t.wob) * 6 * dt;
+    if (t.boss){
+      t.x = W/2 + Math.sin(elapsed * 0.7) * 90;
+      t.y = 130 + Math.sin(elapsed * 1.1) * 26;
+    } else {
+      var speedMul = t.stage === 1 ? 1.5 : (t.stage === 2 ? 0.75 : 1); /* △ fast, □ slow */
+      t.x += t.vx * speedMul * dt;
+      t.y += t.vy * dt + Math.sin(elapsed*2 + t.wob) * 6 * dt;
+      if (t.stage === 3) t.y += Math.sin(elapsed * 5 + t.wob * 3) * 46 * dt; /* pentagon zigzag */
+    }
     t.wob += dt * 2;
     if (t.growFx > 0) t.growFx -= dt;
-    if (t.x < -60 || t.x > W + 60 || t.y < -40 || t.y > H - 120) targets.splice(i,1);
+    if (!t.boss && (t.x < -60 || t.x > W + 60 || t.y < -40 || t.y > H - 120)) targets.splice(i,1);
   }
   updateFx(dt);
 }
@@ -265,26 +288,48 @@ function drawShapePath(cx, cy, r, stage, rot){
 }
 function drawTarget(t){
   var st = STAGES[t.stage];
+  var R = R * (t.sizeMul || 1);
   var scale = t.growFx > 0 ? 1 + Math.sin(t.growFx/0.35*Math.PI)*0.25 : 1;
   ctx.save();
   ctx.translate(t.x, t.y); ctx.scale(scale, scale);
   ctx.fillStyle = "rgba(0,0,0,.25)";
-  ctx.beginPath(); ctx.ellipse(0, st.r + 8, st.r*0.8, 5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, R + 8, R*0.8, 5, 0, 0, Math.PI*2); ctx.fill();
   ctx.setLineDash([5,4]); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)";
-  drawShapePath(0, 0, st.r + 5, t.stage, t.wob*0.15); ctx.stroke();
+  drawShapePath(0, 0, R + 5, t.stage, t.wob*0.15); ctx.stroke();
   ctx.setLineDash([]);
-  drawShapePath(0, 0, st.r, t.stage, t.wob*0.15);
-  ctx.fillStyle = st.color; ctx.fill();
+  /* cross-stitch fill: X stitches clipped inside the shape */
+  ctx.save();
+  drawShapePath(0, 0, R, t.stage, t.wob*0.15);
+  ctx.fillStyle = st.color; ctx.globalAlpha = 0.28; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.clip();
+  ctx.strokeStyle = st.color; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+  var cell = 8, gx, gy;
+  for (gx = -R - 4; gx <= R + 4; gx += cell){
+    for (gy = -R - 4; gy <= R + 4; gy += cell){
+      ctx.beginPath();
+      ctx.moveTo(gx - 3, gy - 3); ctx.lineTo(gx + 3, gy + 3);
+      ctx.moveTo(gx + 3, gy - 3); ctx.lineTo(gx - 3, gy + 3);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  drawShapePath(0, 0, R, t.stage, t.wob*0.15);
   ctx.lineWidth = 2; ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.stroke();
   ctx.fillStyle = "rgba(40,20,20,.8)";
-  ctx.beginPath(); ctx.arc(-st.r*0.32, -st.r*0.1, 2.6, 0, Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc( st.r*0.32, -st.r*0.1, 2.6, 0, Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(0, st.r*0.22, st.r*0.18, 0.15*Math.PI, 0.85*Math.PI); ctx.strokeStyle = "rgba(40,20,20,.8)"; ctx.lineWidth = 2; ctx.stroke();
-  /* growth pips: filled = progress to next shape */
-  var need = st.need, i;
-  for (i=0;i<need;i++){
-    ctx.beginPath(); ctx.arc((i - (need-1)/2) * 11, st.r + 18, 4, 0, Math.PI*2);
-    ctx.fillStyle = i < t.prog ? "#ffe066" : "rgba(255,255,255,.3)"; ctx.fill();
+  ctx.beginPath(); ctx.arc(-R*0.32, -R*0.1, 2.6, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc( R*0.32, -R*0.1, 2.6, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, R*0.22, R*0.18, 0.15*Math.PI, 0.85*Math.PI); ctx.strokeStyle = "rgba(40,20,20,.8)"; ctx.lineWidth = 2; ctx.stroke();
+  /* growth pips: filled = progress to next shape (boss shows remaining count) */
+  if (t.boss){
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(t.stage < 4 ? "次の形まで あと" + (effNeed(t) - t.prog) : "壊すまで あと" + (effNeed(t) - t.prog), 0, R + 24);
+  } else {
+    var need = st.need, i;
+    for (i=0;i<need;i++){
+      ctx.beginPath(); ctx.arc((i - (need-1)/2) * 11, R + 18, 4, 0, Math.PI*2);
+      ctx.fillStyle = i < t.prog ? "#ffe066" : "rgba(255,255,255,.3)"; ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -317,15 +362,23 @@ function drawAzuki(){
   ctx.restore();
 }
 function draw(){
-  ctx.fillStyle = "#1b1b33"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "rgba(255,255,255,.06)";
-  for (var gx=12; gx<W; gx+=24) for (var gy=12; gy<H; gy+=24){ ctx.fillRect(gx, gy, 2, 2); }
-  ctx.fillStyle = "#232344"; ctx.fillRect(0, H-110, W, 110);
+  ctx.save();
+  if (shakeT > 0) ctx.translate(rand(-1,1) * shakeT * 14, rand(-1,1) * shakeT * 14);
+  /* fabric background: indigo linen with faint cross-stitch grid */
+  ctx.fillStyle = "#26264a"; ctx.fillRect(-16, -16, W + 32, H + 32);
+  ctx.strokeStyle = "rgba(255,255,255,.055)"; ctx.lineWidth = 1.4;
+  for (var gx=8; gx<W; gx+=16) for (var gy=8; gy<H; gy+=16){
+    ctx.beginPath();
+    ctx.moveTo(gx - 3, gy - 3); ctx.lineTo(gx + 3, gy + 3);
+    ctx.moveTo(gx + 3, gy - 3); ctx.lineTo(gx - 3, gy + 3);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#2e2e55"; ctx.fillRect(0, H-110, W, 110);
   ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.setLineDash([6,5]);
   ctx.beginPath(); ctx.moveTo(0, H-110); ctx.lineTo(W, H-110); ctx.stroke(); ctx.setLineDash([]);
   var i;
   for (i=0;i<tracers.length;i++){ var tr = tracers[i];
-    ctx.strokeStyle = "rgba(255,230,120," + (1 - tr.t/tr.life) + ")"; ctx.lineWidth = tr.w || 3;
+    ctx.strokeStyle = "rgba(255,150,180," + (1 - tr.t/tr.life) + ")"; ctx.lineWidth = tr.w || 3;
     ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); }
   for (i=0;i<targets.length;i++) drawTarget(targets[i]);
   for (i=0;i<particles.length;i++){ var p = particles[i];
@@ -354,12 +407,14 @@ function draw(){
     ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "left";
     ctx.fillText("SCORE " + score.toLocaleString("ja-JP"), 12, 26);
     ctx.font = "bold 13px sans-serif"; ctx.fillStyle = "#ffe066";
-    ctx.fillText("武器 Lv" + weaponLv + " / 星 " + starsBroken, 12, 46);
+    ctx.fillText("武器 Lv" + weaponLv + " / 星 " + starsBroken +
+      (weaponLv < 5 ? "（次のLvまで星あと" + (weaponLv - starsSinceLv) + "）" : "（MAX）"), 12, 46);
     ctx.textAlign = "right";
     ctx.font = "bold 20px sans-serif";
     ctx.fillStyle = timeLeft <= 10 ? "#ff8787" : "#fff";
     ctx.fillText("⏱ " + Math.ceil(timeLeft), W - 12, 30);
   }
+  ctx.restore();
 }
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
