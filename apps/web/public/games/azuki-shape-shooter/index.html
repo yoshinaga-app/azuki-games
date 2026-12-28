@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v14.3)</title>
+<title>Azuki Shape Fireworks (Prototype v15)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -261,6 +261,8 @@ var runPhase = "mission", missionIdx = 0, missionT = 0, finaleT = 0, missionWait
 var mission = null, lastMissionKind = "", missionsCleared = 0, azukiJoy = 0;
 var fadeScale = 1, lifeScale = 1;
 var celebrateT = 0, celebBursts = 0, celebNext = 0, finaleScore = 0;
+var reactionShapes = [false, false, false, false, false];
+var trickleT = 0, resultFxT = 0;
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
@@ -291,28 +293,28 @@ function pickStage(){
 }
 function spawnTarget(initial){
   var st = pickStage();
-  if (runPhase === "mission" && mission){
-    if (mission.kind === "stars"){
-      var starAlive = false;
-      for (var si = 0; si < targets.length; si++) if (targets[si].stage === 4 && !targets[si].dead) starAlive = true;
-      if (!starAlive && mission.supply < mission.goal + 2){ st = 4; mission.supply++; }
-    } else if (mission.kind === "shape"){
-      if (Math.random() < 0.45) st = mission.shape;
-    } else if (mission.kind === "each"){
-      for (var ms = 0; ms < 5; ms++){
-        if (mission.seen[ms]) continue;
-        var present = false;
-        for (var pi = 0; pi < targets.length; pi++) if (targets[pi].stage === ms && !targets[pi].dead) present = true;
-        if (!present){ if (Math.random() < 0.6) st = ms; break; }
-      }
-    }
-  }
+  if (runPhase === "mission" && mission && mission.kind === "streak" && Math.random() < 0.55) st = 0;
+  if (runPhase === "mission" && mission && mission.kind === "stars" && mission.scriptStep === 0 && st === 4)
+    st = Math.floor(Math.random() * 4);
   var px = rand(50, W - 50), py = rand(94, 285);
   if (targets.length && Math.random() < 0.45){
     var host = targets[Math.floor(Math.random() * targets.length)];
     var ha = rand(0, 6.283), hd = rand(48, 88);
     px = Math.max(46, Math.min(W - 46, host.x + Math.cos(ha) * hd));
     py = Math.max(90, Math.min(292, host.y + Math.sin(ha) * hd * 0.8));
+  }
+  if (runPhase === "mission" && mission && mission.kind === "streak" && targets.length){
+    var bst = null, bstD = -1;
+    for (var ti = 0; ti < 8; ti++){
+      var cx2 = rand(50, W - 50), cy2 = rand(94, 285), md = 1e9;
+      for (var tj = 0; tj < targets.length; tj++){
+        var dd = Math.abs(targets[tj].x - cx2) + Math.abs(targets[tj].y - cy2) * 1.6;
+        if (dd < md) md = dd;
+      }
+      if (md > bstD){ bstD = md; bst = [cx2, cy2]; }
+      if (md >= 150) break;
+    }
+    px = bst[0]; py = bst[1];
   }
   var t = {
     stage: st, r: st === 4 ? 23 : 18 + Math.random() * 5,
@@ -326,17 +328,62 @@ function spawnTarget(initial){
   return t;
 }
 var MISSION_DEFS = [
-  { kind: "burst", goal: 8, text: "BURST 8 SHAPES" },
-  { kind: "burst", goal: 12, text: "BURST 12 SHAPES" },
-  { kind: "combo", goal: 4, text: "REACH A x4 COMBO" },
-  { kind: "combo", goal: 6, text: "REACH A x6 COMBO" },
-  { kind: "stars", goal: 2, text: "BURST 2 STARS" },
-  { kind: "stars", goal: 3, text: "BURST 3 STARS" },
-  { kind: "shape", goal: 5, text: "" },
-  { kind: "each", goal: 5, text: "BURST ONE OF EACH SHAPE" }
+  { kind: "burst",    goal: 28, time: 12, shots: 0, text: "BURST 28 SHAPES" },
+  { kind: "oneshot",  goal: 5,  time: 15, shots: 1, text: "ONE SHOT - MAKE A 5 CHAIN",
+    sub: "One shell only. Let the cluster ripen, then pick the spot." },
+  { kind: "stars",    goal: 2,  time: 12, shots: 0, text: "BURST 2 STARS",
+    sub: "The last star shows up at the very end. Watch for it." },
+  { kind: "streak",   goal: 5,  time: 15, shots: 0, text: "BURST 5 CIRCLES IN A ROW",
+    sub: "Bursting any other shape resets the count." },
+  { kind: "allshapes",goal: 5,  time: 15, shots: 0, text: "ALL 5 SHAPES IN ONE COMBO",
+    sub: "One single chain that bursts every shape." },
+  { kind: "fewshots", goal: 10, time: 15, shots: 5, text: "BURST 10 - ONLY 5 SHOTS",
+    sub: "Two clusters. Make every shell count." }
 ];
 var SHAPE_NAMES = ["CIRCLES", "TRIANGLES", "SQUARES", "PENTAGONS"];
 var deck = [];
+function placeTarget(stage, x, y, fadeDur, lifeMul){
+  var t = {
+    stage: stage, r: stage === 4 ? 23 : 18 + Math.random() * 5,
+    x: x, y: y,
+    phase: "in", tIn: 0, fadeDur: fadeDur || rand(FADE_IN_MIN, FADE_IN_MIN + FADE_IN_VAR),
+    readyT: 0, outT: 0, swayP: rand(0, 6.28), swayS: rand(0.4, 0.8),
+    igniteT: -1, chain: 0, dead: false, pop: 0, lifeMul: lifeMul || 1
+  };
+  targets.push(t);
+  return t;
+}
+function mayRefill(){
+  if (runPhase !== "mission" || !mission) return true;
+  return mission.kind === "burst" || mission.kind === "stars" || mission.kind === "streak";
+}
+function setupField(m){
+  var i, t;
+  if (m.kind === "oneshot"){
+    var offs = [[0,0],[64,-26],[128,-4],[60,36],[122,42],[-62,28],[-122,0]];
+    var sts = [0,1,2,3,4,1,2];
+    for (i = 0; i < offs.length; i++) placeTarget(sts[i], 360 + offs[i][0], 192 + offs[i][1], 2.3, 2.2);
+  } else if (m.kind === "allshapes"){
+    var offs2 = [[-136,10],[-68,-24],[0,8],[68,-20],[136,6],[-34,46],[40,42],[104,50]];
+    var sts2 = [0,1,2,3,4,2,4,1];
+    for (i = 0; i < offs2.length; i++) placeTarget(sts2[i], 360 + offs2[i][0], 182 + offs2[i][1], 2.3, 2.2);
+  } else if (m.kind === "fewshots"){
+    var offs3 = [[0,0],[62,-24],[120,2],[56,34],[-58,22],[-116,-2]];
+    var centers = [[195,185],[525,195]];
+    for (var c = 0; c < 2; c++) for (i = 0; i < offs3.length; i++)
+      placeTarget(Math.floor(Math.random() * 5), centers[c][0] + offs3[i][0], centers[c][1] + offs3[i][1], 2.3, 2.2);
+  } else {
+    for (i = 0; i < 10; i++){
+      t = spawnTarget(false);
+      t.tIn = rand(0, t.fadeDur * 0.85);
+    }
+    if (m.kind === "stars"){
+      var has = false;
+      for (i = 0; i < targets.length; i++) if (targets[i].stage === 4) has = true;
+      if (!has){ var s0 = placeTarget(4, rand(80, W - 80), rand(110, 270), 2.0); s0.tIn = 1.2; }
+    }
+  }
+}
 function showBigPop(text){
   var el = document.getElementById("chain-pop");
   if (!el || !el.classList) return;
@@ -346,19 +393,14 @@ function showBigPop(text){
   el.classList.add("show");
 }
 function buildDeck(){
-  var idx = [0, 1, 2, 3, 4, 5, 6, 7];
+  var idx = [0, 1, 2, 3, 4, 5];
   for (var i = idx.length - 1; i > 0; i--){
     var j = Math.floor(Math.random() * (i + 1)), t = idx[i]; idx[i] = idx[j]; idx[j] = t;
   }
-  deck = idx.slice(0, MISSION_COUNT).map(function(di){
+  deck = idx.map(function(di){
     var d = MISSION_DEFS[di];
-    var m = { kind: d.kind, goal: d.goal, prog: 0, shape: -1, text: d.text, supply: 0,
-              seen: [false, false, false, false, false] };
-    if (d.kind === "shape"){
-      m.shape = Math.floor(Math.random() * 4);
-      m.text = "BURST 5 " + SHAPE_NAMES[m.shape];
-    }
-    return m;
+    return { kind: d.kind, goal: d.goal, prog: 0, time: d.time, shots: d.shots, shotsLeft: d.shots,
+             text: d.text, sub: d.sub || "", scriptStep: 0, best: 0 };
   });
 }
 function duckBgm(v){
@@ -374,12 +416,18 @@ function enterBrief(){
     document.getElementById("missionText").innerHTML = "SCORE AS MUCH AS YOU CAN!<br>10 seconds - the sky fills with fireworks.";
   } else {
     mission = deck[missionIdx];
+    MAX_TARGETS = mission.kind === "streak" ? 11 : 15;
     document.getElementById("missionTitle").textContent = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT;
-    document.getElementById("missionText").textContent = mission.text;
+    document.getElementById("missionText").innerHTML = mission.text +
+      (mission.sub ? '<br><span style="font-size:15px;color:#9fd8ff;">' + mission.sub + '</span>' : "");
   }
-  for (var i = 0; i < 10; i++){
-    var t = spawnTarget(false);
-    t.tIn = rand(0, t.fadeDur * 0.85);
+  if (runPhase === "finale"){
+    for (var i = 0; i < 10; i++){
+      var t = spawnTarget(false);
+      t.tIn = rand(0, t.fadeDur * 0.85);
+    }
+  } else {
+    setupField(mission);
   }
   document.getElementById("missionOv").classList.remove("hidden");
   document.getElementById("pauseBtn").classList.add("hidden");
@@ -396,8 +444,9 @@ function startMission(){
     sfx.go();
     showBigPop("FINALE!");
   } else {
-    missionT = MISSION_TIME;
-    timeLeft = MISSION_TIME;
+    missionT = mission.time;
+    timeLeft = mission.time;
+    trickleT = 2.5;
     showBigPop("START!");
   }
   state = "play";
@@ -416,15 +465,15 @@ function stageEnd(cleared){
   duckBgm(0.3);
   state = "stageclear";
 }
-function celebrationBurst(){
+function celebrationBurst(silent){
   var x = rand(90, W - 90), y = rand(70, 220);
   var stage = Math.floor(Math.random() * 5);
   var st = STAGES[stage];
-  booms.push({ x: x, y: y, stage: stage, color: st.color, t: 0, life: 0.62, maxR: st.maxR || 0, len: st.len || 0 });
-  sfx.burst(1, stage);
+  booms.push({ x: x, y: y, stage: stage, color: st.color, t: 0, life: 1.05, maxR: st.maxR || 0, len: st.len || 0 });
+  if (!silent) sfx.burst(1, stage);
   for (var i = 0; i < 22; i++){
     var a = i / 22 * 6.283;
-    sparks.push({ x: x, y: y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, t: 0, life: 0.45, color: st.color, size: 3, chain: 0 });
+    sparks.push({ x: x, y: y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, t: 0, life: 0.7, color: st.color, size: 3, chain: 0 });
   }
 }
 function clearMission(){
@@ -447,14 +496,24 @@ function nextStage(){
   missionIdx++;
   enterBrief();
 }
-function missionProgress(stage){
+function missionProgress(stage, chain){
   if (!mission || runPhase !== "mission") return;
-  var hit = mission.kind === "burst" ||
-    (mission.kind === "stars" && stage === 4) ||
-    (mission.kind === "shape" && stage === mission.shape) ||
-    (mission.kind === "each" && !mission.seen[stage]);
-  if (mission.kind === "each" && hit) mission.seen[stage] = true;
-  if (hit){ mission.prog++; if (mission.prog >= mission.goal) clearMission(); }
+  if (mission.kind === "burst" || mission.kind === "fewshots"){
+    mission.prog++;
+    if (mission.prog >= mission.goal) clearMission();
+  } else if (mission.kind === "stars"){
+    if (stage === 4){
+      mission.prog++;
+      if (mission.prog >= mission.goal) clearMission();
+    }
+  } else if (mission.kind === "streak"){
+    if (chain === 1){
+      if (stage === 0){
+        mission.prog++;
+        if (mission.prog >= mission.goal) clearMission();
+      } else mission.prog = 0;
+    }
+  }
 }
 function startGame(){
   targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = [];
@@ -474,6 +533,7 @@ function startGame(){
 }
 function endGame(){
   stopBgm(); sfx.finale();
+  resultFxT = 0;
   state = "result"; firing = false;
   document.getElementById("pauseBtn").classList.add("hidden");
   var acc = shellsFired ? Math.round(directHits / shellsFired * 100) : 0;
@@ -497,18 +557,15 @@ function burstTarget(t){
   var st = STAGES[t.stage];
   t.dead = true; burstCount++;
   reactionCount++; reactionX = t.x; reactionY = t.y;
+  reactionShapes[t.stage] = true;
   var combo = reactionCount;
   var pts = Math.round(st.score * 0.2 * Math.pow(combo, 1.65) / 10) * 10;
   score += pts;
   if (combo > maxChain) maxChain = combo;
   if (combo >= 3) showChainPop(combo);
-  missionProgress(t.stage);
-  if (mission && mission.kind === "combo"){
-    if (combo > mission.prog) mission.prog = combo;
-    if (mission.prog >= mission.goal) clearMission();
-  }
+  missionProgress(t.stage, t.chain);
   var fs = runPhase === "finale" ? 1.25 : 1;
-  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 0.62, maxR: (st.maxR || 0) * fs, len: (st.len || 0) * fs });
+  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: (st.maxR || 0) * fs, len: (st.len || 0) * fs });
   if (runPhase === "finale") finaleScore += pts;
   sfx.burst(combo, t.stage);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
@@ -517,11 +574,11 @@ function burstTarget(t){
     sparks.push({ x: t.x, y: t.y, vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp,
       t: 0, life: lf, color: st.color, size: sz, chain: t.chain });
   }
-  if (t.stage === 0){ for (i = 0; i < 26; i++) spark(i/26*6.283, 135, 0.4, 3); }
-  else if (t.stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI/2 + k*2.094; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 255 - i*13, 0.36, 3); } for (i = 0; i < 8; i++) spark(i/8*6.283, 80, 0.28, 2.4); }
-  else if (t.stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI/4 + k2*Math.PI/2; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 278 - i*14, 0.36, 3); } for (i = 0; i < 10; i++) spark(i/10*6.283, 85, 0.28, 2.4); }
-  else if (t.stage === 3){ for (var k3 = 0; k3 < 5; k3++){ a = -Math.PI/2 + k3*1.257; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 300 - i*15, 0.36, 3); } for (i = 0; i < 10; i++) spark(i/10*6.283, 90, 0.28, 2.4); }
-  else { for (i = 0; i < 44; i++) spark(i/44*6.283, 236, 0.5, 3.4); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI/2 + k4*0.628; for (i = 0; i < 5; i++) spark(a, 300 - i*20, 0.42, 3); } }
+  if (t.stage === 0){ for (i = 0; i < 26; i++) spark(i/26*6.283, 135, 0.75, 3); }
+  else if (t.stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI/2 + k*2.094; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 255 - i*13, 0.65, 3); } for (i = 0; i < 8; i++) spark(i/8*6.283, 80, 0.5, 2.4); }
+  else if (t.stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI/4 + k2*Math.PI/2; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 278 - i*14, 0.65, 3); } for (i = 0; i < 10; i++) spark(i/10*6.283, 85, 0.5, 2.4); }
+  else if (t.stage === 3){ for (var k3 = 0; k3 < 5; k3++){ a = -Math.PI/2 + k3*1.257; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 300 - i*15, 0.65, 3); } for (i = 0; i < 10; i++) spark(i/10*6.283, 90, 0.5, 2.4); }
+  else { for (i = 0; i < 44; i++) spark(i/44*6.283, 236, 0.9, 3.4); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI/2 + k4*0.628; for (i = 0; i < 5; i++) spark(a, 300 - i*20, 0.75, 3); } }
   for (i = 0; i < 10; i++) particles.push({ x: t.x + rand(-8,8), y: t.y + rand(-8,8),
     vx: rand(-24,24), vy: rand(-46,-8), t: 0, life: rand(0.5,0.95), color: st.color, size: rand(1.6,2.8), ember: true });
   /* the shockwave ignites every ready neighbour within a fixed radius */
@@ -536,7 +593,7 @@ function burstTarget(t){
 function showChainPop(n){ showBigPop("COMBO x" + n + "!"); }
 function shellBurst(s){
   var R = BURST_R[padLv - 1];
-  booms.push({ x: s.x, y: s.y, stage: -1, color: "#ffd9ec", t: 0, life: 0.62, maxR: R, len: 0 });
+  booms.push({ x: s.x, y: s.y, stage: -1, color: "#ffd9ec", t: 0, life: 1.05, maxR: R, len: 0 });
   sfx.shellBurst();
   /* a shell pops only the one target it directly hits; chains spread from there */
   var bestT = null, bestD = 1e9;
@@ -558,7 +615,17 @@ function update(dt){
     }
     if (celebrateT >= 2.0){ stageEnd(true); }
   }
-  if (targets.length < MAX_TARGETS){
+  if (mission && state === "play"){
+    if (mission.kind === "stars" && mission.scriptStep === 0 && missionT <= 5.0){
+      placeTarget(4, rand(70, W - 70), rand(100, 280), 1.4);
+      mission.scriptStep = 1;
+    }
+    if (mission.kind === "allshapes"){
+      trickleT -= dt;
+      if (trickleT <= 0 && targets.length < 12){ spawnTarget(false); trickleT = 4; }
+    }
+  }
+  if (mayRefill() && targets.length < MAX_TARGETS){
     spawnFillT -= dt;
     if (spawnFillT <= 0){ spawnTarget(false); spawnFillT = 0.35; }
   }
@@ -586,8 +653,17 @@ function update(dt){
     fireT -= dt;
     if (fireT <= 0){
       fireT = SHELL_INTERVAL[padLv - 1];
-      shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0 });
-      shellsFired++; recoil = 3; sfx.launch();
+      if (mission && mission.shots > 0){
+        if (mission.shotsLeft <= 0){ /* out of shells */ }
+        else {
+          mission.shotsLeft--;
+          shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0 });
+          shellsFired++; recoil = 3; sfx.launch();
+        }
+      } else {
+        shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0 });
+        shellsFired++; recoil = 3; sfx.launch();
+      }
     }
   }
   /* shells */
@@ -606,13 +682,13 @@ function update(dt){
   }
   /* targets lifecycle */
   for (var k = targets.length - 1; k >= 0; k--){ var t = targets[k];
-    if (t.dead){ targets.splice(k, 1); spawnTarget(false); continue; }
+    if (t.dead){ targets.splice(k, 1); if (mayRefill()) spawnTarget(false); continue; }
     t.swayP += dt * t.swayS;
     if (t.pop > 0) t.pop = Math.max(0, t.pop - dt * 3);
     if (t.igniteT >= 0){ t.igniteT -= dt; if (t.igniteT < 0) burstTarget(t); continue; }
     if (t.phase === "in"){ t.tIn += dt; if (t.tIn >= t.fadeDur){ t.phase = "ready"; t.readyT = 0; t.pop = 1; sfx.ready(); } }
-    else if (t.phase === "ready"){ t.readyT += dt; if (t.readyT >= READY_LIFE * lifeScale){ t.phase = "out"; t.outT = 0; } }
-    else if (t.phase === "out"){ t.outT += dt; if (t.outT >= FADE_OUT){ targets.splice(k, 1); spawnTarget(false); } }
+    else if (t.phase === "ready"){ t.readyT += dt; if (t.readyT >= READY_LIFE * lifeScale * (t.lifeMul || 1)){ t.phase = "out"; t.outT = 0; } }
+    else if (t.phase === "out"){ t.outT += dt; if (t.outT >= FADE_OUT){ targets.splice(k, 1); if (mayRefill()) spawnTarget(false); } }
   }
   /* sparks */
   for (var m = sparks.length - 1; m >= 0; m--){ var sp = sparks[m];
@@ -808,8 +884,8 @@ function draw(){
   for (i = 0; i < targets.length; i++) drawTarget(targets[i]);
   /* shockwave booms: double ring (Space drawBoom) or rays */
   for (i = 0; i < booms.length; i++){ var b = booms[i];
-    var bp = Math.min(1, b.t / 0.3), be = 1 - (1 - bp) * (1 - bp);
-    var ba = b.t < 0.42 ? 1 : Math.max(0, 1 - (b.t - 0.42) / 0.2);
+    var bp = Math.min(1, b.t / 0.45), be = 1 - (1 - bp) * (1 - bp);
+    var ba = b.t < 0.55 ? 1 : Math.max(0, 1 - (b.t - 0.55) / 0.5);
     ctx.save();
     ctx.globalAlpha = ba;
     ctx.strokeStyle = b.color; ctx.shadowColor = b.color; ctx.shadowBlur = 12; ctx.lineCap = "round";
@@ -912,7 +988,16 @@ function draw(){
     var mtext;
     if (runPhase === "finale") mtext = "FINALE   +" + finaleScore.toLocaleString("en-US");
     else if (!mission) mtext = "MISSION " + Math.min(missionIdx + 1, MISSION_COUNT) + " / " + MISSION_COUNT;
-    else mtext = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT + "   " + mission.text + "   " + Math.min(mission.prog, mission.goal) + " / " + mission.goal;
+    else {
+      var pt = "";
+      if (mission.kind === "oneshot") pt = "SHOTS " + mission.shotsLeft;
+      else if (mission.kind === "allshapes") pt = "SHAPES " + mission.best + " / 5";
+      else if (mission.kind === "fewshots") pt = mission.prog + " / " + mission.goal + " \u00b7 SHOTS " + mission.shotsLeft;
+      else if (mission.kind === "streak") pt = "CIRCLES " + mission.prog + " / " + mission.goal;
+      else if (mission.kind === "stars") pt = "STARS " + mission.prog + " / " + mission.goal;
+      else pt = mission.prog + " / " + mission.goal;
+      mtext = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT + " \u00b7 " + pt;
+    }
     hudBox(W / 2 - 175, 62, 350, 32, "#ffd166");
     ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
     ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd166"; ctx.shadowBlur = 6;
@@ -931,13 +1016,35 @@ function settleReaction(){
     if (runPhase === "finale") finaleScore += bonus;
     addPopup(reactionX, Math.max(56, reactionY - 44), reactionCount + " COMBO! +" + bonus.toLocaleString("en-US"), "#ffcf56", 21);
   }
+  if (mission && state === "play"){
+    var shapeCount = 0;
+    for (var si2 = 0; si2 < 5; si2++) if (reactionShapes[si2]) shapeCount++;
+    if (shapeCount > mission.best) mission.best = shapeCount;
+    if (mission.kind === "oneshot" && reactionCount >= mission.goal) clearMission();
+    else if (mission.kind === "allshapes" && shapeCount >= 5) clearMission();
+  }
+  reactionShapes = [false, false, false, false, false];
   reactionCount = 0;
 }
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
   if (state === "play" || state === "celebrate"){ update(dt); settleReaction(); }
   else if (state === "pause"){ /* frozen */ }
-  else { elapsed += dt; updateFx(dt); }
+  else {
+    elapsed += dt;
+    if (state === "result"){
+      resultFxT += dt;
+      if (resultFxT >= 0.9){ resultFxT = 0; celebrationBurst(true); }
+    }
+    updateFx(dt);
+  }
+  if (state === "play" && mission && mission.shots > 0 && mission.shotsLeft <= 0 &&
+      shells.length === 0 && reactionCount === 0){
+    var anyPending = false;
+    for (var qi = 0; qi < targets.length; qi++)
+      if (targets[qi].igniteT >= 0 && !targets[qi].dead) anyPending = true;
+    if (!anyPending) failMission();
+  }
   draw();
   requestAnimationFrame(loop);
 }
