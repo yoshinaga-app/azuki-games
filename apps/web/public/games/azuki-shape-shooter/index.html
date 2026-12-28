@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.16)</title>
+<title>Azuki Shape Fireworks (Prototype v13.17)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -31,6 +31,10 @@
   #chain-pop.show { animation:chainpop 0.9s ease-out; }
   @keyframes chainpop { 0% { opacity:0; transform:scale(.5); } 25% { opacity:1; transform:scale(1.15); }
     55% { transform:scale(1.0); } 75% { opacity:1; } 100% { opacity:0; transform:scale(1.0); } }
+  #pauseBtn { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5;
+    background:rgba(10,10,35,.72); color:#8ef2ff; border:1.5px solid #22d3ee; border-radius:10px;
+    font-size:15px; font-weight:900; letter-spacing:2px; padding:7px 16px; cursor:pointer;
+    box-shadow:0 0 10px rgba(34,211,238,.55), inset 0 0 6px rgba(34,211,238,.35); }
   #resultStats b { color:#ffe066; font-size:22px; text-shadow:0 0 10px rgba(255,210,80,.85); }
 </style>
 </head>
@@ -43,6 +47,12 @@
     <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Sparks ignite neighbors — build the biggest chain!<br>Ready shapes fade away in 5 seconds, so don't hoard them.</p>
     <button class="btn" id="startBtn">START</button>
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60-second score attack · Neon night sky</p>
+  </div>
+  <button id="pauseBtn" class="hidden">&#10073;&#10073;</button>
+  <div class="overlay hidden" id="pauseOv">
+    <h1>PAUSED</h1>
+    <button class="btn" id="resumeBtn">RESUME</button>
+    <button class="btn" id="pauseTitleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
   </div>
   <div class="overlay hidden" id="resultOv">
     <h1>RESULTS</h1>
@@ -237,7 +247,7 @@ var BURST_R = [50];
 
 var state = "title";
 var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [];
-var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99;
+var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99, spawnFillT = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
 var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
 var reactionCount = 0, reactionX = 0, reactionY = 0;
@@ -283,11 +293,9 @@ function startGame(){
   score = 0; timeLeft = GAME_T; elapsed = 0; lastTickSec = 99;
   padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
   cannonX = W/2; azukiX = W/2 - 52; firing = false; fireT = 0;
-  for (var i = 0; i < MAX_TARGETS; i++){
-    var t = spawnTarget(i < 7);
-    if (i >= 7) t.tIn = rand(0, t.fadeDur);
-  }
+  spawnFillT = 0;
   state = "play";
+  document.getElementById("pauseBtn").classList.remove("hidden");
   document.getElementById("titleOv").classList.add("hidden");
   document.getElementById("resultOv").classList.add("hidden");
   playGoWhenReady(12); startBgmDelayed();
@@ -295,6 +303,7 @@ function startGame(){
 function endGame(){
   stopBgm(); sfx.finale();
   state = "result"; firing = false;
+  document.getElementById("pauseBtn").classList.add("hidden");
   var acc = shellsFired ? Math.round(directHits / shellsFired * 100) : 0;
   document.getElementById("resultStats").innerHTML =
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
@@ -367,6 +376,10 @@ function shellBurst(s){
   else misses++;
 }
 function update(dt){
+  if (targets.length < MAX_TARGETS){
+    spawnFillT -= dt;
+    if (spawnFillT <= 0){ spawnTarget(false); spawnFillT = 0.35; }
+  }
   elapsed += dt; timeLeft = Math.max(0, GAME_T - elapsed);
   var cs = Math.ceil(timeLeft);
   if (timeLeft <= 5.05 && cs >= 1 && cs !== lastTickSec){ lastTickSec = cs; sfx.tick(); }
@@ -709,7 +722,9 @@ function settleReaction(){
 }
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
-  if (state === "play"){ update(dt); settleReaction(); } else { elapsed += dt; updateFx(dt); }
+  if (state === "play"){ update(dt); settleReaction(); }
+  else if (state === "pause"){ /* frozen */ }
+  else { elapsed += dt; updateFx(dt); }
   draw();
   requestAnimationFrame(loop);
 }
@@ -741,6 +756,30 @@ document.getElementById("titleBtn").addEventListener("click", function(){
   document.getElementById("titleOv").classList.remove("hidden");
   state = "title";
 });
+
+function pauseGame(){
+  if (state !== "play") return;
+  state = "pause"; firing = false;
+  document.getElementById("pauseOv").classList.remove("hidden");
+  document.getElementById("pauseBtn").classList.add("hidden");
+  if (bgmBus && AC) bgmBus.gain.setTargetAtTime(0.22, AC.currentTime, 0.05);
+}
+function resumeGame(){
+  if (state !== "pause") return;
+  state = "play";
+  document.getElementById("pauseOv").classList.add("hidden");
+  document.getElementById("pauseBtn").classList.remove("hidden");
+  if (bgmBus && AC && bgm.on) bgmBus.gain.setTargetAtTime(0.9, AC.currentTime, 0.1);
+}
+document.getElementById("pauseBtn").addEventListener("click", function(){ pauseGame(); });
+document.getElementById("resumeBtn").addEventListener("click", function(){ resumeGame(); });
+document.getElementById("pauseTitleBtn").addEventListener("click", function(){
+  document.getElementById("pauseOv").classList.add("hidden");
+  document.getElementById("titleOv").classList.remove("hidden");
+  stopBgm();
+  state = "title";
+});
+document.addEventListener("visibilitychange", function(){ if (document.hidden) pauseGame(); });
 
 resize();
 requestAnimationFrame(loop);
