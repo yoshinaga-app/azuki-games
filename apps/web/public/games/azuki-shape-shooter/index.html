@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.6)</title>
+<title>Azuki Shape Fireworks (Prototype v13.7)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -63,16 +63,22 @@ window.addEventListener("resize", resize);
 /* ---- audio ---- */
 var AC = null, master = null, muted = false;
 function initAudio(){
-  if (AC) { if (AC.state === "suspended") AC.resume(); return; }
+  if (AC) { if (AC.state !== "running") AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     var comp = AC.createDynamicsCompressor();
     master = AC.createGain(); master.gain.value = 0.5;
     master.connect(comp); comp.connect(AC.destination);
+    if (AC.state !== "running") AC.resume();
+    AC.onstatechange = function(){ if (AC && AC.state !== "running") AC.resume(); };
+    document.addEventListener("visibilitychange", function(){
+      if (!document.hidden && AC && AC.state !== "running") AC.resume();
+    });
   } catch(e) { AC = null; }
 }
 function tone(freq, dur, type, vol, delay){
   if (!AC || muted) return;
+  if (AC.state !== "running"){ AC.resume(); return; }
   var t = AC.currentTime + (delay || 0);
   var o = AC.createOscillator(), g = AC.createGain();
   o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
