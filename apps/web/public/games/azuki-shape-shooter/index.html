@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v14.2)</title>
+<title>Azuki Shape Fireworks (Prototype v14.3)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -405,6 +405,7 @@ function startMission(){
 function stageEnd(cleared){
   firing = false;
   mission = null;
+  reactionCount = 0;
   document.getElementById("clearTitle").textContent = cleared ? "MISSION CLEAR!" : "TIME UP";
   document.getElementById("clearStats").innerHTML =
     (cleared ? "+500 bonus<br>" : "") + "Score <b>" + score.toLocaleString("en-US") + "</b>";
