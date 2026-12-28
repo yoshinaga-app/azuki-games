@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.12)</title>
+<title>Azuki Shape Fireworks (Prototype v13.13)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -111,14 +111,38 @@ function crackle(n, baseDelay){
     noiseBurst(0.03, 0.02 + Math.random() * 0.035, 5200, baseDelay + Math.random() * 0.45);
 }
 var sfx = {
-  launch: function(){ tone(280, 0.16, "sine", 0.05, 0, 880); },
-  burst: function(combo){
+  launch: function(){
+    tone(270 + Math.random() * 30, 0.16, "sine", 0.05, 0, 880);
+    noiseBurst(0.14, 0.016, 3000, 0);
+  },
+  burst: function(combo, stage){
     var d = Math.min(combo || 1, 8);
-    noiseBurst(0.22 + Math.min(d, 6) * 0.02, 0.16, 2600, 0);
-    tone(160 + d * 40, 0.25, "triangle", 0.12, 0, 60);
-    if (d >= 2) crackle(3 + d, 0.08);
+    noiseBurst(0.03, 0.10, 6000, 0);
+    if (stage === 1){
+      noiseBurst(0.18, 0.13, 3400, 0);
+      tone(300 + d * 25, 0.18, "triangle", 0.10, 0, 95);
+      tone(1500 + d * 60, 0.07, "sine", 0.03, 0);
+    } else if (stage === 2){
+      noiseBurst(0.24, 0.15, 2200, 0);
+      tone(175 + d * 20, 0.24, "triangle", 0.13, 0, 55);
+      tone(88 + d * 10, 0.24, "square", 0.035, 0, 30);
+    } else if (stage === 3){
+      noiseBurst(0.30, 0.16, 2000, 0);
+      tone(155 + d * 18, 0.28, "triangle", 0.13, 0, 50);
+      tone(232 + d * 27, 0.15, "sine", 0.04, 0, 90);
+    } else if (stage === 4){
+      noiseBurst(0.42, 0.18, 1800, 0);
+      tone(125 + d * 15, 0.34, "triangle", 0.15, 0, 40);
+      crackle(10, 0.10);
+      [2400, 2900, 3400, 2600].forEach(function(f, i){ tone(f, 0.09, "sine", 0.022, 0.05 + i * 0.05); });
+    } else {
+      noiseBurst(0.20, 0.13, 2400, 0);
+      tone(210 + d * 20, 0.20, "triangle", 0.10, 0, 70);
+    }
+    if (stage !== 4 && d >= 2) crackle(3 + d, 0.08);
   },
   shellBurst: function(){
+    noiseBurst(0.03, 0.08, 6000, 0);
     noiseBurst(0.22, 0.16, 2600, 0);
     tone(160, 0.25, "triangle", 0.12, 0, 60);
   },
@@ -225,10 +249,9 @@ function burstTarget(t){
   var pts = Math.round(st.score * 0.2 * Math.pow(combo, 1.65) / 10) * 10;
   score += pts;
   if (combo > maxChain) maxChain = combo;
-  addPopup(t.x, t.y - t.r - 8, "+" + pts.toLocaleString("en-US"), st.color, combo >= 3 ? 21 : 15);
   if (combo >= 3) showChainPop(combo);
   booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 0.62, maxR: st.maxR || 0, len: st.len || 0 });
-  sfx.burst(combo);
+  sfx.burst(combo, t.stage);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
   var i, a;
   function spark(ang, sp, lf, sz){
@@ -517,6 +540,18 @@ function draw(){
       ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * 0.66 * be), 0, 6.284); ctx.stroke();
+    }
+    /* neon core line */
+    ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    if (b.len > 0){
+      ctx.lineWidth = 2;
+      for (var rk2 = 0; rk2 < nR; rk2++){ var ra2 = baseA + rk2 * (6.283 / nR);
+        ctx.beginPath(); ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + Math.cos(ra2) * b.len * be, b.y + Math.sin(ra2) * b.len * be); ctx.stroke();
+      }
+    } else {
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
     }
     if (b.t < 0.14){
       ctx.globalAlpha = 1 - b.t / 0.14;
