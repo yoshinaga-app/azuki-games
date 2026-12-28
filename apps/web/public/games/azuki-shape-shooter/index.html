@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.1)</title>
+<title>Azuki Shape Fireworks (Prototype v13.2)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -168,8 +168,8 @@ function burstTarget(t){
   var pts = st.score * t.chain;
   score += pts;
   if (t.chain > maxChain) maxChain = t.chain;
-  addPopup(t.x, t.y - st.r - 8, "+" + pts.toLocaleString("en-US"), st.color, t.chain >= 3 ? 19 : 15);
-  if (t.chain >= 3) addPopup(t.x, t.y + st.r + 16, "CHAIN x" + t.chain, "#ffe066", 14);
+  addPopup(t.x, t.y - st.r - 8, "+" + pts.toLocaleString("en-US"), st.color, t.chain >= 3 ? 24 : 18);
+  if (t.chain >= 3) addPopup(t.x, t.y + st.r + 20, "CHAIN x" + t.chain, "#ffe066", 23);
   flashes.push({ x: t.x, y: t.y, r: st.r, color: st.color, t: 0, life: 0.22 });
   sfx.burst(t.chain);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
@@ -193,7 +193,7 @@ function gainXp(v){
   xp += v;
   if (padLv < 5 && xp >= XP_THRESH[padLv - 1]){
     padLv++;
-    addPopup(cannonX, H - 128, "SHAPE UP! Pad Lv" + padLv, "#ffe066", 19);
+    addPopup(cannonX, H - 118, "SHAPE UP! Pad Lv" + padLv, "#ffe066", 19);
     sfx.lvup();
   }
 }
@@ -224,7 +224,7 @@ function update(dt){
     fireT -= dt;
     if (fireT <= 0){
       fireT = SHELL_INTERVAL[padLv - 1];
-      shells.push({ x: cannonX, y: H - 100 + recoil, tx: aim.x, ty: aim.y, t: 0 });
+      shells.push({ x: cannonX, y: H - 62 + recoil, tx: aim.x, ty: aim.y, t: 0 });
       shellsFired++; recoil = 3; sfx.launch();
     }
   }
@@ -328,15 +328,61 @@ function drawTarget(t){
   ctx.restore();
 }
 function drawAzuki(){
-  var dog = UNIT_IMG.dog, can = UNIT_IMG.cannon;
-  if (can && can.complete && can.naturalWidth){
-    var ch = 96, cw = ch * can.naturalWidth / can.naturalHeight;
-    ctx.drawImage(can, cannonX - cw/2, H - 6 - ch + recoil, cw, ch);
-  }
-  if (dog && dog.complete && dog.naturalWidth){
-    var dh = 106, dw = dh * dog.naturalWidth / dog.naturalHeight;
-    ctx.drawImage(dog, azukiX - dw/2, H - 6 - dh + recoil, dw, dh);
-  }
+  var gy = H - 6 + recoil;
+  /* launch pad: wooden mortar that leans toward the aim */
+  var tilt = Math.max(-0.32, Math.min(0.32, (aim.x - cannonX) / 340));
+  ctx.save();
+  ctx.translate(cannonX, gy - 12);
+  ctx.rotate(tilt);
+  ctx.fillStyle = "#8a5a33";
+  ctx.fillRect(-11, -46, 22, 46);
+  ctx.fillStyle = "#a9713f";
+  ctx.fillRect(-11, -46, 7, 46);
+  ctx.fillStyle = "#6e452a";
+  ctx.fillRect(-14, -50, 28, 8);
+  ctx.fillStyle = "#ffd9ec";
+  ctx.beginPath(); ctx.ellipse(0, -50, 9, 3.4, 0, 0, 6.284); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#6e452a";
+  ctx.fillRect(cannonX - 30, gy - 12, 60, 9);
+  ctx.fillStyle = "#8a5a33";
+  ctx.fillRect(cannonX - 30, gy - 12, 60, 3.4);
+  /* Azuki: simple side-view long dog standing by the pad */
+  var moving = Math.abs(cannonX - 64 - azukiX) > 10;
+  var bob = moving ? Math.abs(Math.sin(elapsed * 11)) * 2.4 : Math.sin(elapsed * 2.2) * 0.7;
+  var x = azukiX, base = gy - bob;
+  ctx.save();
+  ctx.fillStyle = "#8a5a3b";
+  /* tail */
+  ctx.save(); ctx.translate(x - 24, base - 24); ctx.rotate(-0.5 + Math.sin(elapsed * 3) * 0.08);
+  ctx.beginPath(); ctx.ellipse(0, 0, 12, 4.6, 0, 0, 6.284); ctx.fill(); ctx.restore();
+  /* legs */
+  ctx.fillRect(x - 19, base - 12, 6.4, 12); ctx.fillRect(x - 8, base - 12, 6.4, 12);
+  ctx.fillRect(x + 9, base - 12, 6.4, 12); ctx.fillRect(x + 19, base - 12, 6.4, 12);
+  ctx.fillStyle = "#d9b48a";
+  ctx.fillRect(x - 19, base - 3.4, 6.4, 3.4); ctx.fillRect(x - 8, base - 3.4, 6.4, 3.4);
+  ctx.fillRect(x + 9, base - 3.4, 6.4, 3.4); ctx.fillRect(x + 19, base - 3.4, 6.4, 3.4);
+  /* body */
+  ctx.fillStyle = "#96683f";
+  ctx.beginPath(); ctx.ellipse(x, base - 19, 27, 11.5, 0, 0, 6.284); ctx.fill();
+  /* dapple spots */
+  ctx.fillStyle = "rgba(110,69,42,.55)";
+  ctx.beginPath(); ctx.ellipse(x - 9, base - 22, 6, 3.6, 0.4, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 5, base - 16.4, 4.6, 2.8, -0.3, 0, 6.284); ctx.fill();
+  /* head */
+  ctx.fillStyle = "#96683f";
+  ctx.beginPath(); ctx.arc(x + 27, base - 30, 12.4, 0, 6.284); ctx.fill();
+  /* long ear */
+  ctx.fillStyle = "#6e452a";
+  ctx.beginPath(); ctx.ellipse(x + 21.4, base - 25, 5.2, 10.4, 0.22, 0, 6.284); ctx.fill();
+  /* muzzle */
+  ctx.fillStyle = "#d9b48a";
+  ctx.beginPath(); ctx.ellipse(x + 36.4, base - 26.4, 6.4, 4.6, 0, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#33231c";
+  ctx.beginPath(); ctx.arc(x + 41.6, base - 27.6, 2.4, 0, 6.284); ctx.fill();
+  /* eye */
+  ctx.beginPath(); ctx.arc(x + 30.4, base - 32.4, 2.1, 0, 6.284); ctx.fill();
+  ctx.restore();
 }
 function draw(){
   ctx.save();
