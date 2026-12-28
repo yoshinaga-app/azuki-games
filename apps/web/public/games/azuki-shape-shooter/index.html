@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13)</title>
+<title>Azuki Shape Fireworks (Prototype v13.1)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -292,47 +292,38 @@ function drawTarget(t){
   var scale = (t.phase === "in" ? 0.82 + 0.18 * alpha : 1) * (1 + t.pop * 0.12);
   var r = st.r * scale;
   ctx.save();
-  ctx.globalAlpha = 0.25 + 0.75 * alpha;
+  /* soft halo when ready */
   if (t.phase === "ready"){
-    var pulse = 0.75 + 0.25 * Math.sin(elapsed * 5 + t.swayP * 3);
-    ctx.shadowColor = st.color; ctx.shadowBlur = 16 * pulse;
+    var pulse = 0.7 + 0.3 * Math.sin(elapsed * 5 + t.swayP * 3);
+    var hg = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.1);
+    hg.addColorStop(0, st.color);
+    hg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.16 * pulse + 0.07;
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 2.1, 0, 6.284); ctx.fill();
   }
-  /* stitch fill */
+  ctx.globalAlpha = 0.2 + 0.8 * alpha;
+  /* soft color fill */
   shapePath(cx, cy, r, t.stage);
-  ctx.save(); ctx.clip();
-  ctx.strokeStyle = st.color; ctx.lineWidth = 2; ctx.globalAlpha = (0.25 + 0.75 * alpha) * 0.85;
-  var step = 7;
-  for (var gx = cx - r; gx < cx + r; gx += step) for (var gy = cy - r; gy < cy + r; gy += step){
-    ctx.beginPath();
-    ctx.moveTo(gx - 2.2, gy - 2.2); ctx.lineTo(gx + 2.2, gy + 2.2);
-    ctx.moveTo(gx + 2.2, gy - 2.2); ctx.lineTo(gx - 2.2, gy + 2.2);
-    ctx.stroke();
-  }
-  ctx.restore();
-  /* outline */
+  ctx.fillStyle = st.color;
+  ctx.globalAlpha = (0.2 + 0.8 * alpha) * (t.phase === "ready" ? 0.34 : 0.16);
+  ctx.fill();
+  /* glowing outline */
+  ctx.globalAlpha = 0.25 + 0.75 * alpha;
+  if (t.phase === "ready"){ ctx.shadowColor = st.color; ctx.shadowBlur = 15; }
   shapePath(cx, cy, r, t.stage);
-  ctx.shadowBlur = 0;
   ctx.lineWidth = 2.6;
-  ctx.strokeStyle = t.phase === "ready" ? "#ffffff" : st.color;
+  ctx.strokeStyle = st.color;
   ctx.setLineDash(t.phase === "ready" ? [] : [5, 4]);
   ctx.stroke(); ctx.setLineDash([]);
-  shapePath(cx, cy, r - 2.5, t.stage);
-  ctx.lineWidth = 1.6; ctx.strokeStyle = st.color; ctx.stroke();
-  /* face */
-  if (alpha > 0.55){
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#3a2440";
-    var er = Math.max(1.7, r * 0.09), ex = r * 0.34, ey = -r * 0.08;
-    ctx.beginPath(); ctx.arc(cx - ex, cy + ey, er, 0, 6.284); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + ex, cy + ey, er, 0, 6.284); ctx.fill();
-    ctx.strokeStyle = "#3a2440"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(cx, cy + r * 0.14, r * 0.2, 0.25, Math.PI - 0.25); ctx.stroke();
-  }
-  /* ready-life ring */
   if (t.phase === "ready"){
-    ctx.globalAlpha = 0.85;
-    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(cx, cy, r + 6.5, -Math.PI/2, -Math.PI/2 + 6.283 * (1 - t.readyT / READY_LIFE)); ctx.stroke();
+    shapePath(cx, cy, r, t.stage);
+    ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.stroke();
+    ctx.shadowBlur = 0;
+    /* bright core */
+    ctx.globalAlpha = 0.75 + 0.25 * Math.sin(elapsed * 5 + t.swayP * 3);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, r * 0.13), 0, 6.284); ctx.fill();
   }
   ctx.restore();
 }
