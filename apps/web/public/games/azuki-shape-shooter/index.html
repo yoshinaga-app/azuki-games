@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.3)</title>
+<title>Azuki Shape Fireworks (Prototype v13.4)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -100,7 +100,7 @@ var STAGES = [
 ];
 function stageR(t){ return t.r; }
 var WEIGHTS = [34, 60, 80, 93, 100];
-var GAME_T = 60, MAX_TARGETS = 12;
+var GAME_T = 60, MAX_TARGETS = 9;
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.24, 0.22, 0.20, 0.18, 0.16];
@@ -110,7 +110,8 @@ var state = "title";
 var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [];
 var score = 0, timeLeft = GAME_T, elapsed = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
-var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, shakeT = 0;
+var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
+var reactionCount = 0, reactionX = 0, reactionY = 0;
 var lastTs = 0, starsBg = [];
 for (var sb = 0; sb < 70; sb++) starsBg.push({ x: Math.random()*W, y: Math.random()*300, s: Math.random()*1.6+0.5, p: Math.random()*6.28 });
 
@@ -130,9 +131,16 @@ function pickStage(){
 }
 function spawnTarget(initial){
   var st = pickStage();
+  var px = rand(50, W - 50), py = rand(70, 285);
+  if (targets.length && Math.random() < 0.45){
+    var host = targets[Math.floor(Math.random() * targets.length)];
+    var ha = rand(0, 6.283), hd = rand(48, 88);
+    px = Math.max(46, Math.min(W - 46, host.x + Math.cos(ha) * hd));
+    py = Math.max(62, Math.min(292, host.y + Math.sin(ha) * hd * 0.8));
+  }
   var t = {
     stage: st, r: st === 4 ? 23 : 18 + Math.random() * 5,
-    x: rand(50, W - 50), y: rand(70, 285),
+    x: px, y: py,
     phase: "in", tIn: 0, fadeDur: rand(FADE_IN_MIN, FADE_IN_MIN + FADE_IN_VAR),
     readyT: 0, outT: 0, swayP: rand(0, 6.28), swayS: rand(0.4, 0.8),
     igniteT: -1, chain: 0, dead: false, pop: 0
@@ -144,7 +152,7 @@ function spawnTarget(initial){
 function startGame(){
   targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = [];
   score = 0; timeLeft = GAME_T; elapsed = 0;
-  padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0;
+  padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
   cannonX = W/2; azukiX = W/2 - 52; firing = false; fireT = 0;
   for (var i = 0; i < MAX_TARGETS; i++){
     var t = spawnTarget(i < 7);
@@ -175,7 +183,8 @@ function ignite(t, chain){
 function burstTarget(t){
   var st = STAGES[t.stage];
   t.dead = true; burstCount++;
-  var pts = st.score * t.chain;
+  reactionCount++; reactionX = t.x; reactionY = t.y;
+  var pts = Math.round(st.score * 0.2 * Math.pow(t.chain, 1.65) / 10) * 10;
   score += pts;
   if (t.chain > maxChain) maxChain = t.chain;
   addPopup(t.x, t.y - t.r - 8, "+" + pts.toLocaleString("en-US"), st.color, t.chain >= 3 ? 21 : 15);
@@ -195,6 +204,14 @@ function burstTarget(t){
   else { for (i = 0; i < 44; i++) spark(i/44*6.283, 236, 0.5, 3.4); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI/2 + k4*0.628; for (i = 0; i < 5; i++) spark(a, 300 - i*20, 0.42, 3); } }
   for (i = 0; i < 10; i++) particles.push({ x: t.x + rand(-8,8), y: t.y + rand(-8,8),
     vx: rand(-24,24), vy: rand(-46,-8), t: 0, life: rand(0.5,0.95), color: st.color, size: rand(1.6,2.8), ember: true });
+  /* the shockwave ignites every ready neighbour within a fixed radius */
+  for (var oi = 0; oi < targets.length; oi++){
+    var o = targets[oi];
+    if (o === t || o.dead || o.phase !== "ready" || o.igniteT >= 0) continue;
+    var odx = o.x - t.x, ody = o.y - t.y;
+    var reach = ([64, 78, 85, 92, 100][t.stage] + o.r) * (t.readyT >= 1.2 ? 1 : 0.35);
+    if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1);
+  }
   gainXp(t.stage === 4 ? 20 : 10);
 }
 function showChainPop(n){
@@ -216,17 +233,17 @@ function gainXp(v){
 function shellBurst(s){
   var R = BURST_R[padLv - 1];
   booms.push({ x: s.x, y: s.y, stage: -1, color: "#ffd9ec", t: 0, life: 0.62, maxR: R, len: 0 });
-  for (var i = 0; i < 14; i++){ var a = i/14*6.283;
-    sparks.push({ x: s.x, y: s.y, vx: Math.cos(a)*R/0.3, vy: Math.sin(a)*R/0.3, t: 0, life: 0.3, color: "#ffd9ec", size: 2.2, chain: 0, noIgnite: true });
-  }
-  var hit = false;
-  for (var j = 0; j < targets.length; j++){ var t = targets[j];
-    if (t.dead || t.phase !== "ready") continue;
-    var dx = t.x - s.x, dy = t.y - s.y;
-    if (dx*dx + dy*dy <= Math.pow(R + t.r * 0.4, 2)){ ignite(t, 1); hit = true; }
-  }
-  if (hit) directHits++;
   sfx.shellBurst();
+  /* a shell pops only the one target it directly hits; chains spread from there */
+  var bestT = null, bestD = 1e9;
+  for (var i = 0; i < targets.length; i++){
+    var t = targets[i];
+    if (t.phase !== "ready" || t.igniteT >= 0) continue;
+    var dx = t.x - s.x, dy = t.y - s.y, d = Math.sqrt(dx*dx + dy*dy);
+    if (d <= t.r + 26 && d < bestD){ bestD = d; bestT = t; }
+  }
+  if (bestT){ ignite(bestT, 1); directHits++; }
+  else misses++;
 }
 function update(dt){
   elapsed += dt; timeLeft = Math.max(0, GAME_T - elapsed);
@@ -333,7 +350,7 @@ function drawTarget(t){
     ctx.lineWidth = 1.8; ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.stroke();
     ctx.globalAlpha = fadeA;
     ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(cx, cy, 2.2 + 0.7 * pulse, 0, 6.284); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 2.2 + 0.7 * pulse + (t.readyT >= 1.2 ? 1.8 : 0), 0, 6.284); ctx.fill();
   } else {
     shapePath(cx, cy, r, t.stage);
     ctx.globalAlpha = (0.06 + 0.22 * fadeA) * fadeA; ctx.fillStyle = st.color; ctx.fill();
@@ -508,9 +525,19 @@ function draw(){
   }
   ctx.restore();
 }
+function settleReaction(){
+  if (reactionCount <= 0) return;
+  for (var i = 0; i < targets.length; i++) if (targets[i].igniteT >= 0 && !targets[i].dead) return;
+  if (reactionCount >= 3){
+    var bonus = 70 * (reactionCount - 2) * (reactionCount - 2);
+    score += bonus;
+    addPopup(reactionX, Math.max(56, reactionY - 44), reactionCount + " CHAIN! +" + bonus.toLocaleString("en-US"), "#ffcf56", 21);
+  }
+  reactionCount = 0;
+}
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
-  if (state === "play") update(dt); else { elapsed += dt; updateFx(dt); }
+  if (state === "play"){ update(dt); settleReaction(); } else { elapsed += dt; updateFx(dt); }
   draw();
   requestAnimationFrame(loop);
 }
