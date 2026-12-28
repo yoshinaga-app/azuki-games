@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v13.5)</title>
+<title>Azuki Shape Fireworks (Prototype v13.6)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#141428; overflow:hidden; }
@@ -184,13 +184,14 @@ function burstTarget(t){
   var st = STAGES[t.stage];
   t.dead = true; burstCount++;
   reactionCount++; reactionX = t.x; reactionY = t.y;
-  var pts = Math.round(st.score * 0.2 * Math.pow(t.chain, 1.65) / 10) * 10;
+  var combo = reactionCount;
+  var pts = Math.round(st.score * 0.2 * Math.pow(combo, 1.65) / 10) * 10;
   score += pts;
-  if (t.chain > maxChain) maxChain = t.chain;
-  addPopup(t.x, t.y - t.r - 8, "+" + pts.toLocaleString("en-US"), st.color, t.chain >= 3 ? 21 : 15);
-  if (t.chain >= 3) showChainPop(t.chain);
+  if (combo > maxChain) maxChain = combo;
+  addPopup(t.x, t.y - t.r - 8, "+" + pts.toLocaleString("en-US"), st.color, combo >= 3 ? 21 : 15);
+  if (combo >= 3) showChainPop(combo);
   booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 0.62, maxR: st.maxR || 0, len: st.len || 0 });
-  sfx.burst(t.chain);
+  sfx.burst(combo);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
   var i, a;
   function spark(ang, sp, lf, sz){
@@ -217,7 +218,7 @@ function burstTarget(t){
 function showChainPop(n){
   var el = document.getElementById("chain-pop");
   if (!el || !el.classList) return;
-  el.textContent = "CHAIN x" + n + "!";
+  el.textContent = "COMBO x" + n + "!";
   el.classList.remove("show");
   void el.offsetWidth;
   el.classList.add("show");
@@ -531,7 +532,7 @@ function settleReaction(){
   if (reactionCount >= 3){
     var bonus = 70 * (reactionCount - 2) * (reactionCount - 2);
     score += bonus;
-    addPopup(reactionX, Math.max(56, reactionY - 44), reactionCount + " CHAIN! +" + bonus.toLocaleString("en-US"), "#ffcf56", 21);
+    addPopup(reactionX, Math.max(56, reactionY - 44), reactionCount + " COMBO! +" + bonus.toLocaleString("en-US"), "#ffcf56", 21);
   }
   reactionCount = 0;
 }
