@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Azuki Shape Fireworks (Prototype v15)</title>
+<title>Azuki Shape Fireworks (Prototype v15.1)</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#0a0a1c; overflow:hidden; }
@@ -262,6 +262,7 @@ var mission = null, lastMissionKind = "", missionsCleared = 0, azukiJoy = 0;
 var fadeScale = 1, lifeScale = 1;
 var celebrateT = 0, celebBursts = 0, celebNext = 0, finaleScore = 0;
 var reactionShapes = [false, false, false, false, false];
+var reactionRoots = {}, shellSeq = 0, lastBurstT = -9, reactionRoot = 0;
 var trickleT = 0, resultFxT = 0;
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
@@ -328,17 +329,17 @@ function spawnTarget(initial){
   return t;
 }
 var MISSION_DEFS = [
-  { kind: "burst",    goal: 28, time: 12, shots: 0, text: "BURST 28 SHAPES" },
-  { kind: "oneshot",  goal: 5,  time: 15, shots: 1, text: "ONE SHOT - MAKE A 5 CHAIN",
-    sub: "One shell only. Let the cluster ripen, then pick the spot." },
-  { kind: "stars",    goal: 2,  time: 12, shots: 0, text: "BURST 2 STARS",
-    sub: "The last star shows up at the very end. Watch for it." },
-  { kind: "streak",   goal: 5,  time: 15, shots: 0, text: "BURST 5 CIRCLES IN A ROW",
-    sub: "Bursting any other shape resets the count." },
-  { kind: "allshapes",goal: 5,  time: 15, shots: 0, text: "ALL 5 SHAPES IN ONE COMBO",
-    sub: "One single chain that bursts every shape." },
-  { kind: "fewshots", goal: 10, time: 15, shots: 5, text: "BURST 10 - ONLY 5 SHOTS",
-    sub: "Two clusters. Make every shell count." }
+  { kind: "burst",    goal: 28, time: 12, shots: 0, text: "28個 割れ！" },
+  { kind: "oneshot",  goal: 5,  time: 15, shots: 1, text: "一発で 5連鎖！",
+    sub: "弾は1発だけ。固まりが熟すのを待って、正解の場所を撃とう。" },
+  { kind: "stars",    goal: 2,  time: 12, shots: 0, text: "星を 2個 割れ！",
+    sub: "最後の星は、終わり間際に出てくる。見逃すな。" },
+  { kind: "streak",   goal: 5,  time: 15, shots: 0, text: "丸を 連続で 5個！",
+    sub: "他の形を直接当てると数え直し。連鎖の巻き込みはセーフ。" },
+  { kind: "allshapes",goal: 5,  time: 15, shots: 0, text: "1コンボで 全ての形を割れ！",
+    sub: "1回の連鎖で、5つの形を全部入れる。" },
+  { kind: "fewshots", goal: 10, time: 15, shots: 5, text: "弾5発で 10個 割れ！",
+    sub: "固まりは2つ。1発を大事に。" }
 ];
 var SHAPE_NAMES = ["CIRCLES", "TRIANGLES", "SQUARES", "PENTAGONS"];
 var deck = [];
@@ -413,11 +414,11 @@ function enterBrief(){
     runPhase = "finale";
     MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
     document.getElementById("missionTitle").textContent = "FINALE";
-    document.getElementById("missionText").innerHTML = "SCORE AS MUCH AS YOU CAN!<br>10 seconds - the sky fills with fireworks.";
+    document.getElementById("missionText").innerHTML = "10秒で できるだけ得点を稼げ！<br>空いっぱいに花火が上がる。";
   } else {
     mission = deck[missionIdx];
     MAX_TARGETS = mission.kind === "streak" ? 11 : 15;
-    document.getElementById("missionTitle").textContent = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT;
+    document.getElementById("missionTitle").textContent = "お題 " + (missionIdx + 1) + " / " + MISSION_COUNT;
     document.getElementById("missionText").innerHTML = mission.text +
       (mission.sub ? '<br><span style="font-size:15px;color:#9fd8ff;">' + mission.sub + '</span>' : "");
   }
@@ -455,6 +456,9 @@ function stageEnd(cleared){
   firing = false;
   mission = null;
   reactionCount = 0;
+  reactionShapes = [false, false, false, false, false];
+  reactionRoots = {};
+  reactionRoot = 0;
   document.getElementById("clearTitle").textContent = cleared ? "MISSION CLEAR!" : "TIME UP";
   document.getElementById("clearStats").innerHTML =
     (cleared ? "+500 bonus<br>" : "") + "Score <b>" + score.toLocaleString("en-US") + "</b>";
@@ -549,17 +553,23 @@ function endGame(){
 function addPopup(x, y, text, color, size){
   popups.push({ x: x, y: y, text: text, color: color, size: size || 15, t: 0, life: 0.9 });
 }
-function ignite(t, chain){
+function ignite(t, chain, root){
   if (t.dead || t.phase !== "ready" || t.igniteT >= 0) return;
-  t.igniteT = 0.09; t.chain = chain;
+  t.igniteT = 0.09; t.chain = chain; t.root = root || 0;
 }
 function burstTarget(t){
   var st = STAGES[t.stage];
   t.dead = true; burstCount++;
+  if (t.chain === 1){
+    if (reactionCount > 0 && (t.root || 0) !== reactionRoot) settleNow();
+    if (reactionCount === 0) reactionRoot = t.root || 0;
+  }
   reactionCount++; reactionX = t.x; reactionY = t.y;
   reactionShapes[t.stage] = true;
+  if (t.chain === 1) reactionRoots[t.root || 0] = true;
+  lastBurstT = elapsed;
   var combo = reactionCount;
-  var pts = Math.round(st.score * 0.2 * Math.pow(combo, 1.65) / 10) * 10;
+  var pts = Math.round(st.score * 0.2 * Math.pow(Math.min(combo, 20), 1.35) / 10) * 10;
   score += pts;
   if (combo > maxChain) maxChain = combo;
   if (combo >= 3) showChainPop(combo);
@@ -572,7 +582,7 @@ function burstTarget(t){
   var i, a;
   function spark(ang, sp, lf, sz){
     sparks.push({ x: t.x, y: t.y, vx: Math.cos(ang)*sp, vy: Math.sin(ang)*sp,
-      t: 0, life: lf, color: st.color, size: sz, chain: t.chain });
+      t: 0, life: lf, color: st.color, size: sz, chain: t.chain, root: t.root || 0, ox: t.x, oy: t.y });
   }
   if (t.stage === 0){ for (i = 0; i < 26; i++) spark(i/26*6.283, 135, 0.75, 3); }
   else if (t.stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI/2 + k*2.094; for (i = 0; i < 7; i++) spark(a + rand(-0.05,0.05), 255 - i*13, 0.65, 3); } for (i = 0; i < 8; i++) spark(i/8*6.283, 80, 0.5, 2.4); }
@@ -587,7 +597,7 @@ function burstTarget(t){
     if (o === t || o.dead || o.phase !== "ready" || o.igniteT >= 0) continue;
     var odx = o.x - t.x, ody = o.y - t.y;
     var reach = ([64, 78, 85, 92, 100][t.stage] + o.r) * (t.readyT >= 1.2 ? 1 : 0.35);
-    if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1);
+    if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1, t.root);
   }
 }
 function showChainPop(n){ showBigPop("COMBO x" + n + "!"); }
@@ -603,7 +613,7 @@ function shellBurst(s){
     var dx = t.x - s.x, dy = t.y - s.y, d = Math.sqrt(dx*dx + dy*dy);
     if (d <= t.r + 26 && d < bestD){ bestD = d; bestT = t; }
   }
-  if (bestT){ ignite(bestT, 1); directHits++; }
+  if (bestT){ ignite(bestT, 1, s.id); directHits++; }
   else misses++;
 }
 function update(dt){
@@ -657,11 +667,11 @@ function update(dt){
         if (mission.shotsLeft <= 0){ /* out of shells */ }
         else {
           mission.shotsLeft--;
-          shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0 });
+          shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0, id: ++shellSeq });
           shellsFired++; recoil = 3; sfx.launch();
         }
       } else {
-        shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0 });
+        shells.push({ x: cannonX, y: H - 50 + recoil, tx: aim.x, ty: aim.y, t: 0, id: ++shellSeq });
         shellsFired++; recoil = 3; sfx.launch();
       }
     }
@@ -697,7 +707,8 @@ function update(dt){
       for (var n2 = 0; n2 < targets.length; n2++){ var t2 = targets[n2];
         if (t2.dead || t2.phase !== "ready" || t2.igniteT >= 0) continue;
         var ex = t2.x - sp.x, ey = t2.y - sp.y, er = t2.r + 4;
-        if (ex*ex + ey*ey < er*er){ ignite(t2, sp.chain + 1); break; }
+        var odx2 = sp.x - (sp.ox || 0), ody2 = sp.y - (sp.oy || 0);
+        if (ex*ex + ey*ey < er*er && odx2*odx2 + ody2*ody2 <= 125 * 125){ ignite(t2, sp.chain + 1, sp.root); break; }
       }
     }
     if (sp.t >= sp.life) sparks.splice(m, 1);
@@ -990,13 +1001,13 @@ function draw(){
     else if (!mission) mtext = "MISSION " + Math.min(missionIdx + 1, MISSION_COUNT) + " / " + MISSION_COUNT;
     else {
       var pt = "";
-      if (mission.kind === "oneshot") pt = "SHOTS " + mission.shotsLeft;
-      else if (mission.kind === "allshapes") pt = "SHAPES " + mission.best + " / 5";
-      else if (mission.kind === "fewshots") pt = mission.prog + " / " + mission.goal + " \u00b7 SHOTS " + mission.shotsLeft;
-      else if (mission.kind === "streak") pt = "CIRCLES " + mission.prog + " / " + mission.goal;
-      else if (mission.kind === "stars") pt = "STARS " + mission.prog + " / " + mission.goal;
+      if (mission.kind === "oneshot") pt = "弾 " + mission.shotsLeft;
+      else if (mission.kind === "allshapes") pt = "形 " + mission.best + " / 5";
+      else if (mission.kind === "fewshots") pt = mission.prog + " / " + mission.goal + " · 弾 " + mission.shotsLeft;
+      else if (mission.kind === "streak") pt = "丸 連続 " + mission.prog + " / " + mission.goal;
+      else if (mission.kind === "stars") pt = "星 " + mission.prog + " / " + mission.goal;
       else pt = mission.prog + " / " + mission.goal;
-      mtext = "MISSION " + (missionIdx + 1) + " / " + MISSION_COUNT + " \u00b7 " + pt;
+      mtext = "お題 " + (missionIdx + 1) + " / " + MISSION_COUNT + " · " + pt;
     }
     hudBox(W / 2 - 175, 62, 350, 32, "#ffd166");
     ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
@@ -1010,8 +1021,14 @@ function draw(){
 function settleReaction(){
   if (reactionCount <= 0) return;
   for (var i = 0; i < targets.length; i++) if (targets[i].igniteT >= 0 && !targets[i].dead) return;
+  for (var sj = 0; sj < sparks.length; sj++) if (sparks[sj].chain >= 1 && (sparks[sj].root || 0) === reactionRoot) return;
+  if (elapsed - lastBurstT < 0.3) return;
+  settleNow();
+}
+function settleNow(){
   if (reactionCount >= 3){
-    var bonus = 70 * (reactionCount - 2) * (reactionCount - 2);
+    var bc = Math.min(reactionCount, 12);
+    var bonus = 70 * (bc - 2) * (bc - 2);
     score += bonus;
     if (runPhase === "finale") finaleScore += bonus;
     addPopup(reactionX, Math.max(56, reactionY - 44), reactionCount + " COMBO! +" + bonus.toLocaleString("en-US"), "#ffcf56", 21);
@@ -1021,9 +1038,11 @@ function settleReaction(){
     for (var si2 = 0; si2 < 5; si2++) if (reactionShapes[si2]) shapeCount++;
     if (shapeCount > mission.best) mission.best = shapeCount;
     if (mission.kind === "oneshot" && reactionCount >= mission.goal) clearMission();
-    else if (mission.kind === "allshapes" && shapeCount >= 5) clearMission();
+    else if (mission.kind === "allshapes" && shapeCount >= 5 && Object.keys(reactionRoots).length === 1) clearMission();
   }
   reactionShapes = [false, false, false, false, false];
+  reactionRoots = {};
+  reactionRoot = 0;
   reactionCount = 0;
 }
 function loop(ts){
