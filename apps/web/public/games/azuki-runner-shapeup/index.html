@@ -340,7 +340,7 @@
         <p>👆 <b>左右スワイプ</b>でレーン移動（ジャンプ・スライドはありません）</p>
         <p>🦴 <b>おやつ</b>を集めると体が大きくなる。最大で<b>全レーン幅</b>！</p>
         <p>🔷 形の壁は <b>○△□ボタン</b>を押すと、その部分だけ開く。育つと択が減る</p>
-        <p>⚠️ ドア・椅子・掃除機・水たまりは避けて！ 育てば壊せる物も増える</p>
+        <p>⚠️ 椅子・掃除機・水たまりは避けて！ 育てば壊せる物も増える</p>
       </div>
       <button class="bigBtn" id="startBtn">ダッシュスタート！</button>
       <div class="bestLine" id="bestLine"></div>
@@ -516,7 +516,7 @@ let roomIdx = 0, roomBlend = 1, prevRoomIdx = 0;
 let ghostT = 0, dustT = 0, patterT = 0;
 /* --- shape-up additions --- */
 let stage = 1, snacks = 0, goalDone = false;
-const GROW_AT = [0, 26, 50];      /* snacks needed: tuned by simulation so stage3 lands in the final stretch */
+const GROW_AT = [0, 20, 40];      /* snacks needed: calibrated to real collection rates (stage2 mid-course, stage3 final stretch) */
 const COURSE_LEN = 560;           /* course length in z units */
 
 const player = {
@@ -892,7 +892,7 @@ function moveLane(dir) {
 function nearestWall() {
   let t = null;
   for (const o of objects) {
-    if (o.kind === "wall" && !o.resolved && o.z > 0.5 && o.z < 55) {
+    if (o.kind === "wall" && !o.resolved && o.z > 0.5 && o.z < 62) {
       if (!t || o.z < t.z) t = o;
     }
   }
