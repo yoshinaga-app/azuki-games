@@ -90,7 +90,8 @@
   #feverWrap.on .fname { animation: pulse .35s infinite alternate; display:inline-block; }
 
   /* shape buttons */
-  #shapeBtns { position:absolute; z-index:31; left:50%; bottom:10px; transform:translateX(-50%); display:flex; gap:14px; }
+  #shapeBtns { position:absolute; z-index:31; left:50%; bottom:10px; transform:translateX(-50%) translateY(14px); display:flex; gap:14px; opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease; }
+  #shapeBtns.show { opacity:1; pointer-events:auto; transform:translateX(-50%) translateY(0); }
   .shapeBtn {
     width:64px; height:64px; border-radius:50%; border:3px solid var(--c);
     background:rgba(255,253,247,.95); color:var(--c); font-size:30px; font-weight:900;
@@ -515,7 +516,7 @@ let roomIdx = 0, roomBlend = 1, prevRoomIdx = 0;
 let ghostT = 0, dustT = 0, patterT = 0;
 /* --- shape-up additions --- */
 let stage = 1, snacks = 0, goalDone = false;
-const GROW_AT = [0, 4, 9];        /* snacks needed: stage2 at 4, stage3 at 9 */
+const GROW_AT = [0, 26, 50];      /* snacks needed: tuned by simulation so stage3 lands in the final stretch */
 const COURSE_LEN = 560;           /* course length in z units */
 
 const player = {
@@ -606,8 +607,8 @@ function pickBreakable() {
 function pickObstacle() {
   const prog = dist / COURSE_LEN;
   const pool = prog < .18 ? ["puddle","vacuum","chair"]
-             : prog < .5 ? ["puddle","vacuum","chair","chair","door"]
-             : ["puddle","vacuum","chair","door","door"];
+             : prog < .5 ? ["puddle","vacuum","chair","chair"]
+             : ["puddle","vacuum","chair","chair","vacuum"];
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function makeSections(st) {
@@ -619,6 +620,11 @@ function addObj(kind, typeId, lane, z) {
   objects.push({ kind, typeId, lane, laneX: lane, z, resolved:false,
                  phase: Math.random() * Math.PI * 2, drift: typeId === "vacuum" ? (Math.random()<.5?-1:1) : 0,
                  sections: kind === "wall" ? makeSections(stage) : null, pressed:false });
+}
+function placeObstacle(lane, z) {
+  let t = pickObstacle(), ln = lane;
+  if (stage === 2 && t === "vacuum" && ln === 0) ln = (Math.random() < .5 ? -1 : 1); /* center vacuum would block both stage-2 positions */
+  addObj("obstacle", t, ln, z);
 }
 function spawnRow() {
   rowCount++;
@@ -634,12 +640,12 @@ function spawnRow() {
     pendingRows.push({ at: dist + 4.4, fn: () => addObj("snack", "bone", lane, SPAWN_Z) });
     pendingRows.push({ at: dist + 8.8, fn: () => addObj("snack", "bone", lane, SPAWN_Z) });
     if (Math.random() < .5) addObj("snack", "bone", lanes[1], z);
-  } else if (roll < 0.72) {                       /* dodge obstacles */
-    const nObs = (prog > 0.35 && Math.random() < .35) ? 2 : 1;
-    for (let i = 0; i < nObs; i++) addObj("obstacle", pickObstacle(), lanes[i], z);
+  } else if (roll < 0.72) {                       /* dodge obstacles: always leave a two-choice escape */
+    const nObs = (stage >= 3 && prog > 0.35 && Math.random() < .35) ? 2 : 1;
+    for (let i = 0; i < nObs; i++) placeObstacle(lanes[i], z);
     if (Math.random() < .55) addObj("snack", "bone", lanes[2], z);
   } else {                                        /* obstacle + snacks */
-    addObj("obstacle", pickObstacle(), lanes[0], z);
+    placeObstacle(lanes[0], z);
     addObj("snack", "bone", lanes[1], z);
     if (Math.random() < .5) addObj("snack", "bone", lanes[2], z);
   }
@@ -665,11 +671,11 @@ function updateHud() {
   setHud("feverOnCls", v => $("feverWrap").classList.toggle("on", v), stage >= 3);
   const gstate = stage >= 3 ? "最大！全部壊せる！" : "あと" + (GROW_AT[stage] - snacks) + "個で大きくなる！";
   setHud("feverState", v => $("feverState").textContent = v, gstate);
-  setHud("btnStage", v => {
-    document.querySelectorAll(".shapeBtn").forEach(b => {
-      b.classList.toggle("off", stage === 2 && b.dataset.shape === "△");
-    });
-  }, stage);
+  const aw = nearestWall();
+  $("shapeBtns").classList.toggle("show", !!aw);
+  if (aw) document.querySelectorAll(".shapeBtn").forEach(b => {
+    b.classList.toggle("off", stage < 3 && !aw.sections.some(sec => sec.shape === b.dataset.shape));
+  });
   setHud("comboShow", v => comboBox.classList.toggle("show", v), combo >= 2 && mode === "playing");
   if (combo >= 2) {
     setHud("comboNum", v => $("comboNum").innerHTML = v + "<small> コンボ</small>", combo);
@@ -791,6 +797,11 @@ function smashObstacle(obj, sx, sy, sw) {
   burst(sx, sy - sw * .3, t, true);
   flyDebris(obj.typeId, sx, sy - sw * .35, sw, true);
   sfx.smash(); shakeRoom(true); sparkles(5);
+  if (stage >= 3) {
+    score += combo * 10;
+    popup(sx, sy - sw * .95, "なぎ倒し！" + combo + "連", "#d9534f", 36);
+    sparkles(10);
+  }
   say("どけどけー！", .9);
   feverGauge = Math.min(100, feverGauge + 1.7);
   if (navigator.vibrate) navigator.vibrate(50);
@@ -878,18 +889,22 @@ function moveLane(dir) {
   const next = Math.max(-1 + half, Math.min(1 - half, player.lane + dir));
   if (next !== player.lane) { player.lane = next; sfx.lane(); }
 }
+function nearestWall() {
+  let t = null;
+  for (const o of objects) {
+    if (o.kind === "wall" && !o.resolved && o.z > 0.5 && o.z < 55) {
+      if (!t || o.z < t.z) t = o;
+    }
+  }
+  return t;
+}
 function pressShape(shape) {
   if (mode !== "playing") return;
   audio();
-  let target = null;
-  for (const o of objects) {
-    if (o.kind === "wall" && !o.resolved && o.z > 0.5 && o.z < 50) {
-      if (!target || o.z < target.z) target = o;
-    }
-  }
-  if (!target) return;
+  const target = nearestWall();
+  if (!target || target.pressed) return;      /* one press per wall: only one section can be opened */
   let hit = false;
-  for (const s of target.sections) if (s.shape === shape) { s.open = true; hit = true; }
+  for (const s of target.sections) if (s.shape === shape || s.shape === "★") { s.open = true; hit = true; }
   if (hit) { target.pressed = true; tone(760, .12, "triangle", .16, 1180); }
   else tone(220, .1, "square", .07, 180);
 }
