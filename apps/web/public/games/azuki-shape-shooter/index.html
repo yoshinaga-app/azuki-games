@@ -46,7 +46,7 @@
   <div id="chain-pop"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
-    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Chain bursts to grow the <b style="color:#ffe066">big ball</b> beside Azuki — size 3, 5, 10, GIANT!<br>At 60 seconds the sky goes quiet… tap to launch it and finish with your own grand firework! Ready shapes fade in 5 seconds!</p>
+    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Chain bursts to grow the <b style="color:#ffe066">big ball</b> beside Azuki — SMALL, MEDIUM, LARGE, GIANT!<br>At 60 seconds the sky goes quiet… tap to launch it and finish with your own grand firework! Ready shapes fade in 5 seconds!</p>
     <button class="btn" id="startBtn">START</button>
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
@@ -268,7 +268,7 @@ var runT = 0, shapesUp = false, finaleOn = false;
 var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
 var BALL_THRESH = [0, 100, 300, 600];
-var BALL_NAMES = ["3", "5", "10", "GIANT"];
+var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_R = [11, 16, 23, 32];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
 function ballPos(){ var r = BALL_R[ballTier]; return { x: W - r - 30, y: H - 36 - r * 0.75, r: r }; }
@@ -558,7 +558,7 @@ function endGame(){
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
     "Max combo <b>" + maxChain + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
-    "Final firework <b>SIZE " + BALL_NAMES[grandTier] + "</b><br>" +
+    "Final firework <b>" + BALL_NAMES[grandTier] + "</b><br>" +
     "Direct hit rate <b>" + acc + "%</b>";
   document.getElementById("resultOv").classList.remove("hidden");
 }
@@ -591,7 +591,7 @@ function drawBall(){
     ctx.fillStyle = "#ffe066"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.arc(bp.x + 10, bp.y - r - 7, 2.4 + Math.random() * 1.6, 0, 6.284); ctx.fill(); ctx.shadowBlur = 0;
   }
-  neonText("SIZE " + BALL_NAMES[ballTier], bp.x, bp.y + r + 15, "bold 11px sans-serif", "#ffd166");
+  neonText(BALL_NAMES[ballTier], bp.x, bp.y + r + 15, "bold 12px sans-serif", "#ffd166");
   if (ballTier < 3){
     var th0 = BALL_THRESH[ballTier], th1 = BALL_THRESH[ballTier + 1];
     var gf = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
@@ -707,7 +707,7 @@ function burstTarget(t){
   var nt2 = ballTierFor(ballGauge);
   if (nt2 > ballTier){
     ballTier = nt2; ballPulse = 1;
-    addPopup(ballPos().x, H - 112, "BALL SIZE " + BALL_NAMES[ballTier] + "!", "#ffd166", 19);
+    addPopup(ballPos().x, H - 112, BALL_NAMES[ballTier] + "!", "#ffd166", 19);
     sfx.lvup();
   }
   if (combo >= 3) showChainPop(combo);
