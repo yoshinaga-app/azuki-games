@@ -280,6 +280,7 @@ var trickleT = 0, resultFxT = 0;
 var runT = 0, shapesUp = false, finaleOn = false;
 var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandCracked = false;
+var unlockPopT = 0;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
 var BALL_THRESH = [0, 100, 400, 1000];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
@@ -840,14 +841,12 @@ function update(dt){
   }
   elapsed += dt;
   if (azukiJoy > 0) azukiJoy -= dt;
+  if (unlockPopT > 0) unlockPopT -= dt;
   runT += dt;
   timeLeft = Math.max(0, GAME_T - runT);
   if (!shapesUp && runT >= 20){
     shapesUp = true;
-    var bpUp = document.getElementById("big-pop");
-    bpUp.innerHTML = "SHAPE UP!<br><span style=\"font-size:19px; letter-spacing:2px;\">\u2B1F \u2605 UNLOCKED</span>";
-    bpUp.classList.remove("show"); void bpUp.offsetWidth; bpUp.style.animationDuration = "1.5s"; bpUp.classList.add("show");
-    setTimeout(function(){ bpUp.style.animationDuration = ""; }, 1700);
+    unlockPopT = 1.5;
     sfx.lvup();
     azukiJoy = Math.max(azukiJoy, 0.9);
   }
@@ -1197,6 +1196,14 @@ function draw(){
   if (state === "launch"){
     var tpl = 1 + 0.1 * Math.sin(elapsed * 7);
     neonText("TAP TO LAUNCH!", W / 2, 116, "bold " + Math.round(30 * tpl) + "px sans-serif", "#ffe066");
+  }
+  if (state === "play" && unlockPopT > 0){
+    var upa = Math.min(1, unlockPopT / 0.4);
+    if (unlockPopT > 1.35) upa = Math.max(0, (1.5 - unlockPopT) / 0.15);
+    ctx.save(); ctx.globalAlpha = upa;
+    neonText("SHAPE UP!", W / 2, 178, "bold 44px sans-serif", "#ffd166");
+    neonText("\u2B1F \u2605 UNLOCKED", W / 2, 214, "bold 20px sans-serif", "#7ce7ff");
+    ctx.restore();
   }
   if (state === "play"){
     ctx.textAlign = "left";
