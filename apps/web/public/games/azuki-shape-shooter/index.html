@@ -334,6 +334,18 @@ function spawnTarget(initial){
     igniteT: -1, chain: 0, dead: false, pop: 0
   };
   if (initial){ t.phase = "ready"; }
+  if (runPhase !== "finale"){
+    var sepOk = false;
+    for (var st2 = 0; st2 < 10 && !sepOk; st2++){
+      sepOk = true;
+      for (var sj = 0; sj < targets.length; sj++){
+        var sdx = targets[sj].x - t.x, sdy = targets[sj].y - t.y, sneed = t.r + targets[sj].r + 6;
+        if (sdx * sdx + sdy * sdy < sneed * sneed){ sepOk = false; break; }
+      }
+      if (!sepOk){ t.x = rand(50, W - 50); t.y = rand(94, 285); }
+    }
+    if (!sepOk) return null;
+  }
   targets.push(t);
   return t;
 }
