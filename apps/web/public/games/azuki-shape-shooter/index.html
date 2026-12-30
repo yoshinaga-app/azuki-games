@@ -47,6 +47,11 @@
     box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
   #pauseBtn:active { transform:translateX(-50%) translateY(1px);
     box-shadow:0 0 6px rgba(34,211,238,.6), inset 0 0 16px rgba(34,211,238,.55); }
+  #soundBtn { position:absolute; top:10px; left:calc(50% - 148px); z-index:6;
+    background:linear-gradient(180deg, rgba(18,46,72,.9), rgba(8,16,38,.9)); color:#a5f3fc; border:2px solid #22d3ee; border-radius:10px;
+    font-size:15px; padding:6px 12px; cursor:pointer;
+    text-shadow:0 0 8px rgba(34,211,238,.9);
+    box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
   #clearOv { animation: fadeSlide .5s ease-out; }
   @keyframes fadeSlide { from { opacity:0; } to { opacity:1; } }
   #resultStats b { color:#ffe066; font-size:22px; text-shadow:0 0 10px rgba(255,210,80,.85); }
@@ -59,15 +64,19 @@
   <div id="combo-count"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
-    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Chain bursts to grow the <b style="color:#ffe066">big ball</b> beside Azuki — SMALL, MEDIUM, LARGE, GIANT!<br>At 60 seconds the sky goes quiet… tap to launch it and finish with your own grand firework! Ready shapes fade in 5 seconds!</p>
+    <p class="sub">HOLD to launch fireworks<br>Hit the glowing shapes<br>Chain them to grow your BIG finale!</p>
     <button class="btn" id="startBtn">START</button>
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
   <button id="pauseBtn" class="hidden">&#10073;&#10073;</button>
+  <button id="soundBtn">&#128266;</button>
   <div class="overlay hidden" id="pauseOv">
     <h1>PAUSED</h1>
     <button class="btn" id="resumeBtn">RESUME</button>
     <button class="btn" id="pauseTitleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
+  </div>
+  <div class="overlay hidden" id="rotateOv" style="z-index:9;">
+    <h1>Rotate your phone</h1>
   </div>
   <div class="overlay hidden" id="missionOv">
     <h1 id="missionTitle">MISSION 1</h1>
@@ -101,6 +110,7 @@ window.addEventListener("resize", resize);
 
 /* ---- audio ---- */
 var AC = null, master = null, muted = false, bgmBus = null;
+try { muted = localStorage.getItem("azukiFwMuted") === "1"; } catch (e) {}
 function initAudio(){
   if (AC) { if (AC.state !== "running") AC.resume(); return; }
   try {
@@ -591,8 +601,13 @@ function endGame(){
   resultFxT = 0;
   state = "result"; firing = false;
   document.getElementById("pauseBtn").classList.add("hidden");
+  var prevBest = 0;
+  try { prevBest = parseInt(localStorage.getItem("azukiFwBest") || "0", 10) || 0; } catch (e) {}
+  var isNewBest = score > prevBest;
+  if (isNewBest){ try { localStorage.setItem("azukiFwBest", "" + score); } catch (e) {} }
   var acc = shellsFired ? Math.round(directHits / shellsFired * 100) : 0;
   document.getElementById("resultStats").innerHTML =
+    (isNewBest ? "<span style=\"color:#ffe066;font-weight:900;text-shadow:0 0 12px rgba(255,210,80,.9);\">NEW BEST!</span><br>" : "") +
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
     "Max combo <b>" + maxChain + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
@@ -1257,9 +1272,20 @@ function settleNow(){
   reactionCount = 0;
   cutinNext = 50;
 }
+var rotHold = false;
+function checkRotate(){
+  var p = window.innerWidth < window.innerHeight && (state === "play" || state === "launch" || state === "grand");
+  if (p !== rotHold){
+    rotHold = p;
+    var rov = document.getElementById("rotateOv");
+    if (rov) rov.classList.toggle("hidden", !p);
+  }
+}
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
-  if (state === "play" || state === "celebrate"){ update(dt); settleReaction(); }
+  checkRotate();
+  if (rotHold){ /* rotate hold: frozen */ }
+  else if (state === "play" || state === "celebrate"){ update(dt); settleReaction(); }
   else if (state === "pause"){ /* frozen */ }
   else if (state === "launch" || state === "grand"){ elapsed += dt; updateFx(dt); updateGrand(dt); }
   else {
@@ -1312,6 +1338,14 @@ window.addEventListener("pointerup", function(){ firing = false; });
 canvas.addEventListener("touchmove", function(e){ e.preventDefault(); }, { passive:false });
 document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
 document.getElementById("startBtn").addEventListener("click", function(){ initAudio(); startGame(); });
+function syncSoundBtn(){ var sb = document.getElementById("soundBtn"); if (sb) sb.innerHTML = muted ? "&#128263;" : "&#128266;"; }
+document.getElementById("soundBtn").addEventListener("click", function(ev){
+  ev.stopPropagation();
+  muted = !muted;
+  try { localStorage.setItem("azukiFwMuted", muted ? "1" : "0"); } catch (e) {}
+  syncSoundBtn();
+});
+syncSoundBtn();
 document.getElementById("retryBtn").addEventListener("click", function(){ initAudio(); startGame(); });
 document.getElementById("titleBtn").addEventListener("click", function(){
   document.getElementById("resultOv").classList.add("hidden");
