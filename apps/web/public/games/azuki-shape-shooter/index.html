@@ -545,7 +545,6 @@ function startGame(){
   document.getElementById("resultOv").classList.add("hidden");
   document.getElementById("pauseBtn").classList.remove("hidden");
   state = "play";
-  showBigPop("GO!");
   playGoWhenReady(12); startBgmDelayed();
 }
 function endGame(){
@@ -591,18 +590,16 @@ function drawBall(){
     ctx.fillStyle = "#ffe066"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.arc(bp.x + 10, bp.y - r - 7, 2.4 + Math.random() * 1.6, 0, 6.284); ctx.fill(); ctx.shadowBlur = 0;
   }
-  neonText(BALL_NAMES[ballTier], bp.x, bp.y + r + 15, "bold 12px sans-serif", "#ffd166");
+  neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", "#ffd166");
+  var gf2;
   if (ballTier < 3){
     var th0 = BALL_THRESH[ballTier], th1 = BALL_THRESH[ballTier + 1];
-    var gf = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
-    var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y - r - 17;
-    ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
-    ctx.fillStyle = "#ffd166"; ctx.fillRect(gx, gy2, gw * gf, 7);
-    ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
-    neonText("NEXT " + BALL_NAMES[ballTier + 1], bp.x, gy2 - 8, "bold 9px sans-serif", "#ffd166");
-  } else {
-    neonText("MAX!", bp.x, bp.y - r - 13, "bold 10px sans-serif", "#ffd166");
-  }
+    gf2 = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
+  } else gf2 = 1;
+  var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
+  ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
+  ctx.fillStyle = "#ffd166"; ctx.fillRect(gx, gy2, gw * gf2, 7);
+  ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
 }
 function drawGrandShell(){
   if (grandT < 0) return;
@@ -783,15 +780,12 @@ function update(dt){
   timeLeft = Math.max(0, GAME_T - runT);
   if (!shapesUp && runT >= 20){
     shapesUp = true;
-    showBigPop("SHAPE UP!");
     sfx.lvup();
     azukiJoy = Math.max(azukiJoy, 0.9);
-    addPopup(W / 2, 122, "PENTAGONS + STARS UNLOCKED!", "#95d5b2", 20);
   }
   if (!finaleOn && runT >= 45){
     finaleOn = true; runPhase = "finale";
     MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
-    showBigPop("FINALE!");
     sfx.lvup();
   }
   var cs = Math.ceil(timeLeft);
