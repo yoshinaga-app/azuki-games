@@ -282,7 +282,7 @@ var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandCracked = false;
 var unlockPopT = 0;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
-var BALL_THRESH = [0, 100, 400, 1000];
+var BALL_THRESH = [0, 100, 400, 1400];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [11, 16, 23, 32];
@@ -460,7 +460,7 @@ function enterBrief(){
   targets = []; shells = [];
   if (missionIdx >= MISSION_COUNT){
     runPhase = "finale";
-    MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
+    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
     document.getElementById("missionTitle").textContent = "FINALE";
     document.getElementById("missionText").innerHTML = "10秒で できるだけ得点を稼げ！<br>空いっぱいに花火が上がる。";
   } else {
@@ -852,7 +852,7 @@ function update(dt){
   }
   if (!finaleOn && runT >= 45){
     finaleOn = true; runPhase = "finale";
-    MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
+    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
     sfx.lvup();
   }
   var cs = Math.ceil(timeLeft);
