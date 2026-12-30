@@ -31,6 +31,15 @@
   #chain-pop.show { animation:chainpop 0.9s ease-out; }
   @keyframes chainpop { 0% { opacity:0; transform:scale(.5); } 25% { opacity:1; transform:scale(1.15); }
     55% { transform:scale(1.0); } 75% { opacity:1; } 100% { opacity:0; transform:scale(1.0); } }
+  #combo-count { position:absolute; left:0; right:0; top:46px; text-align:center; z-index:4;
+    font-size:15px; font-weight:800; letter-spacing:.14em; color:#8ef2ff;
+    text-shadow:0 0 8px rgba(34,211,238,.85), 0 0 22px rgba(34,211,238,.4);
+    opacity:0; pointer-events:none; }
+  #chain-pop.cutin { color:#ffe066; font-size:clamp(2rem, 8vw, 3.2rem);
+    text-shadow:0 0 8px #ffd94d, 0 0 26px rgba(255,180,60,.95), 0 0 60px rgba(255,150,40,.75), 0 3px 0 rgba(120,60,0,.35);
+    animation:cutin 1.15s ease-out; }
+  @keyframes cutin { 0% { opacity:0; transform:translateX(-52px) scale(.94); } 16% { opacity:1; transform:translateX(0) scale(1.05); }
+    30% { transform:translateX(0) scale(1.0); } 78% { opacity:1; } 100% { opacity:0; transform:translateX(0) scale(1.0); } }
   #pauseBtn { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5;
     background:rgba(10,10,35,.72); color:#8ef2ff; border:1.5px solid #22d3ee; border-radius:10px;
     font-size:15px; font-weight:900; letter-spacing:2px; padding:7px 16px; cursor:pointer;
@@ -44,6 +53,7 @@
 <div id="wrap">
   <canvas id="game"></canvas>
   <div id="chain-pop"></div>
+  <div id="combo-count"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
     <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Chain bursts to grow the <b style="color:#ffe066">big ball</b> beside Azuki — SMALL, MEDIUM, LARGE, GIANT!<br>At 60 seconds the sky goes quiet… tap to launch it and finish with your own grand firework! Ready shapes fade in 5 seconds!</p>
@@ -269,6 +279,7 @@ var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
 var BALL_THRESH = [0, 100, 300, 600];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
+var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [11, 16, 23, 32];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
 function ballPos(){ var r = BALL_R[ballTier]; return { x: W - r - 30, y: H - 36 - r * 0.75, r: r }; }
@@ -283,6 +294,7 @@ var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99, spawnFillT = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
 var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
 var reactionCount = 0, reactionX = 0, reactionY = 0;
+var cutin50 = false, cutin100 = false, comboShown = -1;
 var lastTs = 0, starsBg = [];
 for (var sb = 0; sb < 70; sb++) starsBg.push({ x: Math.random()*W, y: Math.random()*300, s: Math.random()*1.6+0.5, p: Math.random()*6.28 });
 
@@ -411,8 +423,18 @@ function showBigPop(text){
   if (!el || !el.classList) return;
   el.textContent = text;
   el.classList.remove("show");
+  el.classList.remove("cutin");
   void el.offsetWidth;
   el.classList.add("show");
+}
+function showCutin(text){
+  var el = document.getElementById("chain-pop");
+  if (!el || !el.classList) return;
+  el.textContent = text;
+  el.classList.remove("show");
+  el.classList.remove("cutin");
+  void el.offsetWidth;
+  el.classList.add("cutin");
 }
 function buildDeck(){
   var idx = [0, 1, 2, 3, 4, 5];
@@ -581,37 +603,43 @@ function spawnOrbs(x, y){
 }
 function drawBall(){
   var bp = ballPos();
-  var pulse = 1 + ballPulse * 0.18 + (state === "launch" ? 0.045 * Math.sin(elapsed * 6) : 0);
-  var r = bp.r * pulse;
-  ctx.save();
-  ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284);
-  var bg2 = ctx.createRadialGradient(bp.x - r * 0.35, bp.y - r * 0.4, Math.max(1, r * 0.15), bp.x, bp.y, r);
-  bg2.addColorStop(0, "#8a5a34"); bg2.addColorStop(1, "#54341a");
-  ctx.fillStyle = bg2; ctx.shadowColor = "#ffb35c"; ctx.shadowBlur = 10 + ballPulse * 18; ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.clip();
-  ctx.strokeStyle = "rgba(28,16,6,0.5)"; ctx.lineWidth = 2;
-  for (var li = -2; li <= 2; li++){
-    ctx.beginPath(); ctx.moveTo(bp.x - r + li * r * 0.55, bp.y - r); ctx.lineTo(bp.x + li * r * 0.55, bp.y + r); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(bp.x + r + li * r * 0.55, bp.y - r); ctx.lineTo(bp.x + li * r * 0.55, bp.y + r); ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle = "#3d2412"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
-  ctx.beginPath(); ctx.moveTo(bp.x, bp.y - r); ctx.quadraticCurveTo(bp.x + 4, bp.y - r - 7, bp.x + 9, bp.y - r - 6); ctx.stroke();
-  if (state === "launch"){
-    ctx.fillStyle = "#ffe066"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 12;
-    ctx.beginPath(); ctx.arc(bp.x + 10, bp.y - r - 7, 2.4 + Math.random() * 1.6, 0, 6.284); ctx.fill(); ctx.shadowBlur = 0;
-  }
-  neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", "#ffd166");
+  var tcol = BALL_TIER_COLORS[ballTier];
   var gf2;
   if (ballTier < 3){
     var th0 = BALL_THRESH[ballTier], th1 = BALL_THRESH[ballTier + 1];
     gf2 = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
   } else gf2 = 1;
+  var pulse = 1 + ballPulse * 0.18 + (state === "launch" ? 0.045 * Math.sin(elapsed * 6) : 0);
+  var r = bp.r * pulse;
+  ctx.save();
+  var ig = ctx.createRadialGradient(bp.x - r * 0.3, bp.y - r * 0.35, Math.max(1, r * 0.1), bp.x, bp.y, r);
+  ig.addColorStop(0, "rgba(255,255,255,.9)");
+  ig.addColorStop(0.25, tcol);
+  ig.addColorStop(1, "rgba(7,11,36,0)");
+  ctx.globalAlpha = 0.25 + gf2 * 0.5;
+  ctx.fillStyle = ig;
+  ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284); ctx.fill();
+  ctx.globalAlpha = 1;
+  var cg = ctx.createRadialGradient(bp.x - r * 0.35, bp.y - r * 0.4, Math.max(1, r * 0.15), bp.x, bp.y, r);
+  cg.addColorStop(0, "#232c5e"); cg.addColorStop(1, "#0a0f2c");
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284); ctx.fill();
+  ctx.strokeStyle = tcol; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 6]); ctx.lineDashOffset = -(elapsed * 26) % 11;
+  ctx.beginPath(); ctx.arc(bp.x, bp.y, r * 0.68, 0, 6.284); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.strokeStyle = tcol; ctx.lineWidth = 2.6;
+  ctx.shadowColor = tcol; ctx.shadowBlur = 12 + gf2 * 14 + ballPulse * 18 + (state === "launch" ? 8 : 0);
+  ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.restore();
+  neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
   var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
   ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
-  ctx.fillStyle = "#ffd166"; ctx.fillRect(gx, gy2, gw * gf2, 7);
-  ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
+  ctx.fillStyle = tcol; ctx.shadowColor = tcol; ctx.shadowBlur = 7;
+  ctx.fillRect(gx, gy2, gw * gf2, 7);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
 }
 function drawGrandShell(){
   if (grandT < 0) return;
@@ -704,6 +732,8 @@ function burstTarget(t){
     if (reactionCount === 0) reactionRoot = t.root || 0;
   }
   reactionCount++; reactionX = t.x; reactionY = t.y;
+  if (reactionCount === 50 && !cutin50){ cutin50 = true; showCutin("50 COMBO!"); }
+  if (reactionCount === 100 && !cutin100){ cutin100 = true; showCutin("100 COMBO!"); }
   reactionShapes[t.stage] = true;
   if (t.chain === 1) reactionRoots[t.root || 0] = true;
   lastBurstT = elapsed;
@@ -716,10 +746,9 @@ function burstTarget(t){
   var nt2 = ballTierFor(ballGauge);
   if (nt2 > ballTier){
     ballTier = nt2; ballPulse = 1;
-    addPopup(ballPos().x, H - 112, BALL_NAMES[ballTier] + "!", "#ffd166", 19);
+    addPopup(ballPos().x, H - 112, BALL_NAMES[ballTier] + "!", BALL_TIER_COLORS[ballTier], 19);
     sfx.lvup();
   }
-  if (combo >= 3) showChainPop(combo);
   missionProgress(t.stage, t.chain);
   var fs = runPhase === "finale" ? 1.25 : 1;
   booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: (st.maxR || 0) * fs, len: (st.len || 0) * fs });
@@ -1187,6 +1216,7 @@ function settleNow(){
   reactionRoots = {};
   reactionRoot = 0;
   reactionCount = 0;
+  cutin50 = false; cutin100 = false;
 }
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
@@ -1207,6 +1237,15 @@ function loop(ts){
     for (var qi = 0; qi < targets.length; qi++)
       if (targets[qi].igniteT >= 0 && !targets[qi].dead) anyPending = true;
     if (!anyPending) failMission();
+  }
+  var ccEl = document.getElementById("combo-count");
+  if (ccEl){
+    var want = (state === "play" && reactionCount >= 2) ? reactionCount : -1;
+    if (want !== comboShown){
+      comboShown = want;
+      if (want >= 0){ ccEl.textContent = "COMBO x" + want; ccEl.style.opacity = "1"; }
+      else ccEl.style.opacity = "0";
+    }
   }
   draw();
   requestAnimationFrame(loop);
