@@ -57,8 +57,9 @@
   #pauseBtn svg, #soundBtn svg { width:62%; height:62%; display:block; }
   #pauseBtn:active, #soundBtn:active { transform:translateY(1px);
     box-shadow:0 0 6px rgba(34,211,238,.6), inset 0 0 16px rgba(34,211,238,.55); }
-  #pauseOv .btn { width:230px; padding:14px 0; font-size:19px; }
+  #pauseOv .btn, #resultOv .btn, #titleOv .btn { width:230px; padding:14px 0; font-size:19px; }
   #pauseTitleBtn { margin-top:12px; }
+  #titleBtn { margin-top:12px; }
   @media (max-height:430px){
     .overlay { padding:10px; }
     h1 { font-size:23px; margin-bottom:6px; }
@@ -66,7 +67,7 @@
     #titleShapes { font-size:19px; margin:-2px 0 6px; }
     .sub { font-size:12.5px; line-height:1.55; margin-bottom:10px; }
     .btn { padding:10px 30px !important; font-size:16px !important; }
-    #pauseOv .btn { width:200px; }
+    #pauseOv .btn, #resultOv .btn, #titleOv .btn { width:200px; }
     #resultStats { font-size:14.5px; line-height:1.55; padding:10px 24px; margin-bottom:10px; }
     #resultStats b { font-size:19px; }
   }
@@ -111,7 +112,7 @@
     <h1>RESULTS</h1>
     <div id="resultStats"></div>
     <button class="btn" id="retryBtn">PLAY AGAIN</button>
-    <button class="btn" id="titleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
+    <button class="btn" id="titleBtn">TITLE</button>
   </div>
 </div>
 <script>
@@ -316,7 +317,7 @@ var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [11, 16, 23, 32];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
-function ballPos(){ var r = BALL_R[ballTier]; return { x: W - r - 30, y: H - 36 - r * 0.75, r: r }; }
+function ballPos(){ var r = BALL_R[ballTier]; return { x: 540, y: H - 46, r: r }; }
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
@@ -673,8 +674,7 @@ function drawBall(){
   ctx.shadowBlur = 0;
   ctx.restore();
   neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
-  var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
-  gx = Math.max(12, Math.min(gx, W - 122));
+  var gw = 104, gx = 598, gy2 = H - 26;
   var gall = (ballTier + gf2) / 4;
   hudBox(gx - 6, gy2 - 5, gw + 12, 17, tcol);
   ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
@@ -697,7 +697,7 @@ function drawBall(){
 function drawGrandShell(){
   if (grandT < 0 || grandCracked) return;
   var r0 = BALL_R[grandTier];
-  var sx = grandBallX, sy = H - 36 - r0 * 0.75;
+  var sx = grandBallX, sy = ballPos().y;
   var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
   var x = sx + (W / 2 - sx) * e, y = sy + (148 - sy) * e;
   var r = Math.max(3, r0 * (1 - k * 0.35));
@@ -770,7 +770,7 @@ function updateGrand(dt){
   }
   if (grandT < 0.85 && Math.random() < 0.7){
     var r0 = BALL_R[grandTier];
-    var sx = grandBallX, sy = H - 36 - r0 * 0.75;
+    var sx = grandBallX, sy = ballPos().y;
     var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
     particles.push({ x: sx + (W / 2 - sx) * e + rand(-3, 3), y: sy + (148 - sy) * e + 9, vx: rand(-8, 8), vy: rand(16, 34), t: 0, life: 0.32, color: "#ffe9a8", size: 2, ember: false });
   }
