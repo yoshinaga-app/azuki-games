@@ -41,9 +41,12 @@
   @keyframes cutin { 0% { opacity:0; transform:translateX(-52px) scale(.94); } 16% { opacity:1; transform:translateX(0) scale(1.05); }
     30% { transform:translateX(0) scale(1.0); } 78% { opacity:1; } 100% { opacity:0; transform:translateX(0) scale(1.0); } }
   #pauseBtn { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5;
-    background:rgba(10,10,35,.72); color:#8ef2ff; border:1.5px solid #22d3ee; border-radius:10px;
+    background:linear-gradient(180deg, rgba(18,46,72,.9), rgba(8,16,38,.9)); color:#a5f3fc; border:2px solid #22d3ee; border-radius:10px;
     font-size:15px; font-weight:900; letter-spacing:2px; padding:7px 16px; cursor:pointer;
-    box-shadow:0 0 10px rgba(34,211,238,.55), inset 0 0 6px rgba(34,211,238,.35); }
+    text-shadow:0 0 8px rgba(34,211,238,.9);
+    box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
+  #pauseBtn:active { transform:translateX(-50%) translateY(1px);
+    box-shadow:0 0 6px rgba(34,211,238,.6), inset 0 0 16px rgba(34,211,238,.55); }
   #clearOv { animation: fadeSlide .5s ease-out; }
   @keyframes fadeSlide { from { opacity:0; } to { opacity:1; } }
   #resultStats b { color:#ffe066; font-size:22px; text-shadow:0 0 10px rgba(255,210,80,.85); }
@@ -276,6 +279,7 @@ var reactionRoots = {}, shellSeq = 0, lastBurstT = -9, reactionRoot = 0;
 var trickleT = 0, resultFxT = 0;
 var runT = 0, shapesUp = false, finaleOn = false;
 var ballGauge = 0, ballTier = 0, ballPulse = 0;
+var grandCracked = false;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
 var BALL_THRESH = [0, 100, 300, 600];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
@@ -636,9 +640,15 @@ function drawBall(){
   neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
   var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
   ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
-  ctx.fillStyle = tcol; ctx.shadowColor = tcol; ctx.shadowBlur = 7;
-  ctx.fillRect(gx, gy2, gw * gf2, 7);
-  ctx.shadowBlur = 0;
+  if (gf2 > 0){
+    var gg = ctx.createLinearGradient(gx, 0, gx + Math.max(1, gw * gf2), 0);
+    gg.addColorStop(0, tcol);
+    gg.addColorStop(0.72, tcol);
+    gg.addColorStop(1, "#ffffff");
+    ctx.fillStyle = gg; ctx.shadowColor = tcol; ctx.shadowBlur = 10;
+    ctx.fillRect(gx, gy2, gw * gf2, 7);
+    ctx.shadowBlur = 0;
+  }
   ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
 }
 function drawGrandShell(){
@@ -648,9 +658,11 @@ function drawGrandShell(){
   var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
   var x = sx + (W / 2 - sx) * e, y = sy + (148 - sy) * e;
   var r = Math.max(3, r0 * (1 - k * 0.35));
+  var tc = BALL_TIER_COLORS[grandTier];
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, 6.284);
-  ctx.fillStyle = "#7c4a21"; ctx.shadowColor = "#ffb35c"; ctx.shadowBlur = 16; ctx.fill();
+  ctx.fillStyle = "#0a0f2c"; ctx.shadowColor = tc; ctx.shadowBlur = 16; ctx.fill();
+  ctx.strokeStyle = tc; ctx.lineWidth = 2.2; ctx.stroke();
   ctx.shadowBlur = 0; ctx.restore();
 }
 function grandBurst(stage, x, y, s){
@@ -671,7 +683,6 @@ function enterLaunch(){
   grandTier = ballTier;
   stopBgm();
   document.getElementById("pauseBtn").classList.add("hidden");
-  showBigPop("TAP TO LAUNCH!");
 }
 function launchGrand(){
   if (state !== "launch") return;
@@ -679,15 +690,19 @@ function launchGrand(){
   grandBallX = ballPos().x;
   grandQueue = [];
   var cx = W / 2, cy = 148, i;
+  grandCracked = false;
   if (grandTier === 0){
     grandQueue.push({ at: 0.9, stage: 0, x: cx, y: cy, s: 1.15 });
   } else if (grandTier === 1){
-    for (i = 0; i < 3; i++) grandQueue.push({ at: 0.9 + i * 0.24, stage: i, x: cx, y: cy, s: 1.3 });
+    var p1 = [[0, 0], [-140, 26], [250, -14]];
+    for (i = 0; i < 3; i++) grandQueue.push({ at: 0.9 + i * 0.24, stage: i, x: cx + p1[i][0], y: cy + p1[i][1], s: 1.3 });
   } else if (grandTier === 2){
-    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.22, stage: i, x: cx + (i % 2 ? 60 : -60), y: cy + (i < 2 ? -18 : 22), s: 1.5 });
+    var p2 = [[0, 0], [-150, 18], [130, -12], [-10, 40]];
+    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.22, stage: i, x: cx + p2[i][0], y: cy + p2[i][1], s: 1.5 });
   } else {
-    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.2, stage: i, x: cx + (i % 2 ? 150 : -150), y: 120 + (i < 2 ? 0 : 70), s: 1.45 });
-    grandQueue.push({ at: 1.85, stage: 4, x: cx, y: 150, s: 1.9 });
+    var p3 = [[0, 0], [-170, -4], [150, 26], [-10, -44]];
+    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.2, stage: i, x: cx + p3[i][0], y: cy + p3[i][1], s: 1.45 });
+    grandQueue.push({ at: 2.1, stage: 4, x: cx, y: 150, s: 1.9 });
   }
   sfx.launch();
   tone(180, 0.8, "sine", 0.10, 0, 720);
@@ -702,6 +717,14 @@ function updateGrand(dt){
   }
   if (state !== "grand") return;
   grandT += dt;
+  if (!grandCracked && grandT >= 0.87){
+    grandCracked = true;
+    var tc2 = BALL_TIER_COLORS[grandTier];
+    for (var fi = 0; fi < 12; fi++){
+      var fa = rand(0, 6.283), fs2 = rand(30, 130);
+      sparks.push({ x: W / 2, y: 148, vx: Math.cos(fa) * fs2, vy: Math.sin(fa) * fs2 - 20, t: 0, life: rand(0.4, 0.8), color: tc2, size: rand(1.6, 3) });
+    }
+  }
   if (grandT < 0.85 && Math.random() < 0.7){
     var r0 = BALL_R[grandTier];
     var sx = grandBallX, sy = H - 36 - r0 * 0.75;
