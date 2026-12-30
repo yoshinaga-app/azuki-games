@@ -281,7 +281,7 @@ var runT = 0, shapesUp = false, finaleOn = false;
 var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandCracked = false;
 var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
-var BALL_THRESH = [0, 100, 300, 600];
+var BALL_THRESH = [0, 100, 400, 1000];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [11, 16, 23, 32];
@@ -774,7 +774,7 @@ function burstTarget(t){
   }
   missionProgress(t.stage, t.chain);
   var fs = runPhase === "finale" ? 1.25 : 1;
-  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: (st.maxR || 0) * fs, len: (st.len || 0) * fs });
+  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: t.stage === 0 ? 64 + t.r : (st.maxR || 0) * fs, len: (st.len || 0) * fs });
   if (runPhase === "finale") finaleScore += pts;
   sfx.burst(combo, t.stage);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
@@ -795,7 +795,7 @@ function burstTarget(t){
     var o = targets[oi];
     if (o === t || o.dead || o.phase !== "ready" || o.igniteT >= 0) continue;
     var odx = o.x - t.x, ody = o.y - t.y;
-    var reach = ([64, 78, 85, 92, 100][t.stage] + o.r) * (t.readyT >= 1.2 ? 1 : 0.35);
+    var reach = [64, 78, 85, 92, 100][t.stage] + o.r;
     if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1, t.root);
   }
 }
@@ -844,6 +844,10 @@ function update(dt){
   timeLeft = Math.max(0, GAME_T - runT);
   if (!shapesUp && runT >= 20){
     shapesUp = true;
+    var bpUp = document.getElementById("big-pop");
+    bpUp.innerHTML = "SHAPE UP!<br><span style=\"font-size:19px; letter-spacing:2px;\">\u2B1F \u2605 UNLOCKED</span>";
+    bpUp.classList.remove("show"); void bpUp.offsetWidth; bpUp.style.animationDuration = "1.5s"; bpUp.classList.add("show");
+    setTimeout(function(){ bpUp.style.animationDuration = ""; }, 1700);
     sfx.lvup();
     azukiJoy = Math.max(azukiJoy, 0.9);
   }
@@ -969,7 +973,7 @@ function drawTarget(t){
     ctx.lineWidth = 1.3; ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.stroke();
     ctx.globalAlpha = fadeA;
     ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(cx, cy, 2.2 + 0.7 * pulse + (t.readyT >= 1.2 ? 1.8 : 0), 0, 6.284); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 2.2 + 0.7 * pulse, 0, 6.284); ctx.fill();
   } else {
     shapePath(cx, cy, r, t.stage);
     ctx.globalAlpha = (0.06 + 0.22 * fadeA) * fadeA; ctx.fillStyle = st.color; ctx.fill();
