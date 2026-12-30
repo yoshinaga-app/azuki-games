@@ -23,7 +23,12 @@
          text-shadow:0 0 8px rgba(255,200,80,.85);
          box-shadow:0 0 14px rgba(255,190,60,.55), inset 0 0 10px rgba(255,190,60,.35); }
   .btn:active { transform:translateY(2px); box-shadow:0 0 6px rgba(255,190,60,.6), inset 0 0 16px rgba(255,190,60,.5); }
-  #resultStats { font-size:16px; line-height:1.9; margin-bottom:16px; }
+  #titleOv h1 { color:transparent; -webkit-text-stroke:2px #ffcf56; }
+  #titleShapes { font-size:26px; letter-spacing:10px; margin:-2px 0 12px; }
+  #titleShapes span { text-shadow:0 0 10px currentColor, 0 0 22px currentColor; }
+  #resultStats { font-size:16px; line-height:1.9; margin-bottom:16px;
+    background:rgba(8,10,30,.55); border:2px solid #4dd8ff; border-radius:12px; padding:16px 34px;
+    box-shadow:0 0 14px rgba(77,216,255,.45), inset 0 0 10px rgba(77,216,255,.25); }
   #chain-pop { position:absolute; left:0; right:0; top:26%; text-align:center; z-index:4;
     font-size:clamp(2.2rem, 9vw, 3.6rem); font-weight:900; color:#fff;
     text-shadow:0 0 6px #ffd94d, 0 0 18px rgba(255,180,60,.9), 0 0 44px rgba(255,150,40,.7), 0 3px 0 rgba(120,60,0,.35);
@@ -64,6 +69,7 @@
   <div id="combo-count"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
+    <div id="titleShapes"><span style="color:#ff6b9d;">&#9675;</span><span style="color:#ffd166;">&#9651;</span><span style="color:#4cc9f0;">&#9633;</span><span style="color:#95d5b2;">&#11039;</span><span style="color:#ffcf56;">&#9733;</span></div>
     <p class="sub">HOLD to launch fireworks<br>Hit the glowing shapes<br>Chain them to grow your BIG finale!</p>
     <button class="btn" id="startBtn">START</button>
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
@@ -605,14 +611,12 @@ function endGame(){
   try { prevBest = parseInt(localStorage.getItem("azukiFwBest") || "0", 10) || 0; } catch (e) {}
   var isNewBest = score > prevBest;
   if (isNewBest){ try { localStorage.setItem("azukiFwBest", "" + score); } catch (e) {} }
-  var acc = shellsFired ? Math.round(directHits / shellsFired * 100) : 0;
   document.getElementById("resultStats").innerHTML =
     (isNewBest ? "<span style=\"color:#ffe066;font-weight:900;text-shadow:0 0 12px rgba(255,210,80,.9);\">NEW BEST!</span><br>" : "") +
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
     "Max combo <b>" + maxChain + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
-    "Final firework <b>" + BALL_NAMES[grandTier] + "</b><br>" +
-    "Direct hit rate <b>" + acc + "%</b>";
+    "Final firework <b>" + BALL_NAMES[grandTier] + "</b>";
   document.getElementById("resultOv").classList.remove("hidden");
 }
 function addPopup(x, y, text, color, size){
@@ -655,17 +659,24 @@ function drawBall(){
   ctx.restore();
   neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
   var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
+  var gall = (ballTier + gf2) / 4;
+  hudBox(gx - 6, gy2 - 5, gw + 12, 17, tcol);
   ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
-  if (gf2 > 0){
-    var gg = ctx.createLinearGradient(gx, 0, gx + Math.max(1, gw * gf2), 0);
+  if (gall > 0){
+    var gg = ctx.createLinearGradient(gx, 0, gx + Math.max(1, gw * gall), 0);
     gg.addColorStop(0, tcol);
     gg.addColorStop(0.72, tcol);
     gg.addColorStop(1, "#ffffff");
     ctx.fillStyle = gg; ctx.shadowColor = tcol; ctx.shadowBlur = 10;
-    ctx.fillRect(gx, gy2, gw * gf2, 7);
+    ctx.fillRect(gx, gy2, gw * gall, 7);
     ctx.shadowBlur = 0;
   }
   ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1;
+  for (var tk = 1; tk <= 3; tk++){
+    var tx = gx + gw * tk / 4;
+    ctx.beginPath(); ctx.moveTo(tx, gy2 - 2); ctx.lineTo(tx, gy2 + 9); ctx.stroke();
+  }
 }
 function drawGrandShell(){
   if (grandT < 0 || grandCracked) return;
