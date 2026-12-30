@@ -299,7 +299,7 @@ var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99, spawnFillT = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
 var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
 var reactionCount = 0, reactionX = 0, reactionY = 0;
-var cutin50 = false, cutin100 = false, comboShown = -1;
+var cutinNext = 50, comboShown = -1;
 var lastTs = 0, starsBg = [];
 for (var sb = 0; sb < 70; sb++) starsBg.push({ x: Math.random()*W, y: Math.random()*300, s: Math.random()*1.6+0.5, p: Math.random()*6.28 });
 
@@ -756,8 +756,7 @@ function burstTarget(t){
     if (reactionCount === 0) reactionRoot = t.root || 0;
   }
   reactionCount++; reactionX = t.x; reactionY = t.y;
-  if (reactionCount === 50 && !cutin50){ cutin50 = true; showCutin("50 COMBO!"); }
-  if (reactionCount === 100 && !cutin100){ cutin100 = true; showCutin("100 COMBO!"); }
+  if (reactionCount >= cutinNext){ showCutin(cutinNext + " COMBO!"); cutinNext += 50; }
   reactionShapes[t.stage] = true;
   if (t.chain === 1) reactionRoots[t.root || 0] = true;
   lastBurstT = elapsed;
@@ -1256,7 +1255,7 @@ function settleNow(){
   reactionRoots = {};
   reactionRoot = 0;
   reactionCount = 0;
-  cutin50 = false; cutin100 = false;
+  cutinNext = 50;
 }
 function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
