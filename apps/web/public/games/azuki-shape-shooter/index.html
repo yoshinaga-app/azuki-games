@@ -271,7 +271,7 @@ var BALL_THRESH = [0, 100, 300, 600];
 var BALL_NAMES = ["3", "5", "10", "GIANT"];
 var BALL_R = [11, 16, 23, 32];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
-function ballPos(){ var r = BALL_R[ballTier]; return { x: Math.min(W - r - 10, cannonX + 96 + r * 0.3), y: H - 36 - r * 0.75, r: r }; }
+function ballPos(){ var r = BALL_R[ballTier]; return { x: W - r - 30, y: H - 36 - r * 0.75, r: r }; }
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
@@ -592,6 +592,17 @@ function drawBall(){
     ctx.beginPath(); ctx.arc(bp.x + 10, bp.y - r - 7, 2.4 + Math.random() * 1.6, 0, 6.284); ctx.fill(); ctx.shadowBlur = 0;
   }
   neonText("SIZE " + BALL_NAMES[ballTier], bp.x, bp.y + r + 15, "bold 11px sans-serif", "#ffd166");
+  if (ballTier < 3){
+    var th0 = BALL_THRESH[ballTier], th1 = BALL_THRESH[ballTier + 1];
+    var gf = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
+    var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y - r - 17;
+    ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
+    ctx.fillStyle = "#ffd166"; ctx.fillRect(gx, gy2, gw * gf, 7);
+    ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
+    neonText("NEXT " + BALL_NAMES[ballTier + 1], bp.x, gy2 - 8, "bold 9px sans-serif", "#ffd166");
+  } else {
+    neonText("MAX!", bp.x, bp.y - r - 13, "bold 10px sans-serif", "#ffd166");
+  }
 }
 function drawGrandShell(){
   if (grandT < 0) return;
@@ -1141,16 +1152,6 @@ function draw(){
     neonText(Math.ceil(timeLeft) + "", W - 60, 51, "bold " + Math.round(22 * tp) + "px sans-serif", tcol);
     ctx.textAlign = "left";
     /* mission box */
-    var mtext;
-    if (runPhase === "finale") mtext = "FINALE · BALL SIZE " + BALL_NAMES[ballTier] + " — LAST CHANCE!";
-    else if (!shapesUp) mtext = "BALL SIZE " + BALL_NAMES[ballTier] + " · GROW IT WITH CHAINS!";
-    else mtext = "BALL SIZE " + BALL_NAMES[ballTier] + " · ALL SHAPES UNLOCKED!";
-    hudBox(W / 2 - 175, 62, 350, 32, "#ffd166");
-    ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd166"; ctx.shadowBlur = 6;
-    ctx.fillText(mtext, W / 2, 83);
-    ctx.shadowBlur = 0;
-    ctx.textAlign = "left";
   }
   ctx.restore();
 }
