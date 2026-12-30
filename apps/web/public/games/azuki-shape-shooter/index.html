@@ -23,7 +23,8 @@
          text-shadow:0 0 8px rgba(255,200,80,.85);
          box-shadow:0 0 14px rgba(255,190,60,.55), inset 0 0 10px rgba(255,190,60,.35); }
   .btn:active { transform:translateY(2px); box-shadow:0 0 6px rgba(255,190,60,.6), inset 0 0 16px rgba(255,190,60,.5); }
-  #titleOv h1 { color:transparent; -webkit-text-stroke:2px #ffcf56; }
+  #titleOv h1 { color:#fff6d8; letter-spacing:.04em; font-size:32px;
+    text-shadow:0 0 6px rgba(255,210,80,.5), 0 0 15px rgba(255,170,40,.32); }
   #titleShapes { font-size:26px; letter-spacing:10px; margin:-2px 0 12px; }
   #titleShapes span { text-shadow:0 0 10px currentColor, 0 0 22px currentColor; }
   #resultStats { font-size:16px; line-height:1.9; margin-bottom:16px;
@@ -45,18 +46,30 @@
     animation:cutin 1.15s ease-out; }
   @keyframes cutin { 0% { opacity:0; transform:translateX(-52px) scale(.94); } 16% { opacity:1; transform:translateX(0) scale(1.05); }
     30% { transform:translateX(0) scale(1.0); } 78% { opacity:1; } 100% { opacity:0; transform:translateX(0) scale(1.0); } }
-  #pauseBtn { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5;
+  #pauseBtn, #soundBtn { position:absolute; top:2.47%; width:6.67%; aspect-ratio:1; padding:0;
+    display:flex; align-items:center; justify-content:center;
     background:linear-gradient(180deg, rgba(18,46,72,.9), rgba(8,16,38,.9)); color:#a5f3fc; border:2px solid #22d3ee; border-radius:10px;
-    font-size:15px; font-weight:900; letter-spacing:2px; padding:7px 16px; cursor:pointer;
-    text-shadow:0 0 8px rgba(34,211,238,.9);
+    cursor:pointer;
     box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
-  #pauseBtn:active { transform:translateX(-50%) translateY(1px);
+  #pauseBtn { right:calc(15.28% + 8px); z-index:5; }
+  #soundBtn { right:calc(21.95% + 16px); z-index:6; }
+  #soundBtn.corner { right:1.39%; }
+  #pauseBtn svg, #soundBtn svg { width:62%; height:62%; display:block; }
+  #pauseBtn:active, #soundBtn:active { transform:translateY(1px);
     box-shadow:0 0 6px rgba(34,211,238,.6), inset 0 0 16px rgba(34,211,238,.55); }
-  #soundBtn { position:absolute; top:10px; left:calc(50% - 148px); z-index:6;
-    background:linear-gradient(180deg, rgba(18,46,72,.9), rgba(8,16,38,.9)); color:#a5f3fc; border:2px solid #22d3ee; border-radius:10px;
-    font-size:15px; padding:6px 12px; cursor:pointer;
-    text-shadow:0 0 8px rgba(34,211,238,.9);
-    box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
+  #pauseOv .btn { width:230px; padding:14px 0; font-size:19px; }
+  #pauseTitleBtn { margin-top:12px; }
+  @media (max-height:430px){
+    .overlay { padding:10px; }
+    h1 { font-size:23px; margin-bottom:6px; }
+    #titleOv h1 { font-size:25px; }
+    #titleShapes { font-size:19px; margin:-2px 0 6px; }
+    .sub { font-size:12.5px; line-height:1.55; margin-bottom:10px; }
+    .btn { padding:10px 30px !important; font-size:16px !important; }
+    #pauseOv .btn { width:200px; }
+    #resultStats { font-size:14.5px; line-height:1.55; padding:10px 24px; margin-bottom:10px; }
+    #resultStats b { font-size:19px; }
+  }
   #clearOv { animation: fadeSlide .5s ease-out; }
   @keyframes fadeSlide { from { opacity:0; } to { opacity:1; } }
   #resultStats b { color:#ffe066; font-size:22px; text-shadow:0 0 10px rgba(255,210,80,.85); }
@@ -74,12 +87,12 @@
     <button class="btn" id="startBtn">START</button>
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
-  <button id="pauseBtn" class="hidden">&#10073;&#10073;</button>
-  <button id="soundBtn">&#128266;</button>
+  <button id="pauseBtn" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></button>
+  <button id="soundBtn" class="corner"></button>
   <div class="overlay hidden" id="pauseOv">
     <h1>PAUSED</h1>
     <button class="btn" id="resumeBtn">RESUME</button>
-    <button class="btn" id="pauseTitleBtn" style="margin-top:12px;padding:10px 30px;font-size:15px;">TITLE</button>
+    <button class="btn" id="pauseTitleBtn">TITLE</button>
   </div>
   <div class="overlay hidden" id="rotateOv" style="z-index:9;">
     <h1>Rotate your phone</h1>
@@ -600,12 +613,14 @@ function startGame(){
   document.getElementById("resultOv").classList.add("hidden");
   document.getElementById("pauseBtn").classList.remove("hidden");
   state = "play";
+  syncSoundPos();
   playGoWhenReady(12); startBgmDelayed();
 }
 function endGame(){
   stopBgm(); sfx.finale();
   resultFxT = 0;
   state = "result"; firing = false;
+  syncSoundPos();
   document.getElementById("pauseBtn").classList.add("hidden");
   var prevBest = 0;
   try { prevBest = parseInt(localStorage.getItem("azukiFwBest") || "0", 10) || 0; } catch (e) {}
@@ -659,6 +674,7 @@ function drawBall(){
   ctx.restore();
   neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
   var gw = 104, gx = bp.x - gw / 2, gy2 = bp.y + r + 9;
+  gx = Math.max(12, Math.min(gx, W - 122));
   var gall = (ballTier + gf2) / 4;
   hudBox(gx - 6, gy2 - 5, gw + 12, 17, tcol);
   ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
@@ -1349,7 +1365,14 @@ window.addEventListener("pointerup", function(){ firing = false; });
 canvas.addEventListener("touchmove", function(e){ e.preventDefault(); }, { passive:false });
 document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
 document.getElementById("startBtn").addEventListener("click", function(){ initAudio(); startGame(); });
-function syncSoundBtn(){ var sb = document.getElementById("soundBtn"); if (sb) sb.innerHTML = muted ? "&#128263;" : "&#128266;"; }
+var SVG_SND_ON = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 5 6 9H3v6h3l5 4z\"/><path d=\"M15.5 8.5a5 5 0 0 1 0 7\"/><path d=\"M18.4 5.6a9 9 0 0 1 0 12.8\"/></svg>";
+var SVG_SND_OFF = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 5 6 9H3v6h3l5 4z\"/><line x1=\"16\" y1=\"9\" x2=\"22\" y2=\"15\"/><line x1=\"22\" y1=\"9\" x2=\"16\" y2=\"15\"/></svg>";
+function syncSoundBtn(){ var sb = document.getElementById("soundBtn"); if (sb) sb.innerHTML = muted ? SVG_SND_OFF : SVG_SND_ON; }
+function syncSoundPos(){
+  var sb = document.getElementById("soundBtn"); if (!sb) return;
+  var inGame = (state === "play" || state === "launch" || state === "grand" || state === "pause");
+  if (inGame) sb.classList.remove("corner"); else sb.classList.add("corner");
+}
 document.getElementById("soundBtn").addEventListener("click", function(ev){
   ev.stopPropagation();
   muted = !muted;
@@ -1357,11 +1380,13 @@ document.getElementById("soundBtn").addEventListener("click", function(ev){
   syncSoundBtn();
 });
 syncSoundBtn();
+syncSoundPos();
 document.getElementById("retryBtn").addEventListener("click", function(){ initAudio(); startGame(); });
 document.getElementById("titleBtn").addEventListener("click", function(){
   document.getElementById("resultOv").classList.add("hidden");
   document.getElementById("titleOv").classList.remove("hidden");
   state = "title";
+  syncSoundPos();
 });
 
 function pauseGame(){
@@ -1387,6 +1412,7 @@ document.getElementById("pauseTitleBtn").addEventListener("click", function(){
   document.getElementById("titleOv").classList.remove("hidden");
   stopBgm();
   state = "title";
+  syncSoundPos();
 });
 document.addEventListener("visibilitychange", function(){ if (document.hidden) pauseGame(); });
 
