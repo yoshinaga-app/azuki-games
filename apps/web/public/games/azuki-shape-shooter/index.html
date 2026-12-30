@@ -47,9 +47,8 @@
     background:linear-gradient(180deg, rgba(18,46,72,.9), rgba(8,16,38,.9)); color:#a5f3fc; border:2px solid #22d3ee; border-radius:10px;
     cursor:pointer;
     box-shadow:0 0 14px rgba(34,211,238,.55), inset 0 0 10px rgba(34,211,238,.35); }
-  #pauseBtn { right:calc(15.28% + 8px); z-index:5; }
-  #soundBtn { right:calc(21.95% + 16px); z-index:6; }
-  #soundBtn.corner { right:1.39%; }
+  #pauseBtn { right:calc(1.39% + 56px); z-index:5; }
+  #soundBtn { right:1.39%; z-index:6; }
   #pauseBtn svg, #soundBtn svg { width:62%; height:62%; display:block; }
   #pauseBtn:active, #soundBtn:active { transform:translateY(1px);
     box-shadow:0 0 6px rgba(34,211,238,.6), inset 0 0 16px rgba(34,211,238,.55); }
@@ -84,7 +83,7 @@
     <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
   <button id="pauseBtn" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></button>
-  <button id="soundBtn" class="corner"></button>
+  <button id="soundBtn"></button>
   <div class="overlay hidden" id="pauseOv">
     <h1>PAUSED</h1>
     <button class="btn" id="resumeBtn">RESUME</button>
@@ -312,7 +311,7 @@ var grandFrom = { x: 0, y: 0 }, grandCatch = { x: 0, y: 0 };
 var grandDropT = 0.6, grandHoldT = 0.18, grandRiseT = 0.75, grandStillT = 0.4, grandCrackT = 1.95;
 var grandCaught = false, grandRose = false;
 var azukiPoseY = 0;
-var BALL_THRESH = [0, 100, 400, 1400];
+var BALL_THRESH = [0, 100, 400, 900];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [7, 12, 17, 24];
@@ -649,7 +648,7 @@ function drawBall(){
     var th0 = BALL_THRESH[ballTier], th1 = BALL_THRESH[ballTier + 1];
     gf2 = Math.max(0, Math.min(1, (ballGauge - th0) / (th1 - th0)));
   } else gf2 = 1;
-  var gall = (ballTier + gf2) / 4;
+  var gall = ballTier >= 3 ? 1 : (ballTier + gf2) / 3;
   hudBox(190, 10, 168, 48, tcol);
   var pulse = 1 + ballPulse * 0.30 + (state === "launch" ? 0.045 * Math.sin(elapsed * 6) : 0);
   var r = bp.r * pulse;
@@ -710,8 +709,8 @@ function drawBall(){
   }
   ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, 47, gw, 7);
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1;
-  for (var tk = 1; tk <= 3; tk++){
-    var tx = gx + gw * tk / 4;
+  for (var tk = 1; tk <= 2; tk++){
+    var tx = gx + gw * tk / 3;
     ctx.beginPath(); ctx.moveTo(tx, 45); ctx.lineTo(tx, 56); ctx.stroke();
   }
 }
@@ -736,13 +735,31 @@ function drawGrandShell(){
   if (grandT < 0 || grandCracked) return;
   var p = grandBallPos();
   var tc = BALL_TIER_COLORS[grandTier];
+  var r = p.r;
   ctx.save();
   ctx.translate(p.x, p.y);
   if (p.squash) ctx.scale(1 + p.squash * 0.6, 1 - p.squash);
-  ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.284);
-  ctx.fillStyle = "#0a0f2c"; ctx.shadowColor = tc; ctx.shadowBlur = 16; ctx.fill();
-  ctx.strokeStyle = tc; ctx.lineWidth = 2.2; ctx.stroke();
-  ctx.shadowBlur = 0; ctx.restore();
+  var gg2 = ctx.createRadialGradient(0, 0, Math.max(2, r * 0.3), 0, 0, r * 2.0);
+  gg2.addColorStop(0, tc); gg2.addColorStop(1, "rgba(7,11,36,0)");
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = gg2;
+  ctx.beginPath(); ctx.arc(0, 0, r * 2.0, 0, 6.284); ctx.fill();
+  ctx.globalAlpha = 1;
+  var cg2 = ctx.createRadialGradient(-r * 0.35, -r * 0.4, Math.max(2, r * 0.15), 0, 0, r);
+  cg2.addColorStop(0, "#ffffff"); cg2.addColorStop(0.45, tc); cg2.addColorStop(1, tc);
+  ctx.fillStyle = cg2; ctx.shadowColor = tc; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.284); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, 0, r - 0.8, 0, 6.284); ctx.stroke();
+  ctx.strokeStyle = "#d8cfc0"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, -r + 1);
+  ctx.quadraticCurveTo(r * 0.08, -r - r * 0.30, r * 0.36, -r - r * 0.32); ctx.stroke();
+  var fsr2 = 2 + 1.1 * Math.abs(Math.sin(elapsed * 21));
+  ctx.fillStyle = "#ffe066"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(r * 0.36, -r - r * 0.32, fsr2, 0, 6.284); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.restore();
 }
 function grandBurst(stage, x, y, s){
   var st = STAGES[stage];
@@ -761,6 +778,7 @@ function enterLaunch(){
   targets = []; shells = [];
   grandTier = ballTier;
   stopBgm();
+  syncSoundPos();
   document.getElementById("pauseBtn").classList.add("hidden");
 }
 function launchGrand(){
@@ -799,7 +817,7 @@ function updateGrand(dt){
     sp.t += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 55 * dt;
     if (sp.t >= sp.life) sparks.splice(i, 1);
   }
-  azukiX += (cannonX - azukiX) * Math.min(1, dt * 4);
+  azukiX += ((state === "grand" ? cannonX : cannonX - 52) - azukiX) * Math.min(1, dt * 4);
   if (state === "grand" && grandT >= grandDropT && grandT < grandDropT + grandHoldT){
     azukiPoseY = 4 * Math.min(1, (grandT - grandDropT) / (grandHoldT * 0.6));
   } else if (state === "grand" && grandT >= grandDropT + grandHoldT){
@@ -1347,14 +1365,14 @@ function draw(){
     ctx.textAlign = "left";
     /* time box */
     var tcol = timeLeft <= 5 ? "#ff5f7a" : "#ff6b9d";
-    hudBox(W - 110, 10, 100, 48, tcol);
+    hudBox(W - 222, 10, 100, 48, tcol);
     ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
     ctx.fillStyle = timeLeft <= 5 ? "#ff9db1" : "#ff9ecf";
     ctx.shadowColor = tcol; ctx.shadowBlur = 7;
-    ctx.fillText("T I M E", W - 60, 27);
+    ctx.fillText("T I M E", W - 172, 27);
     ctx.shadowBlur = 0;
     var tp = timeLeft <= 5 ? 1 + 0.3 * Math.max(0, ((timeLeft % 1) - 0.72) / 0.28) : 1;
-    neonText(Math.ceil(timeLeft) + "", W - 60, 51, "bold " + Math.round(22 * tp) + "px sans-serif", tcol);
+    neonText(Math.ceil(timeLeft) + "", W - 172, 51, "bold " + Math.round(22 * tp) + "px sans-serif", tcol);
     ctx.textAlign = "left";
     /* mission box */
   }
@@ -1408,6 +1426,7 @@ function loop(ts){
     elapsed += dt;
     if (state === "result"){
       resultFxT += dt;
+      azukiX += ((cannonX - 52) - azukiX) * Math.min(1, dt * 4);
       if (resultFxT >= 0.9){ resultFxT = 0; celebrationBurst(true); }
     }
     updateFx(dt);
@@ -1450,8 +1469,8 @@ var SVG_SND_OFF = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColo
 function syncSoundBtn(){ var sb = document.getElementById("soundBtn"); if (sb) sb.innerHTML = muted ? SVG_SND_OFF : SVG_SND_ON; }
 function syncSoundPos(){
   var sb = document.getElementById("soundBtn"); if (!sb) return;
-  var inGame = (state === "play" || state === "launch" || state === "grand" || state === "pause");
-  if (inGame) sb.classList.remove("corner"); else sb.classList.add("corner");
+  if (state === "launch" || state === "grand") sb.classList.add("hidden");
+  else sb.classList.remove("hidden");
 }
 document.getElementById("soundBtn").addEventListener("click", function(ev){
   ev.stopPropagation();
