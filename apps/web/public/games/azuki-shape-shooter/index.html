@@ -1030,62 +1030,87 @@ function drawTarget(t){
 function drawAzuki(){
   var gy = H - 6 + recoil;
   var s = 1 + (padLv - 1) * 0.09;
-  /* ---- launch pad (does not tilt) ---- */
+  /* ---- launch tube (vertical neon tube, from the reference image) ---- */
   ctx.save();
   ctx.translate(cannonX, gy); ctx.scale(s, s);
-  ctx.fillStyle = "#5d3a1e";
+  ctx.strokeStyle = "#35e0ff"; ctx.fillStyle = "rgba(18,52,84,.38)";
+  ctx.shadowColor = "#35e0ff"; ctx.shadowBlur = 11; ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.lineTo(24, -10); ctx.lineTo(-24, -10); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#7c4a21"; ctx.fillRect(-24, -13, 48, 4);
-  if (padLv >= 2){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-24, -8.4, 48, 2.2); }
-  if (padLv >= 4){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-24, -4.6, 48, 2.2); }
-  if (padLv >= 3){
-    ctx.fillStyle = "#7c4a21";
-    ctx.fillRect(-17, -26, 6, 13); ctx.fillRect(11, -26, 6, 13);
-    ctx.fillStyle = "#3d2412";
-    ctx.fillRect(-17, -28, 6, 3); ctx.fillRect(11, -28, 6, 3);
+  if (ctx.roundRect) ctx.roundRect(-20, -5, 40, 5, 2); else ctx.rect(-20, -5, 40, 5);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-8, -40, 16, 35, 3); else ctx.rect(-8, -40, 16, 35);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, -40, 8, 2.6, 0, 0, 6.284); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(140,240,255,.75)"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(-3.4, -36); ctx.lineTo(-3.4, -10); ctx.stroke();
+  if (padLv >= 2){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-8, -14, 16, 2.4); }
+  if (padLv >= 3){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-8, -24, 16, 2.4); }
+  if (padLv >= 4){
+    ctx.strokeStyle = "#35e0ff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(-15, 0); ctx.moveTo(8, -5); ctx.lineTo(15, 0); ctx.stroke();
   }
-  ctx.fillStyle = "#7c4a21"; ctx.fillRect(-9, -38, 18, 27);
-  ctx.fillStyle = "#96622f"; ctx.fillRect(-9, -38, 6, 27);
-  ctx.fillStyle = "#3d2412"; ctx.fillRect(-9, -38, 18, 4);
   if (padLv >= 5){
-    ctx.fillStyle = "#ff6b9d"; ctx.beginPath(); ctx.arc(-13, -34, 4.6, 0, 6.284); ctx.fill();
-    ctx.fillStyle = "#ffcf56"; ctx.beginPath(); ctx.arc(13, -34, 4.6, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "#ff6b9d"; ctx.beginPath(); ctx.arc(-13, -34, 3.4, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "#ffcf56"; ctx.beginPath(); ctx.arc(13, -34, 3.4, 0, 6.284); ctx.fill();
   }
   ctx.restore();
-  /* ---- Azuki (side-view long dog, follows 52px left of the pad) ---- */
+  /* ---- Azuki (long-haired chocolate dapple, follows 52px left of the tube) ---- */
   var dir = cannonX - 52 >= azukiX ? 1 : -1;
   var bounce = firing ? Math.abs(Math.sin(elapsed * 13)) * 2.2 : 0;
   if (azukiJoy > 0) bounce += Math.abs(Math.sin((1.2 - azukiJoy) * 12)) * 6.5;
   var x = azukiX, base = gy - bounce;
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,.30)";
-  ctx.beginPath(); ctx.ellipse(x, gy + 1.6, 20, 3.4, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, gy + 1.6, 21, 3.4, 0, 0, 6.284); ctx.fill();
   ctx.translate(x, base); ctx.scale(dir, 1);
-  /* tail */
-  ctx.strokeStyle = "#b57e46"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  var wag = Math.sin(elapsed * 6) * 2.4;
+  /* fluffy tail */
+  ctx.strokeStyle = "#8a5a2b"; ctx.lineCap = "round"; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(-17, -13);
-  ctx.quadraticCurveTo(-24, -18 + Math.sin(elapsed * 6) * 3, -26, -12 + Math.sin(elapsed * 6) * 3); ctx.stroke();
-  /* legs */
-  ctx.fillStyle = "#96622f";
-  ctx.fillRect(-13, -5, 5, 5); ctx.fillRect(7, -5, 5, 5);
+  ctx.quadraticCurveTo(-25, -19 + wag, -27, -13 + wag); ctx.stroke();
+  ctx.strokeStyle = "#c99a5e"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-18, -13.6);
+  ctx.quadraticCurveTo(-25, -18.6 + wag, -26.4, -13.4 + wag); ctx.stroke();
+  /* legs + tan paws */
+  ctx.fillStyle = "#8a5a2b";
+  ctx.fillRect(-13, -6, 5, 6); ctx.fillRect(8, -6, 5, 6);
+  ctx.fillStyle = "#c99a5e";
+  ctx.beginPath(); ctx.ellipse(-10.6, -0.6, 3.4, 1.5, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(10.4, -0.6, 3.4, 1.5, 0, 0, 6.284); ctx.fill();
   /* body */
-  ctx.fillStyle = "#b57e46";
-  ctx.beginPath(); ctx.ellipse(0, -11, 19, 8.5, 0, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#9c6b34";
+  ctx.beginPath(); ctx.ellipse(0, -12, 20, 9, 0, 0, 6.284); ctx.fill();
+  /* dapple patches */
+  ctx.fillStyle = "#caa26e";
+  ctx.beginPath(); ctx.ellipse(-9, -14.5, 6, 3.4, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(4, -8.8, 5, 2.8, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(12, -15.5, 3.8, 2.4, 0, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#7c4f24";
+  ctx.beginPath(); ctx.ellipse(-15, -9.5, 4, 2.4, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(8, -13, 3.4, 2.2, 0, 0, 6.284); ctx.fill();
+  /* chest fluff */
+  ctx.fillStyle = "#b98a52";
+  ctx.beginPath(); ctx.ellipse(15, -10, 5, 6, 0, 0, 6.284); ctx.fill();
   /* head */
-  ctx.beginPath(); ctx.arc(17, -19, 8.6, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#9c6b34";
+  ctx.beginPath(); ctx.ellipse(17, -20, 9, 8, 0, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#caa26e";
+  ctx.beginPath(); ctx.ellipse(13.5, -24.5, 4, 2.6, 0, 0, 6.284); ctx.fill();
   /* muzzle + nose */
-  ctx.beginPath(); ctx.ellipse(24.6, -17.4, 4.4, 3.4, 0, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(24.8, -17.6, 4.6, 3.4, 0, 0, 6.284); ctx.fill();
   ctx.fillStyle = "#33231c";
-  ctx.beginPath(); ctx.arc(28.2, -18.4, 1.7, 0, 6.284); ctx.fill();
-  /* eye */
-  ctx.beginPath(); ctx.arc(19.4, -21.2, 1.6, 0, 6.284); ctx.fill();
+  ctx.beginPath(); ctx.arc(28.4, -18.6, 1.7, 0, 6.284); ctx.fill();
+  /* eye + tan eyebrow */
+  ctx.beginPath(); ctx.arc(19.6, -21.4, 1.6, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#d9b47c";
+  ctx.beginPath(); ctx.arc(19.8, -24.8, 1.4, 0, 0, 6.284); ctx.fill();
   /* long ear */
-  ctx.fillStyle = "#7c4a21";
-  ctx.beginPath(); ctx.ellipse(13.4, -15.6, 4.2, 8.6, 0.35, 0, 6.284); ctx.fill();
-  /* cheek */
-  ctx.fillStyle = "rgba(255,150,150,0.5)";
-  ctx.beginPath(); ctx.arc(21.6, -15.8, 2.4, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#6f4520";
+  ctx.beginPath(); ctx.ellipse(12.8, -14.6, 4.4, 8.8, 0.18, 0, 6.284); ctx.fill();
+  ctx.fillStyle = "#8a5a2b";
+  ctx.beginPath(); ctx.ellipse(12.8, -14.2, 2.5, 6.2, 0.18, 0, 6.284); ctx.fill();
   ctx.restore();
 }
 function hudBox(x, y, w, h, color){
