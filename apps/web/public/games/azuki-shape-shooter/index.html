@@ -1110,7 +1110,7 @@ function draw(){
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra) * b.len * be, b.y + Math.sin(ra) * b.len * be); ctx.stroke();
       }
-    } else {
+    } else if (b.stage < 0) {
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
       ctx.lineWidth = 1.4;
@@ -1124,7 +1124,7 @@ function draw(){
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra2) * b.len * be, b.y + Math.sin(ra2) * b.len * be); ctx.stroke();
       }
-    } else {
+    } else if (b.stage < 0) {
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
     }
