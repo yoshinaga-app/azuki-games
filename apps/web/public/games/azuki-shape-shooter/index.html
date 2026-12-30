@@ -1110,11 +1110,16 @@ function draw(){
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra) * b.len * be, b.y + Math.sin(ra) * b.len * be); ctx.stroke();
       }
-    } else if (b.stage < 0) {
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * 0.66 * be), 0, 6.284); ctx.stroke();
+    } else {
+      if (b.stage === 4){
+        ctx.lineWidth = 3; shapePath(b.x, b.y, Math.max(0.1, b.maxR * be), 4); ctx.stroke();
+        ctx.lineWidth = 1.4; shapePath(b.x, b.y, Math.max(0.1, b.maxR * 0.66 * be), 4); ctx.stroke();
+      } else {
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * 0.66 * be), 0, 6.284); ctx.stroke();
+      }
     }
     /* neon core line */
     ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,255,255,0.95)";
@@ -1124,9 +1129,10 @@ function draw(){
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra2) * b.len * be, b.y + Math.sin(ra2) * b.len * be); ctx.stroke();
       }
-    } else if (b.stage < 0) {
+    } else {
       ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke();
+      if (b.stage === 4){ shapePath(b.x, b.y, Math.max(0.1, b.maxR * be), 4); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0.1, b.maxR * be), 0, 6.284); ctx.stroke(); }
     }
     if (b.t < 0.14){
       ctx.globalAlpha = 1 - b.t / 0.14;
