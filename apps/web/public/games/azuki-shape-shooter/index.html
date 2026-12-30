@@ -46,9 +46,9 @@
   <div id="chain-pop"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
-    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Clear quick missions — burst shapes, build combos, pop stars!<br>Clear all 6 and the FINALE fills the sky. Ready shapes fade in 5 seconds!</p>
+    <p class="sub">Hold to launch fireworks at your aim!<br>Shapes fade in — when the outline turns solid, they're ready.<br>Ignite one and it bursts <b style="color:#ffe066">in its own shape</b>:<br>circle bursts round, triangle in 3 ways, square in 4, pentagon in 5, star everywhere!<br>Chain bursts to grow the <b style="color:#ffe066">big ball</b> beside Azuki — size 3, 5, 10, GIANT!<br>At 60 seconds the sky goes quiet… tap to launch it and finish with your own grand firework! Ready shapes fade in 5 seconds!</p>
     <button class="btn" id="startBtn">START</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · Mission rally + finale · Neon night sky</p>
+    <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
   <button id="pauseBtn" class="hidden">&#10073;&#10073;</button>
   <div class="overlay hidden" id="pauseOv">
@@ -264,13 +264,21 @@ var celebrateT = 0, celebBursts = 0, celebNext = 0, finaleScore = 0;
 var reactionShapes = [false, false, false, false, false];
 var reactionRoots = {}, shellSeq = 0, lastBurstT = -9, reactionRoot = 0;
 var trickleT = 0, resultFxT = 0;
+var runT = 0, shapesUp = false, finaleOn = false;
+var ballGauge = 0, ballTier = 0, ballPulse = 0;
+var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
+var BALL_THRESH = [0, 100, 300, 600];
+var BALL_NAMES = ["3", "5", "10", "GIANT"];
+var BALL_R = [11, 16, 23, 32];
+function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
+function ballPos(){ var r = BALL_R[ballTier]; return { x: Math.min(W - r - 10, cannonX + 96 + r * 0.3), y: H - 36 - r * 0.75, r: r }; }
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
 var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
 var BURST_R = [50];
 
 var state = "title";
-var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [];
+var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [], orbs = [];
 var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99, spawnFillT = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
 var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
@@ -289,7 +297,8 @@ var cannonX = 360, azukiX = 308;
 function rand(a, b){ return a + Math.random() * (b - a); }
 function pickStage(){
   var v = Math.random() * 100;
-  for (var i = 0; i < 5; i++) if (v < WEIGHTS[i]) return i;
+  var lim = shapesUp ? 5 : 3;
+  for (var i = 0; i < lim; i++) if (v < WEIGHTS[i]) return i;
   return 0;
 }
 function spawnTarget(initial){
@@ -520,19 +529,23 @@ function missionProgress(stage, chain){
   }
 }
 function startGame(){
-  targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = [];
+  targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = []; orbs = [];
   score = 0; timeLeft = GAME_T; elapsed = 0; lastTickSec = 99;
   padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
   cannonX = W/2; azukiX = W/2 - 52; firing = false; fireT = 0;
   spawnFillT = 0;
-  runPhase = "mission"; missionIdx = 0; missionsCleared = 0;
+  runPhase = "run"; missionIdx = 0; missionsCleared = 0;
   mission = null; missionWait = 0; lastMissionKind = ""; azukiJoy = 0;
   MAX_TARGETS = 15; fadeScale = 1; lifeScale = 1; SHELL_INTERVAL[0] = 0.20;
-  timeLeft = MISSION_TIME;
-  buildDeck();
+  runT = 0; shapesUp = false; finaleOn = false;
+  ballGauge = 0; ballTier = 0; ballPulse = 0;
+  grandT = -1; grandTier = 0; grandQueue = []; grandEndT = 0; finaleScore = 0;
+  for (var i = 0; i < 10; i++){ var t0 = spawnTarget(false); t0.tIn = rand(0, t0.fadeDur * 0.85); }
   document.getElementById("titleOv").classList.add("hidden");
   document.getElementById("resultOv").classList.add("hidden");
-  enterBrief();
+  document.getElementById("pauseBtn").classList.remove("hidden");
+  state = "play";
+  showBigPop("GO!");
   playGoWhenReady(12); startBgmDelayed();
 }
 function endGame(){
@@ -544,14 +557,120 @@ function endGame(){
   document.getElementById("resultStats").innerHTML =
     "Score <b>" + score.toLocaleString("en-US") + "</b><br>" +
     "Max combo <b>" + maxChain + "</b><br>" +
-    "Missions cleared <b>" + missionsCleared + " / " + MISSION_COUNT + "</b><br>" +
-    "Finale <b>+" + finaleScore.toLocaleString("en-US") + "</b><br>" +
     "Shapes burst <b>" + burstCount + "</b><br>" +
+    "Final firework <b>SIZE " + BALL_NAMES[grandTier] + "</b><br>" +
     "Direct hit rate <b>" + acc + "%</b>";
   document.getElementById("resultOv").classList.remove("hidden");
 }
 function addPopup(x, y, text, color, size){
   popups.push({ x: x, y: y, text: text, color: color, size: size || 15, t: 0, life: 0.9 });
+}
+function spawnOrbs(x, y){
+  for (var i = 0; i < 3; i++) orbs.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), t: 0, dur: rand(0.35, 0.55) });
+}
+function drawBall(){
+  var bp = ballPos();
+  var pulse = 1 + ballPulse * 0.18 + (state === "launch" ? 0.045 * Math.sin(elapsed * 6) : 0);
+  var r = bp.r * pulse;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284);
+  var bg2 = ctx.createRadialGradient(bp.x - r * 0.35, bp.y - r * 0.4, Math.max(1, r * 0.15), bp.x, bp.y, r);
+  bg2.addColorStop(0, "#8a5a34"); bg2.addColorStop(1, "#54341a");
+  ctx.fillStyle = bg2; ctx.shadowColor = "#ffb35c"; ctx.shadowBlur = 10 + ballPulse * 18; ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.clip();
+  ctx.strokeStyle = "rgba(28,16,6,0.5)"; ctx.lineWidth = 2;
+  for (var li = -2; li <= 2; li++){
+    ctx.beginPath(); ctx.moveTo(bp.x - r + li * r * 0.55, bp.y - r); ctx.lineTo(bp.x + li * r * 0.55, bp.y + r); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bp.x + r + li * r * 0.55, bp.y - r); ctx.lineTo(bp.x + li * r * 0.55, bp.y + r); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#3d2412"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(bp.x, bp.y - r); ctx.quadraticCurveTo(bp.x + 4, bp.y - r - 7, bp.x + 9, bp.y - r - 6); ctx.stroke();
+  if (state === "launch"){
+    ctx.fillStyle = "#ffe066"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(bp.x + 10, bp.y - r - 7, 2.4 + Math.random() * 1.6, 0, 6.284); ctx.fill(); ctx.shadowBlur = 0;
+  }
+  neonText("SIZE " + BALL_NAMES[ballTier], bp.x, bp.y + r + 15, "bold 11px sans-serif", "#ffd166");
+}
+function drawGrandShell(){
+  if (grandT < 0) return;
+  var r0 = BALL_R[grandTier];
+  var sx = grandBallX, sy = H - 36 - r0 * 0.75;
+  var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
+  var x = sx + (W / 2 - sx) * e, y = sy + (148 - sy) * e;
+  var r = Math.max(3, r0 * (1 - k * 0.35));
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.284);
+  ctx.fillStyle = "#7c4a21"; ctx.shadowColor = "#ffb35c"; ctx.shadowBlur = 16; ctx.fill();
+  ctx.shadowBlur = 0; ctx.restore();
+}
+function grandBurst(stage, x, y, s){
+  var st = STAGES[stage];
+  booms.push({ x: x, y: y, stage: stage, color: st.color, t: 0, life: 1.3, maxR: (st.maxR || 0) * s, len: (st.len || 0) * s });
+  sfx.burst(4, stage);
+  var i, a;
+  function gs(ang, sp, lf, sz){ sparks.push({ x: x, y: y, vx: Math.cos(ang) * sp * s, vy: Math.sin(ang) * sp * s, t: 0, life: lf, color: st.color, size: sz, chain: 0, root: 0, noIgnite: true }); }
+  if (stage === 0){ for (i = 0; i < 40; i++) gs(i / 40 * 6.283, 150, 1.0, 3.2); }
+  else if (stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI / 2 + k * 2.094; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 280 - i * 14, 0.9, 3.2); } }
+  else if (stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI / 4 + k2 * Math.PI / 2; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 300 - i * 15, 0.9, 3.2); } }
+  else if (stage === 3){ for (var k3 = 0; k3 < 5; k3++){ a = -Math.PI / 2 + k3 * 1.257; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 320 - i * 16, 0.95, 3.2); } }
+  else { for (i = 0; i < 60; i++) gs(i / 60 * 6.283, 250, 1.15, 3.6); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI / 2 + k4 * 0.628; for (i = 0; i < 7; i++) gs(a, 320 - i * 3, 1.0, 3.2); } }
+}
+function enterLaunch(){
+  state = "launch"; firing = false;
+  targets = []; shells = [];
+  grandTier = ballTier;
+  stopBgm();
+  document.getElementById("pauseBtn").classList.add("hidden");
+  showBigPop("TAP TO LAUNCH!");
+}
+function launchGrand(){
+  if (state !== "launch") return;
+  state = "grand"; grandT = 0; grandEndT = 0;
+  grandBallX = ballPos().x;
+  grandQueue = [];
+  var cx = W / 2, cy = 148, i;
+  if (grandTier === 0){
+    grandQueue.push({ at: 0.9, stage: 0, x: cx, y: cy, s: 1.15 });
+  } else if (grandTier === 1){
+    for (i = 0; i < 3; i++) grandQueue.push({ at: 0.9 + i * 0.24, stage: i, x: cx, y: cy, s: 1.3 });
+  } else if (grandTier === 2){
+    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.22, stage: i, x: cx + (i % 2 ? 60 : -60), y: cy + (i < 2 ? -18 : 22), s: 1.5 });
+  } else {
+    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.2, stage: i, x: cx + (i % 2 ? 150 : -150), y: 120 + (i < 2 ? 0 : 70), s: 1.45 });
+    grandQueue.push({ at: 1.85, stage: 4, x: cx, y: 150, s: 1.9 });
+  }
+  sfx.launch();
+  tone(180, 0.8, "sine", 0.10, 0, 720);
+  azukiJoy = 2.0;
+}
+function updateGrand(dt){
+  if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+  if (azukiJoy > 0) azukiJoy = Math.max(0, azukiJoy - dt * 0.5);
+  for (var i = sparks.length - 1; i >= 0; i--){ var sp = sparks[i];
+    sp.t += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 55 * dt;
+    if (sp.t >= sp.life) sparks.splice(i, 1);
+  }
+  if (state !== "grand") return;
+  grandT += dt;
+  if (grandT < 0.85 && Math.random() < 0.7){
+    var r0 = BALL_R[grandTier];
+    var sx = grandBallX, sy = H - 36 - r0 * 0.75;
+    var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
+    particles.push({ x: sx + (W / 2 - sx) * e + rand(-3, 3), y: sy + (148 - sy) * e + 9, vx: rand(-8, 8), vy: rand(16, 34), t: 0, life: 0.32, color: "#ffe9a8", size: 2, ember: false });
+  }
+  for (var q = grandQueue.length - 1; q >= 0; q--){
+    if (grandT >= grandQueue[q].at){
+      var it = grandQueue[q]; grandQueue.splice(q, 1);
+      grandBurst(it.stage, it.x, it.y, it.s);
+      if (grandTier >= 3) shakeT = Math.max(shakeT, 0.22);
+    }
+  }
+  if (grandQueue.length === 0 && grandT > 1.0){
+    grandEndT += dt;
+    if (grandEndT > 1.7) endGame();
+  }
 }
 function ignite(t, chain, root){
   if (t.dead || t.phase !== "ready" || t.igniteT >= 0) return;
@@ -572,6 +691,14 @@ function burstTarget(t){
   var pts = Math.round(st.score * 0.2 * Math.pow(Math.min(combo, 20), 1.35) / 10) * 10;
   score += pts;
   if (combo > maxChain) maxChain = combo;
+  ballGauge += Math.min(4, Math.max(1, t.chain || 1));
+  spawnOrbs(t.x, t.y);
+  var nt2 = ballTierFor(ballGauge);
+  if (nt2 > ballTier){
+    ballTier = nt2; ballPulse = 1;
+    addPopup(ballPos().x, H - 112, "BALL SIZE " + BALL_NAMES[ballTier] + "!", "#ffd166", 19);
+    sfx.lvup();
+  }
   if (combo >= 3) showChainPop(combo);
   missionProgress(t.stage, t.chain);
   var fs = runPhase === "finale" ? 1.25 : 1;
@@ -641,19 +768,24 @@ function update(dt){
   }
   elapsed += dt;
   if (azukiJoy > 0) azukiJoy -= dt;
-  if (runPhase === "mission"){
-    if (mission){
-      missionT -= dt;
-      timeLeft = Math.max(0, missionT);
-      if (missionT <= 0) failMission();
-    }
-  } else {
-    finaleT -= dt;
-    timeLeft = Math.max(0, finaleT);
-    var cs = Math.ceil(timeLeft);
-    if (timeLeft <= 5.05 && cs >= 1 && cs !== lastTickSec){ lastTickSec = cs; sfx.tick(); }
-    if (finaleT <= 0){ endGame(); return; }
+  runT += dt;
+  timeLeft = Math.max(0, GAME_T - runT);
+  if (!shapesUp && runT >= 20){
+    shapesUp = true;
+    showBigPop("SHAPE UP!");
+    sfx.lvup();
+    azukiJoy = Math.max(azukiJoy, 0.9);
+    addPopup(W / 2, 122, "PENTAGONS + STARS UNLOCKED!", "#95d5b2", 20);
   }
+  if (!finaleOn && runT >= 45){
+    finaleOn = true; runPhase = "finale";
+    MAX_TARGETS = 22; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
+    showBigPop("FINALE!");
+    sfx.lvup();
+  }
+  var cs = Math.ceil(timeLeft);
+  if (timeLeft <= 5.05 && timeLeft > 0 && cs >= 1 && cs !== lastTickSec){ lastTickSec = cs; sfx.tick(); }
+  if (runT >= GAME_T){ enterLaunch(); return; }
   cannonX += (aim.x - cannonX) * Math.min(1, dt * 14);
   azukiX += ((cannonX - 52) - azukiX) * Math.min(1, dt * 3.2);
   recoil = Math.max(0, recoil - dt * 26);
@@ -716,6 +848,8 @@ function update(dt){
   updateFx(dt);
 }
 function updateFx(dt){
+  if (ballPulse > 0) ballPulse = Math.max(0, ballPulse - dt * 2.2);
+  for (var oi2 = orbs.length - 1; oi2 >= 0; oi2--){ var ob = orbs[oi2]; ob.t += dt; if (ob.t >= ob.dur){ orbs.splice(oi2, 1); ballPulse = Math.min(1, ballPulse + 0.3); } }
   for (var i = particles.length - 1; i >= 0; i--){ var p = particles[i];
     p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.ember) p.vy += 42 * dt;
     if (p.t >= p.life) particles.splice(i, 1);
@@ -974,6 +1108,17 @@ function draw(){
     ctx.shadowBlur = 0;
   }
   ctx.globalAlpha = 1;
+  if (state === "play" || state === "launch") drawBall();
+  if (state === "grand") drawGrandShell();
+  for (i = 0; i < orbs.length; i++){ var ob2 = orbs[i], bpp = ballPos(), kk = Math.min(1, ob2.t / ob2.dur), ee = kk * kk * (3 - 2 * kk);
+    var ox2 = ob2.x + (bpp.x - ob2.x) * ee, oy2 = ob2.y + (bpp.y - ob2.y) * ee - Math.sin(kk * 3.1416) * 26;
+    ctx.globalAlpha = 1 - kk * 0.35; ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 9;
+    ctx.beginPath(); ctx.arc(ox2, oy2, Math.max(1.2, 3 - kk * 1.6), 0, 6.284); ctx.fill(); ctx.shadowBlur = 0; }
+  ctx.globalAlpha = 1;
+  if (state === "launch"){
+    var tpl = 1 + 0.1 * Math.sin(elapsed * 7);
+    neonText("TAP TO LAUNCH!", W / 2, 116, "bold " + Math.round(30 * tpl) + "px sans-serif", "#ffe066");
+  }
   if (state === "play"){
     ctx.textAlign = "left";
     /* score box */
@@ -997,18 +1142,9 @@ function draw(){
     ctx.textAlign = "left";
     /* mission box */
     var mtext;
-    if (runPhase === "finale") mtext = "FINALE   +" + finaleScore.toLocaleString("en-US");
-    else if (!mission) mtext = "MISSION " + Math.min(missionIdx + 1, MISSION_COUNT) + " / " + MISSION_COUNT;
-    else {
-      var pt = "";
-      if (mission.kind === "oneshot") pt = "弾 " + mission.shotsLeft;
-      else if (mission.kind === "allshapes") pt = "形 " + mission.best + " / 5";
-      else if (mission.kind === "fewshots") pt = mission.prog + " / " + mission.goal + " · 弾 " + mission.shotsLeft;
-      else if (mission.kind === "streak") pt = "丸 連続 " + mission.prog + " / " + mission.goal;
-      else if (mission.kind === "stars") pt = "星 " + mission.prog + " / " + mission.goal;
-      else pt = mission.prog + " / " + mission.goal;
-      mtext = "お題 " + (missionIdx + 1) + " / " + MISSION_COUNT + " · " + pt;
-    }
+    if (runPhase === "finale") mtext = "FINALE · BALL SIZE " + BALL_NAMES[ballTier] + " — LAST CHANCE!";
+    else if (!shapesUp) mtext = "BALL SIZE " + BALL_NAMES[ballTier] + " · GROW IT WITH CHAINS!";
+    else mtext = "BALL SIZE " + BALL_NAMES[ballTier] + " · ALL SHAPES UNLOCKED!";
     hudBox(W / 2 - 175, 62, 350, 32, "#ffd166");
     ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
     ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd166"; ctx.shadowBlur = 6;
@@ -1049,6 +1185,7 @@ function loop(ts){
   var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
   if (state === "play" || state === "celebrate"){ update(dt); settleReaction(); }
   else if (state === "pause"){ /* frozen */ }
+  else if (state === "launch" || state === "grand"){ elapsed += dt; updateFx(dt); updateGrand(dt); }
   else {
     elapsed += dt;
     if (state === "result"){
@@ -1076,6 +1213,7 @@ function toGame(e){
 }
 canvas.addEventListener("pointerdown", function(e){
   initAudio();
+  if (state === "launch"){ launchGrand(); return; }
   if (state !== "play") return;
   var p = toGame(e); aim.x = p.x; aim.y = p.y;
   firing = true; fireT = 0;
