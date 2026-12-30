@@ -37,10 +37,6 @@
   #chain-pop.show { animation:chainpop 0.9s ease-out; }
   @keyframes chainpop { 0% { opacity:0; transform:scale(.5); } 25% { opacity:1; transform:scale(1.15); }
     55% { transform:scale(1.0); } 75% { opacity:1; } 100% { opacity:0; transform:scale(1.0); } }
-  #combo-count { position:absolute; left:0; right:0; top:46px; text-align:center; z-index:4;
-    font-size:15px; font-weight:800; letter-spacing:.14em; color:#8ef2ff;
-    text-shadow:0 0 8px rgba(34,211,238,.85), 0 0 22px rgba(34,211,238,.4);
-    opacity:0; pointer-events:none; }
   #chain-pop.cutin { color:#ffe066; font-size:clamp(2rem, 8vw, 3.2rem);
     text-shadow:0 0 8px #ffd94d, 0 0 26px rgba(255,180,60,.95), 0 0 60px rgba(255,150,40,.75), 0 3px 0 rgba(120,60,0,.35);
     animation:cutin 1.15s ease-out; }
@@ -80,7 +76,6 @@
 <div id="wrap">
   <canvas id="game"></canvas>
   <div id="chain-pop"></div>
-  <div id="combo-count"></div>
   <div class="overlay" id="titleOv">
     <h1>AZUKI<br>SHAPE FIREWORKS</h1>
     <div id="titleShapes"><span style="color:#ff6b9d;">&#9675;</span><span style="color:#ffd166;">&#9651;</span><span style="color:#4cc9f0;">&#9633;</span><span style="color:#95d5b2;">&#11039;</span><span style="color:#ffcf56;">&#9733;</span></div>
@@ -311,15 +306,18 @@ var runT = 0, shapesUp = false, finaleOn = false;
 var ballGauge = 0, ballTier = 0, ballPulse = 0;
 var grandCracked = false;
 var unlockPopT = 0;
-var grandT = -1, grandTier = 0, grandQueue = [], grandBallX = 0, grandEndT = 0;
+var shapeUpT = 0;
+var grandT = -1, grandTier = 0, grandQueue = [], grandEndT = 0;
+var grandFrom = { x: 0, y: 0 }, grandCatch = { x: 0, y: 0 };
+var grandDropT = 0.6, grandHoldT = 0.18, grandRiseT = 0.75, grandCrackT = 1.55;
+var grandCaught = false, grandRose = false;
 var BALL_THRESH = [0, 100, 400, 1400];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [11, 16, 23, 32];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
-function ballPos(){ var r = BALL_R[ballTier]; return { x: 540, y: H - 46, r: r }; }
+function ballPos(){ var r = BALL_R[ballTier]; return { x: 272, y: 36, r: r }; }
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
-var XP_THRESH = [50, 140, 280, 480];
 var SHELL_INTERVAL = [0.20];
 var BURST_R = [50];
 
@@ -327,9 +325,9 @@ var state = "title";
 var targets = [], shells = [], sparks = [], particles = [], popups = [], flashes = [], booms = [], orbs = [];
 var score = 0, timeLeft = GAME_T, elapsed = 0, lastTickSec = 99, spawnFillT = 0;
 var firing = false, aim = { x: W/2, y: 180 }, fireT = 0, recoil = 0;
-var padLv = 1, xp = 0, burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
+var burstCount = 0, maxChain = 0, shellsFired = 0, directHits = 0, misses = 0, shakeT = 0;
 var reactionCount = 0, reactionX = 0, reactionY = 0;
-var cutinNext = 50, comboShown = -1;
+var cutinNext = 50;
 var lastTs = 0, starsBg = [];
 for (var sb = 0; sb < 70; sb++) starsBg.push({ x: Math.random()*W, y: Math.random()*300, s: Math.random()*1.6+0.5, p: Math.random()*6.28 });
 
@@ -600,7 +598,7 @@ function missionProgress(stage, chain){
 function startGame(){
   targets = []; shells = []; sparks = []; particles = []; popups = []; flashes = []; booms = []; orbs = [];
   score = 0; timeLeft = GAME_T; elapsed = 0; lastTickSec = 99;
-  padLv = 1; xp = 0; burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
+  burstCount = 0; maxChain = 0; shellsFired = 0; directHits = 0; misses = 0; reactionCount = 0;
   cannonX = W/2; azukiX = W/2 - 52; firing = false; fireT = 0;
   spawnFillT = 0;
   runPhase = "run"; missionIdx = 0; missionsCleared = 0;
@@ -673,37 +671,57 @@ function drawBall(){
   ctx.beginPath(); ctx.arc(bp.x, bp.y, r, 0, 6.284); ctx.stroke();
   ctx.shadowBlur = 0;
   ctx.restore();
-  neonText(BALL_NAMES[ballTier], bp.x, bp.y - r - 11, "bold 12px sans-serif", tcol);
-  var gw = 104, gx = 598, gy2 = H - 26;
+  var gw = 104, gx = 330;
   var gall = (ballTier + gf2) / 4;
-  hudBox(gx - 6, gy2 - 5, gw + 12, 17, tcol);
-  ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, gy2, gw, 7);
+  hudBox(gx - 6, 10, gw + 12, 48, tcol);
+  ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = "#8ef2ff"; ctx.shadowColor = tcol; ctx.shadowBlur = 7;
+  ctx.fillText("B I G  B A L L", gx + gw / 2, 24);
+  ctx.shadowBlur = 0;
+  neonText(BALL_NAMES[ballTier], gx + gw / 2, 41, "bold 13px sans-serif", tcol);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(8,10,30,.55)"; ctx.fillRect(gx, 47, gw, 7);
   if (gall > 0){
     var gg = ctx.createLinearGradient(gx, 0, gx + Math.max(1, gw * gall), 0);
     gg.addColorStop(0, tcol);
     gg.addColorStop(0.72, tcol);
     gg.addColorStop(1, "#ffffff");
     ctx.fillStyle = gg; ctx.shadowColor = tcol; ctx.shadowBlur = 10;
-    ctx.fillRect(gx, gy2, gw * gall, 7);
+    ctx.fillRect(gx, 47, gw * gall, 7);
     ctx.shadowBlur = 0;
   }
-  ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, gy2, gw, 7);
+  ctx.strokeStyle = tcol; ctx.lineWidth = 1; ctx.strokeRect(gx, 47, gw, 7);
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1;
   for (var tk = 1; tk <= 3; tk++){
     var tx = gx + gw * tk / 4;
-    ctx.beginPath(); ctx.moveTo(tx, gy2 - 2); ctx.lineTo(tx, gy2 + 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx, 45); ctx.lineTo(tx, 56); ctx.stroke();
   }
+}
+function grandBallPos(){
+  var r0 = BALL_R[grandTier];
+  if (grandT < grandDropT){
+    var kd = grandT / grandDropT;
+    var ex = kd * kd * (3 - 2 * kd);
+    return { x: grandFrom.x + (grandCatch.x - grandFrom.x) * ex,
+             y: grandFrom.y + (grandCatch.y - grandFrom.y) * kd * kd, r: r0, squash: 0 };
+  }
+  if (grandT < grandDropT + grandHoldT){
+    var kh = (grandT - grandDropT) / grandHoldT;
+    return { x: grandCatch.x, y: grandCatch.y, r: r0, squash: Math.sin(kh * Math.PI) * 0.22 };
+  }
+  var kr = Math.min(1, (grandT - grandDropT - grandHoldT) / grandRiseT), er = kr * kr;
+  return { x: grandCatch.x + (W / 2 - grandCatch.x) * er,
+           y: grandCatch.y + (148 - grandCatch.y) * er,
+           r: Math.max(3, r0 * (1 - kr * 0.35)), squash: 0 };
 }
 function drawGrandShell(){
   if (grandT < 0 || grandCracked) return;
-  var r0 = BALL_R[grandTier];
-  var sx = grandBallX, sy = ballPos().y;
-  var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
-  var x = sx + (W / 2 - sx) * e, y = sy + (148 - sy) * e;
-  var r = Math.max(3, r0 * (1 - k * 0.35));
+  var p = grandBallPos();
   var tc = BALL_TIER_COLORS[grandTier];
   ctx.save();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.284);
+  ctx.translate(p.x, p.y);
+  if (p.squash) ctx.scale(1 + p.squash * 0.6, 1 - p.squash);
+  ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.284);
   ctx.fillStyle = "#0a0f2c"; ctx.shadowColor = tc; ctx.shadowBlur = 16; ctx.fill();
   ctx.strokeStyle = tc; ctx.lineWidth = 2.2; ctx.stroke();
   ctx.shadowBlur = 0; ctx.restore();
@@ -730,26 +748,31 @@ function enterLaunch(){
 function launchGrand(){
   if (state !== "launch") return;
   state = "grand"; grandT = 0; grandEndT = 0;
-  grandBallX = ballPos().x;
+  grandFrom = { x: ballPos().x, y: ballPos().y };
+  grandCatch = { x: cannonX, y: H - 46 - BALL_R[grandTier] };
+  var gdist = Math.max(40, grandCatch.y - grandFrom.y);
+  grandDropT = Math.sqrt(2 * gdist / 1700);
+  grandCrackT = grandDropT + grandHoldT + grandRiseT;
+  grandCaught = false; grandRose = false;
   grandQueue = [];
   var cx = W / 2, cy = 148, i;
   grandCracked = false;
+  var at0 = grandCrackT + 0.03;
   if (grandTier === 0){
-    grandQueue.push({ at: 0.9, stage: 0, x: cx, y: cy, s: 1.15 });
+    grandQueue.push({ at: at0, stage: 0, x: cx, y: cy, s: 1.15 });
   } else if (grandTier === 1){
     var p1 = [[0, 0], [-140, 26], [250, -14]];
-    for (i = 0; i < 3; i++) grandQueue.push({ at: 0.9 + i * 0.24, stage: i, x: cx + p1[i][0], y: cy + p1[i][1], s: 1.3 });
+    for (i = 0; i < 3; i++) grandQueue.push({ at: at0 + i * 0.24, stage: i, x: cx + p1[i][0], y: cy + p1[i][1], s: 1.3 });
   } else if (grandTier === 2){
     var p2 = [[0, 0], [-150, 18], [130, -12], [-10, 40]];
-    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.22, stage: i, x: cx + p2[i][0], y: cy + p2[i][1], s: 1.5 });
+    for (i = 0; i < 4; i++) grandQueue.push({ at: at0 + i * 0.22, stage: i, x: cx + p2[i][0], y: cy + p2[i][1], s: 1.5 });
   } else {
     var p3 = [[0, 0], [-170, -4], [150, 26], [-10, -44]];
-    for (i = 0; i < 4; i++) grandQueue.push({ at: 0.9 + i * 0.2, stage: i, x: cx + p3[i][0], y: cy + p3[i][1], s: 1.45 });
-    grandQueue.push({ at: 2.1, stage: 4, x: cx, y: 150, s: 1.9 });
+    for (i = 0; i < 4; i++) grandQueue.push({ at: at0 + i * 0.2, stage: i, x: cx + p3[i][0], y: cy + p3[i][1], s: 1.45 });
+    grandQueue.push({ at: at0 + 1.2, stage: 4, x: cx, y: 150, s: 1.9 });
   }
   sfx.launch();
   tone(180, 0.8, "sine", 0.10, 0, 720);
-  azukiJoy = 2.0;
 }
 function updateGrand(dt){
   if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
@@ -760,7 +783,20 @@ function updateGrand(dt){
   }
   if (state !== "grand") return;
   grandT += dt;
-  if (!grandCracked && grandT >= 0.87){
+  if (!grandCaught && grandT >= grandDropT){
+    grandCaught = true;
+    azukiJoy = Math.max(azukiJoy, 1.0);
+    var tc3 = BALL_TIER_COLORS[grandTier];
+    for (var ci = 0; ci < 8; ci++){
+      var ca = rand(0, 6.283), cs2 = rand(24, 80);
+      sparks.push({ x: grandCatch.x, y: grandCatch.y + BALL_R[grandTier] * 0.6, vx: Math.cos(ca) * cs2, vy: Math.sin(ca) * cs2 - 26, t: 0, life: rand(0.3, 0.55), color: tc3, size: rand(1.6, 2.6) });
+    }
+  }
+  if (!grandRose && grandT >= grandDropT + grandHoldT){
+    grandRose = true;
+    azukiJoy = 2.0;
+  }
+  if (!grandCracked && grandT >= grandCrackT){
     grandCracked = true;
     var tc2 = BALL_TIER_COLORS[grandTier];
     for (var fi = 0; fi < 12; fi++){
@@ -768,11 +804,10 @@ function updateGrand(dt){
       sparks.push({ x: W / 2, y: 148, vx: Math.cos(fa) * fs2, vy: Math.sin(fa) * fs2 - 20, t: 0, life: rand(0.4, 0.8), color: tc2, size: rand(1.6, 3) });
     }
   }
-  if (grandT < 0.85 && Math.random() < 0.7){
-    var r0 = BALL_R[grandTier];
-    var sx = grandBallX, sy = ballPos().y;
-    var k = Math.min(1, grandT / 0.85), e = 1 - (1 - k) * (1 - k);
-    particles.push({ x: sx + (W / 2 - sx) * e + rand(-3, 3), y: sy + (148 - sy) * e + 9, vx: rand(-8, 8), vy: rand(16, 34), t: 0, life: 0.32, color: "#ffe9a8", size: 2, ember: false });
+  var riseStart = grandDropT + grandHoldT;
+  if (grandT >= riseStart && grandT < grandCrackT && Math.random() < 0.7){
+    var gp = grandBallPos();
+    particles.push({ x: gp.x + rand(-3, 3), y: gp.y + gp.r * 0.7, vx: rand(-8, 8), vy: rand(16, 34), t: 0, life: 0.32, color: "#ffe9a8", size: 2, ember: false });
   }
   for (var q = grandQueue.length - 1; q >= 0; q--){
     if (grandT >= grandQueue[q].at){
@@ -781,7 +816,7 @@ function updateGrand(dt){
       if (grandTier >= 3) shakeT = Math.max(shakeT, 0.22);
     }
   }
-  if (grandQueue.length === 0 && grandT > 1.0){
+  if (grandQueue.length === 0 && grandT > grandCrackT + 0.2){
     grandEndT += dt;
     if (grandEndT > 1.7) endGame();
   }
@@ -811,7 +846,7 @@ function burstTarget(t){
   var nt2 = ballTierFor(ballGauge);
   if (nt2 > ballTier){
     ballTier = nt2; ballPulse = 1;
-    addPopup(ballPos().x, H - 112, BALL_NAMES[ballTier] + "!", BALL_TIER_COLORS[ballTier], 19);
+    shapeUpT = 1.6;
     sfx.lvup();
   }
   missionProgress(t.stage, t.chain);
@@ -843,7 +878,7 @@ function burstTarget(t){
 }
 function showChainPop(n){ showBigPop("COMBO x" + n + "!"); }
 function shellBurst(s){
-  var R = BURST_R[padLv - 1];
+  var R = BURST_R[0];
   booms.push({ x: s.x, y: s.y, stage: -1, color: "#ffd9ec", t: 0, life: 1.05, maxR: R, len: 0 });
   sfx.shellBurst();
   /* a shell pops only the one target it directly hits; chains spread from there */
@@ -883,6 +918,7 @@ function update(dt){
   elapsed += dt;
   if (azukiJoy > 0) azukiJoy -= dt;
   if (unlockPopT > 0) unlockPopT -= dt;
+  if (shapeUpT > 0) shapeUpT -= dt;
   runT += dt;
   timeLeft = Math.max(0, GAME_T - runT);
   if (!shapesUp && runT >= 20){
@@ -907,7 +943,7 @@ function update(dt){
   if (firing){
     fireT -= dt;
     if (fireT <= 0){
-      fireT = SHELL_INTERVAL[padLv - 1];
+      fireT = SHELL_INTERVAL[0];
       if (mission && mission.shots > 0){
         if (mission.shotsLeft <= 0){ /* out of shells */ }
         else {
@@ -1029,10 +1065,9 @@ function drawTarget(t){
 }
 function drawAzuki(){
   var gy = H - 6 + recoil;
-  var s = 1 + (padLv - 1) * 0.09;
   /* ---- launch tube (vertical neon tube, from the reference image) ---- */
   ctx.save();
-  ctx.translate(cannonX, gy); ctx.scale(s, s);
+  ctx.translate(cannonX, gy);
   ctx.strokeStyle = "#35e0ff"; ctx.fillStyle = "rgba(18,52,84,.38)";
   ctx.shadowColor = "#35e0ff"; ctx.shadowBlur = 11; ctx.lineWidth = 2.4;
   ctx.beginPath();
@@ -1045,16 +1080,6 @@ function drawAzuki(){
   ctx.shadowBlur = 0;
   ctx.strokeStyle = "rgba(140,240,255,.75)"; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(-3.4, -36); ctx.lineTo(-3.4, -10); ctx.stroke();
-  if (padLv >= 2){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-8, -14, 16, 2.4); }
-  if (padLv >= 3){ ctx.fillStyle = "#ffcf56"; ctx.fillRect(-8, -24, 16, 2.4); }
-  if (padLv >= 4){
-    ctx.strokeStyle = "#35e0ff"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(-15, 0); ctx.moveTo(8, -5); ctx.lineTo(15, 0); ctx.stroke();
-  }
-  if (padLv >= 5){
-    ctx.fillStyle = "#ff6b9d"; ctx.beginPath(); ctx.arc(-13, -34, 3.4, 0, 6.284); ctx.fill();
-    ctx.fillStyle = "#ffcf56"; ctx.beginPath(); ctx.arc(13, -34, 3.4, 0, 6.284); ctx.fill();
-  }
   ctx.restore();
   /* ---- Azuki (long-haired chocolate dapple, follows 52px left of the tube) ---- */
   var dir = cannonX - 52 >= azukiX ? 1 : -1;
@@ -1158,11 +1183,11 @@ function draw(){
     ctx.fillRect(0, 0, W, H);
   }
   /* ground with a neon horizon line */
-  ctx.fillStyle = "#23234d"; ctx.fillRect(-8, H - 34, W + 16, 42);
+  ctx.fillStyle = "#23234d"; ctx.fillRect(-8, H - 50, W + 16, 58);
   var hg2 = ctx.createLinearGradient(0, 0, W, 0);
   hg2.addColorStop(0, "#4dd8ff"); hg2.addColorStop(0.5, "#ff6b9d"); hg2.addColorStop(1, "#ffcf56");
   ctx.strokeStyle = hg2; ctx.lineWidth = 2; ctx.shadowColor = "#ff6b9d"; ctx.shadowBlur = 9;
-  ctx.beginPath(); ctx.moveTo(0, H - 34); ctx.lineTo(W, H - 34); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, H - 50); ctx.lineTo(W, H - 50); ctx.stroke();
   ctx.shadowBlur = 0;
   for (i = 0; i < targets.length; i++) drawTarget(targets[i]);
   /* shockwave booms: double ring (Space drawBoom) or rays */
@@ -1267,8 +1292,14 @@ function draw(){
     var upa = Math.min(1, unlockPopT / 0.4);
     if (unlockPopT > 1.35) upa = Math.max(0, (1.5 - unlockPopT) / 0.15);
     ctx.save(); ctx.globalAlpha = upa;
-    neonText("SHAPE UP!", W / 2, 178, "bold 44px sans-serif", "#ffd166");
-    neonText("\u2B1F \u2605 UNLOCKED", W / 2, 214, "bold 20px sans-serif", "#7ce7ff");
+    neonText("\u2B1F \u2605 UNLOCKED", W / 2, 192, "bold 24px sans-serif", "#7ce7ff");
+    ctx.restore();
+  }
+  if (state === "play" && shapeUpT > 0){
+    var spa = Math.min(1, shapeUpT / 0.4);
+    if (shapeUpT > 1.45) spa = Math.max(0, (1.6 - shapeUpT) / 0.15);
+    ctx.save(); ctx.globalAlpha = spa;
+    neonText("SHAPE UP!", 382, 88, "bold 21px sans-serif", "#ffd166");
     ctx.restore();
   }
   if (state === "play"){
@@ -1354,15 +1385,6 @@ function loop(ts){
     for (var qi = 0; qi < targets.length; qi++)
       if (targets[qi].igniteT >= 0 && !targets[qi].dead) anyPending = true;
     if (!anyPending) failMission();
-  }
-  var ccEl = document.getElementById("combo-count");
-  if (ccEl){
-    var want = (state === "play" && reactionCount >= 2) ? reactionCount : -1;
-    if (want !== comboShown){
-      comboShown = want;
-      if (want >= 0){ ccEl.textContent = "COMBO x" + want; ccEl.style.opacity = "1"; }
-      else ccEl.style.opacity = "0";
-    }
   }
   draw();
   requestAnimationFrame(loop);
