@@ -311,6 +311,22 @@ var grandFrom = { x: 0, y: 0 }, grandCatch = { x: 0, y: 0 };
 var grandDropT = 0.6, grandHoldT = 0.18, grandRiseT = 0.75, grandStillT = 0.4, grandCrackT = 1.95;
 var grandCaught = false, grandRose = false;
 var azukiPoseY = 0;
+var grandFlashT = 0, grandLastAt = 0, goldStartT = 0, goldUntil = 0, goldStarted = false;
+var AZUKI_IMGS = {};
+(function(){
+  if (typeof Image === "undefined") return;
+  AZUKI_IMGS.stand = new Image(); AZUKI_IMGS.stand.src = "azuki/azuki-stand.png";
+  AZUKI_IMGS.jump = new Image(); AZUKI_IMGS.jump.src = "azuki/azuki-jump.png";
+  AZUKI_IMGS.happy = new Image(); AZUKI_IMGS.happy.src = "azuki/azuki-happy.png";
+})();
+function azukiImgNow(){
+  var im = null;
+  if (state === "result") im = AZUKI_IMGS.happy;
+  else if (state === "grand" && grandCracked) im = AZUKI_IMGS.happy;
+  else if (state === "grand" && grandT >= grandDropT + grandHoldT) im = AZUKI_IMGS.jump;
+  else im = AZUKI_IMGS.stand;
+  return (im && im.complete && im.naturalWidth > 0) ? im : null;
+}
 var BALL_THRESH = [0, 100, 400, 900];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
@@ -767,11 +783,11 @@ function grandBurst(stage, x, y, s){
   sfx.burst(4, stage);
   var i, a;
   function gs(ang, sp, lf, sz){ sparks.push({ x: x, y: y, vx: Math.cos(ang) * sp * s, vy: Math.sin(ang) * sp * s, t: 0, life: lf, color: st.color, size: sz, chain: 0, root: 0, noIgnite: true }); }
-  if (stage === 0){ for (i = 0; i < 40; i++) gs(i / 40 * 6.283, 150, 1.0, 3.2); }
-  else if (stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI / 2 + k * 2.094; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 280 - i * 14, 0.9, 3.2); } }
-  else if (stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI / 4 + k2 * Math.PI / 2; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 300 - i * 15, 0.9, 3.2); } }
-  else if (stage === 3){ for (var k3 = 0; k3 < 5; k3++){ a = -Math.PI / 2 + k3 * 1.257; for (i = 0; i < 10; i++) gs(a + rand(-0.04, 0.04), 320 - i * 16, 0.95, 3.2); } }
-  else { for (i = 0; i < 60; i++) gs(i / 60 * 6.283, 250, 1.15, 3.6); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI / 2 + k4 * 0.628; for (i = 0; i < 7; i++) gs(a, 320 - i * 3, 1.0, 3.2); } }
+  if (stage === 0){ for (i = 0; i < 32; i++) gs(i / 32 * 6.283, 150, 1.0, 3.2); }
+  else if (stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI / 2 + k * 2.094; for (i = 0; i < 8; i++) gs(a + rand(-0.04, 0.04), 280 - i * 14, 0.9, 3.2); } }
+  else if (stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI / 4 + k2 * Math.PI / 2; for (i = 0; i < 8; i++) gs(a + rand(-0.04, 0.04), 300 - i * 15, 0.9, 3.2); } }
+  else if (stage === 3){ for (var k3 = 0; k3 < 5; k3++){ a = -Math.PI / 2 + k3 * 1.257; for (i = 0; i < 8; i++) gs(a + rand(-0.04, 0.04), 320 - i * 16, 0.95, 3.2); } }
+  else { for (i = 0; i < 36; i++) gs(i / 36 * 6.283, 250, 1.15, 3.6); for (var k4 = 0; k4 < 10; k4++){ a = -Math.PI / 2 + k4 * 0.628; for (i = 0; i < 5; i++) gs(a, 320 - i * 3, 1.0, 3.2); } }
 }
 function enterLaunch(){
   state = "launch"; firing = false;
@@ -794,24 +810,35 @@ function launchGrand(){
   var cx = W / 2, cy = 148, i;
   grandCracked = false;
   var at0 = grandCrackT + 0.03;
-  if (grandTier === 0){
-    grandQueue.push({ at: at0, stage: 0, x: cx, y: cy, s: 1.15 });
-  } else if (grandTier === 1){
-    var p1 = [[0, 0], [-140, 26], [250, -14]];
-    for (i = 0; i < 3; i++) grandQueue.push({ at: at0 + i * 0.24, stage: i, x: cx + p1[i][0], y: cy + p1[i][1], s: 1.3 });
-  } else if (grandTier === 2){
-    var p2 = [[0, 0], [-150, 18], [130, -12], [-10, 40]];
-    for (i = 0; i < 4; i++) grandQueue.push({ at: at0 + i * 0.22, stage: i, x: cx + p2[i][0], y: cy + p2[i][1], s: 1.5 });
-  } else {
-    var p3 = [[0, 0], [-170, -4], [150, 26], [-10, -44]];
-    for (i = 0; i < 4; i++) grandQueue.push({ at: at0 + i * 0.2, stage: i, x: cx + p3[i][0], y: cy + p3[i][1], s: 1.45 });
-    grandQueue.push({ at: at0 + 1.2, stage: 4, x: cx, y: 150, s: 1.9 });
+  var perShape = [1, 1, 2, 2][grandTier];
+  var rangeX = [44, 110, 190, 330][grandTier];
+  var rangeY = [22, 44, 68, 118][grandTier];
+  var bScale = [1.15, 1.3, 1.5, 1.8][grandTier];
+  for (i = 0; i < 5; i++){
+    var bx = cx + rangeX * Math.sin(i * 2.4), by = cy + rangeY * Math.cos(i * 1.9);
+    bx = Math.max(50, Math.min(W - 50, bx)); by = Math.max(52, Math.min(H - 110, by));
+    grandQueue.push({ at: at0 + i * 0.3, stage: i, x: bx, y: by, s: bScale });
+    if (perShape > 1){
+      var bx2 = cx - rangeX * Math.sin(i * 2.4 + 0.7), by2 = cy - rangeY * Math.cos(i * 1.9 + 0.5) + 16;
+      bx2 = Math.max(50, Math.min(W - 50, bx2)); by2 = Math.max(52, Math.min(H - 110, by2));
+      grandQueue.push({ at: at0 + i * 0.3 + 0.12, stage: i, x: bx2, y: by2, s: bScale * 0.9 });
+    }
   }
+  grandLastAt = at0 + 4 * 0.3;
+  if (grandTier >= 3){
+    grandQueue.push({ at: grandLastAt + 0.3, stage: 4, x: cx, y: 150, s: 2.1 });
+    grandLastAt += 0.3;
+  }
+  goldStartT = grandLastAt + 0.4;
+  goldUntil = goldStartT + 2.0;
+  goldStarted = false;
+  grandFlashT = 0;
   sfx.launch();
   tone(180, 0.8, "sine", 0.10, 0, 720);
 }
 function updateGrand(dt){
   if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+  if (grandFlashT > 0) grandFlashT = Math.max(0, grandFlashT - dt);
   if (azukiJoy > 0) azukiJoy = Math.max(0, azukiJoy - dt * 0.5);
   for (var i = sparks.length - 1; i >= 0; i--){ var sp = sparks[i];
     sp.t += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 55 * dt;
@@ -842,6 +869,8 @@ function updateGrand(dt){
   if (!grandCracked && grandT >= grandCrackT){
     grandCracked = true;
     azukiJoy = 2.0;
+    grandFlashT = 0.28;
+    shakeT = Math.max(shakeT, 0.35);
     var tc2 = BALL_TIER_COLORS[grandTier];
     for (var fi = 0; fi < 12; fi++){
       var fa = rand(0, 6.283), fs2 = rand(30, 130);
@@ -860,10 +889,13 @@ function updateGrand(dt){
       if (grandTier >= 3) shakeT = Math.max(shakeT, 0.22);
     }
   }
-  if (grandQueue.length === 0 && grandT > grandCrackT + 0.2){
-    grandEndT += dt;
-    if (grandEndT > 1.7) endGame();
+  if (grandCracked && grandT >= goldStartT && grandT < goldUntil){
+    if (!goldStarted){ goldStarted = true; azukiJoy = 2.0; }
+    for (var gi = 0; gi < 2; gi++){
+      sparks.push({ x: rand(0, W), y: -6, vx: rand(-9, 9), vy: rand(55, 105), t: 0, life: rand(1.5, 2.3), color: Math.random() < 0.6 ? "#ffd166" : "#ffe9a8", size: rand(1.6, 2.8), chain: 0, root: 0, noIgnite: true });
+    }
   }
+  if (grandQueue.length === 0 && grandT > goldUntil + 0.6) endGame();
 }
 function ignite(t, chain, root){
   if (t.dead || t.phase !== "ready" || t.igniteT >= 0) return;
@@ -1140,6 +1172,11 @@ function drawAzuki(){
   ctx.fillStyle = "rgba(0,0,0,.30)";
   ctx.beginPath(); ctx.ellipse(x, gy + 1.6, 21, 3.4, 0, 0, 6.284); ctx.fill();
   ctx.translate(x, base); ctx.scale(dir, 1);
+  var aimg = azukiImgNow();
+  if (aimg){
+    var ah = 60, aw = ah * aimg.naturalWidth / aimg.naturalHeight;
+    ctx.drawImage(aimg, -aw / 2, -ah, aw, ah);
+  } else {
   var wag = Math.sin(elapsed * 6) * 2.4;
   /* fluffy tail */
   ctx.strokeStyle = "#8a5a2b"; ctx.lineCap = "round"; ctx.lineWidth = 7;
@@ -1186,6 +1223,7 @@ function drawAzuki(){
   ctx.beginPath(); ctx.ellipse(12.8, -14.6, 4.4, 8.8, 0.18, 0, 6.284); ctx.fill();
   ctx.fillStyle = "#8a5a2b";
   ctx.beginPath(); ctx.ellipse(12.8, -14.2, 2.5, 6.2, 0.18, 0, 6.284); ctx.fill();
+  }
   ctx.restore();
 }
 function hudBox(x, y, w, h, color){
@@ -1324,6 +1362,20 @@ function draw(){
   ctx.globalAlpha = 1;
   if (state === "play" || state === "launch") drawBall();
   if (state === "grand") drawGrandShell();
+  if (state === "grand" && grandFlashT > 0){
+    ctx.save();
+    ctx.globalAlpha = 0.55 * (grandFlashT / 0.28);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-8, -8, W + 16, H + 16);
+    ctx.restore();
+  }
+  if (state === "grand" && grandCracked && grandT < goldUntil + 0.6){
+    var gna = Math.min(1, (grandT - grandCrackT) / 0.25);
+    if (grandT > goldUntil) gna = Math.max(0, 1 - (grandT - goldUntil) / 0.6);
+    ctx.save(); ctx.globalAlpha = gna;
+    neonText(BALL_NAMES[grandTier] + "!", W / 2, 208, "bold 46px sans-serif", BALL_TIER_COLORS[grandTier]);
+    ctx.restore();
+  }
   for (i = 0; i < orbs.length; i++){ var ob2 = orbs[i], bpp = ballPos(), kk = Math.min(1, ob2.t / ob2.dur), ee = kk * kk * (3 - 2 * kk);
     var ox2 = ob2.x + (bpp.x - ob2.x) * ee, oy2 = ob2.y + (bpp.y - ob2.y) * ee - Math.sin(kk * 3.1416) * 26;
     ctx.globalAlpha = 1 - kk * 0.35; ctx.fillStyle = "#ffe9a8"; ctx.shadowColor = "#ffd43b"; ctx.shadowBlur = 9;
