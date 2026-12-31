@@ -80,7 +80,6 @@
     <div id="titleShapes"><span style="color:#ff6b9d;">&#9675;</span><span style="color:#ffd166;">&#9651;</span><span style="color:#4cc9f0;">&#9633;</span><span style="color:#95d5b2;">&#11039;</span><span style="color:#ffcf56;">&#9733;</span></div>
     <p class="sub">HOLD to launch fireworks<br>Hit the glowing shapes<br>Chain them to grow your BIG finale!</p>
     <button class="btn" id="startBtn">START</button>
-    <p class="sub" style="margin-top:14px;font-size:12px;">Prototype · Landscape · 60 seconds, no stopping · Neon night sky</p>
   </div>
   <button id="pauseBtn" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></button>
   <button id="soundBtn"></button>
@@ -330,7 +329,7 @@ function azukiPoseKind(){
   return "stand";
 }
 function imgReady(im){ return !!(im && im.complete && im.naturalWidth > 0); }
-var BALL_THRESH = [0, 100, 400, 900];
+var BALL_THRESH = [0, 100, 400, 1100];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [7, 12, 17, 24];
