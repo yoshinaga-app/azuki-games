@@ -319,7 +319,7 @@ var GRAND_R = [17, 24, 35, 48];
 function ballTierFor(g){ var t = 0; for (var i = 0; i < BALL_THRESH.length; i++) if (g >= BALL_THRESH[i]) t = i; return t; }
 function ballPos(){ var r = BALL_R[ballTier]; return { x: 218, y: 34, r: r }; }
 var FADE_IN_MIN = 2.2, FADE_IN_VAR = 1.0, READY_LIFE = 5.0, FADE_OUT = 0.5;
-var SHELL_INTERVAL = [0.20];
+var SHELL_INTERVAL = [1.0];
 var BURST_R = [50];
 
 var state = "title";
@@ -489,7 +489,7 @@ function enterBrief(){
   targets = []; shells = [];
   if (missionIdx >= MISSION_COUNT){
     runPhase = "finale";
-    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
+    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 1.0;
     document.getElementById("missionTitle").textContent = "FINALE";
     document.getElementById("missionText").innerHTML = "10秒で できるだけ得点を稼げ！<br>空いっぱいに花火が上がる。";
   } else {
@@ -604,7 +604,7 @@ function startGame(){
   spawnFillT = 0;
   runPhase = "run"; missionIdx = 0; missionsCleared = 0;
   mission = null; missionWait = 0; lastMissionKind = ""; azukiJoy = 0;
-  MAX_TARGETS = 15; fadeScale = 1; lifeScale = 1; SHELL_INTERVAL[0] = 0.20;
+  MAX_TARGETS = 15; fadeScale = 1; lifeScale = 1; SHELL_INTERVAL[0] = 1.0;
   runT = 0; shapesUp = false; finaleOn = false;
   ballGauge = 0; ballTier = 0; ballPulse = 0;
   grandT = -1; grandTier = 0; grandQueue = []; grandEndT = 0; finaleScore = 0;
@@ -693,7 +693,7 @@ function drawBall(){
   var gw = 96, gx = 254;
   ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
   ctx.fillStyle = "#8ef2ff"; ctx.shadowColor = tcol; ctx.shadowBlur = 7;
-  ctx.fillText("B I G  B A L L", gx + gw / 2, 24);
+  ctx.fillText("FINALE SHELL", gx + gw / 2, 24);
   ctx.shadowBlur = 0;
   neonText(BALL_NAMES[ballTier], gx + gw / 2, 41, "bold 13px sans-serif", tcol);
   ctx.textAlign = "left";
@@ -978,7 +978,7 @@ function update(dt){
   }
   if (!finaleOn && runT >= 45){
     finaleOn = true; runPhase = "finale";
-    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 0.13;
+    MAX_TARGETS = 18; fadeScale = 0.45; lifeScale = 1.6; SHELL_INTERVAL[0] = 1.0;
     sfx.lvup();
   }
   var cs = Math.ceil(timeLeft);
@@ -1232,13 +1232,8 @@ function draw(){
     ctx.fillStyle = fg;
     ctx.fillRect(0, 0, W, H);
   }
-  /* ground with a neon horizon line */
+  /* ground band */
   ctx.fillStyle = "#23234d"; ctx.fillRect(-8, H - 50, W + 16, 58);
-  var hg2 = ctx.createLinearGradient(0, 0, W, 0);
-  hg2.addColorStop(0, "#4dd8ff"); hg2.addColorStop(0.5, "#ff6b9d"); hg2.addColorStop(1, "#ffcf56");
-  ctx.strokeStyle = hg2; ctx.lineWidth = 2; ctx.shadowColor = "#ff6b9d"; ctx.shadowBlur = 9;
-  ctx.beginPath(); ctx.moveTo(0, H - 50); ctx.lineTo(W, H - 50); ctx.stroke();
-  ctx.shadowBlur = 0;
   for (i = 0; i < targets.length; i++) drawTarget(targets[i]);
   /* shockwave booms: double ring (Space drawBoom) or rays */
   for (i = 0; i < booms.length; i++){ var b = booms[i];
