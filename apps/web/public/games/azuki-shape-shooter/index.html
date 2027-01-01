@@ -353,7 +353,7 @@ function azukiPoseKind(){
   return "stand";
 }
 function imgReady(im){ return !!(im && im.complete && im.naturalWidth > 0); }
-var BALL_THRESH = [0, 100, 400, 1100];
+var BALL_THRESH = [0, 100, 400, 1000];
 var BALL_NAMES = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
 var BALL_TIER_COLORS = ["#7ce7ff", "#95d5b2", "#ff8fab", "#ffd166"];
 var BALL_R = [7, 12, 17, 24];
@@ -804,12 +804,13 @@ function drawGrandShell(){
   ctx.shadowBlur = 0;
   ctx.restore();
 }
-function grandBurst(stage, x, y, s){
+function grandBurst(stage, x, y, s, color){
   var st = STAGES[stage];
-  booms.push({ x: x, y: y, stage: stage, color: st.color, t: 0, life: 1.3, maxR: (st.maxR || 0) * s, len: (st.len || 0) * s });
+  var col = color || st.color;
+  booms.push({ x: x, y: y, stage: stage, color: col, t: 0, life: 1.3, maxR: (st.maxR || 0) * s, len: (st.len || 0) * s });
   sfx.burst(4, stage);
   var i, a;
-  function gs(ang, sp, lf, sz){ sparks.push({ x: x, y: y, vx: Math.cos(ang) * sp * s, vy: Math.sin(ang) * sp * s, t: 0, life: lf, color: st.color, size: sz, chain: 0, root: 0, noIgnite: true }); }
+  function gs(ang, sp, lf, sz){ sparks.push({ x: x, y: y, vx: Math.cos(ang) * sp * s, vy: Math.sin(ang) * sp * s, t: 0, life: lf, color: col, size: sz, chain: 0, root: 0, noIgnite: true }); }
   if (stage === 0){ for (i = 0; i < 32; i++) gs(i / 32 * 6.283, 150, 1.0, 3.2); }
   else if (stage === 1){ for (var k = 0; k < 3; k++){ a = -Math.PI / 2 + k * 2.094; for (i = 0; i < 8; i++) gs(a + rand(-0.04, 0.04), 280 - i * 14, 0.9, 3.2); } }
   else if (stage === 2){ for (var k2 = 0; k2 < 4; k2++){ a = Math.PI / 4 + k2 * Math.PI / 2; for (i = 0; i < 8; i++) gs(a + rand(-0.04, 0.04), 300 - i * 15, 0.9, 3.2); } }
@@ -837,29 +838,39 @@ function launchGrand(){
   var cx = W / 2, cy = 148, i;
   grandCracked = false;
   var at0 = grandCrackT + 0.03;
-  var perShape = [1, 1, 2, 2][grandTier];
   var rangeX = [44, 110, 190, 330][grandTier];
   var rangeY = [22, 44, 68, 118][grandTier];
   var bScale = [1.15, 1.3, 1.5, 1.8][grandTier];
-  for (i = 0; i < 5; i++){
+  var shapeCount = [1, 3, 5, 5][grandTier];
+  var lastAt = at0;
+  for (i = 0; i < shapeCount; i++){
     var bx = cx + rangeX * Math.sin(i * 2.4), by = cy + rangeY * Math.cos(i * 1.9);
     bx = Math.max(50, Math.min(W - 50, bx)); by = Math.max(52, Math.min(H - 110, by));
-    grandQueue.push({ at: at0 + i * 0.3, stage: i, x: bx, y: by, s: bScale });
-    if (perShape > 1){
+    if (grandTier === 0){
+      grandQueue.push({ at: at0, stage: 0, x: cx, y: cy, s: bScale });
+    } else if (grandTier >= 3){
+      grandQueue.push({ at: at0 + i * 0.3, stage: i, x: bx, y: by, s: bScale, c: "#ffd166" });
       var bx2 = cx - rangeX * Math.sin(i * 2.4 + 0.7), by2 = cy - rangeY * Math.cos(i * 1.9 + 0.5) + 16;
       bx2 = Math.max(50, Math.min(W - 50, bx2)); by2 = Math.max(52, Math.min(H - 110, by2));
-      grandQueue.push({ at: at0 + i * 0.3 + 0.12, stage: i, x: bx2, y: by2, s: bScale * 0.9 });
+      grandQueue.push({ at: at0 + i * 0.3 + 0.12, stage: i, x: bx2, y: by2, s: bScale * 0.9, c: "#ffd166" });
+      lastAt = at0 + i * 0.3 + 0.12;
+    } else {
+      grandQueue.push({ at: at0 + i * 0.3, stage: i, x: bx, y: by, s: bScale });
+      lastAt = at0 + i * 0.3;
     }
   }
-  grandLastAt = at0 + 4 * 0.3;
+  grandLastAt = lastAt;
   giantStarT = grandTier >= 3 ? grandLastAt + 0.5 : -1;
   giantStarDone = false;
   if (grandTier >= 3){
     goldStartT = giantStarT;
     goldUntil = goldStartT + 3.0;
-  } else {
+  } else if (grandTier === 2){
     goldStartT = grandLastAt + 0.4;
     goldUntil = goldStartT + 2.0;
+  } else {
+    goldStartT = grandLastAt + 1.2;
+    goldUntil = goldStartT;
   }
   goldStarted = false;
   grandFlashT = 0;
@@ -900,9 +911,8 @@ function updateGrand(dt){
   if (!grandCracked && grandT >= grandCrackT){
     grandCracked = true;
     azukiJoy = 2.0;
-    grandFlashT = 0.28;
-    grandFlashDur = 0.28;
-    shakeT = Math.max(shakeT, 0.35);
+    if (grandTier >= 2){ grandFlashT = 0.28; grandFlashDur = 0.28; }
+    shakeT = Math.max(shakeT, [0, 0.18, 0.35, 0.35][grandTier]);
     var tc2 = BALL_TIER_COLORS[grandTier];
     for (var fi = 0; fi < 12; fi++){
       var fa = rand(0, 6.283), fs2 = rand(30, 130);
@@ -916,7 +926,7 @@ function updateGrand(dt){
     shakeT = Math.max(shakeT, 0.6);
     tone(58, 1.1, "sine", 0.20, 0, 27);
     noiseBurst(0.5, 0.12, 300, 0);
-    booms.push({ x: W / 2, y: 168, stage: 4, color: "#ffd166", t: 0, life: 1.6, maxR: 395, len: 390 });
+    booms.push({ x: W / 2, y: 168, stage: 4, color: "#ffd166", t: 0, life: 1.6, maxR: 395, len: 390, lw: 2 });
     for (var gsi = 0; gsi < 44; gsi++){
       var ga2 = gsi / 44 * 6.283;
       sparks.push({ x: W / 2, y: 168, vx: Math.cos(ga2) * 265, vy: Math.sin(ga2) * 265, t: 0, life: rand(1.0, 1.3), color: "#ffd166", size: 3.4, chain: 0, root: 0, noIgnite: true });
@@ -936,11 +946,11 @@ function updateGrand(dt){
   for (var q = grandQueue.length - 1; q >= 0; q--){
     if (grandT >= grandQueue[q].at){
       var it = grandQueue[q]; grandQueue.splice(q, 1);
-      grandBurst(it.stage, it.x, it.y, it.s);
+      grandBurst(it.stage, it.x, it.y, it.s, it.c);
       if (grandTier >= 3) shakeT = Math.max(shakeT, 0.22);
     }
   }
-  if (grandCracked && grandT >= goldStartT && grandT < goldUntil){
+  if (grandTier >= 2 && grandCracked && grandT >= goldStartT && grandT < goldUntil){
     if (!goldStarted){ goldStarted = true; azukiJoy = 2.0; }
     var gRate = grandTier >= 3 ? 4 : 2;
     for (var gi = 0; gi < gRate; gi++){
@@ -984,7 +994,7 @@ function burstTarget(t){
   }
   missionProgress(t.stage, t.chain);
   var fs = runPhase === "finale" ? 1.25 : 1;
-  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: t.stage === 0 ? 64 + t.r : (st.maxR || 0) * fs, len: (st.len || 0) * fs });
+  booms.push({ x: t.x, y: t.y, stage: t.stage, color: st.color, t: 0, life: 1.05, maxR: t.stage === 0 ? 44 + t.r : (st.maxR || 0) * fs, len: (st.len || 0) * fs });
   if (runPhase === "finale") finaleScore += pts;
   sfx.burst(combo, t.stage);
   if (t.stage === 4) shakeT = Math.max(shakeT, 0.18);
@@ -1005,7 +1015,7 @@ function burstTarget(t){
     var o = targets[oi];
     if (o === t || o.dead || o.phase !== "ready" || o.igniteT >= 0) continue;
     var odx = o.x - t.x, ody = o.y - t.y;
-    var reach = [64, 78, 85, 92, 100][t.stage] + o.r;
+    var reach = [44, 78, 85, 92, 100][t.stage] + o.r;
     if (odx*odx + ody*ody <= reach * reach) ignite(o, t.chain + 1, t.root);
   }
 }
@@ -1362,7 +1372,7 @@ function draw(){
     ctx.strokeStyle = b.color; ctx.shadowColor = b.color; ctx.shadowBlur = 12; ctx.lineCap = "round";
     if (b.len > 0){
       var nR = b.stage + 2, baseA = b.stage === 2 ? Math.PI / 4 : -Math.PI / 2;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 5 * (b.lw || 1);
       for (var rk = 0; rk < nR; rk++){ var ra = baseA + rk * (6.283 / nR);
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra) * b.len * be, b.y + Math.sin(ra) * b.len * be); ctx.stroke();
@@ -1381,7 +1391,7 @@ function draw(){
     /* neon core line */
     ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,255,255,0.95)";
     if (b.len > 0){
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * (b.lw || 1);
       for (var rk2 = 0; rk2 < nR; rk2++){ var ra2 = baseA + rk2 * (6.283 / nR);
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x + Math.cos(ra2) * b.len * be, b.y + Math.sin(ra2) * b.len * be); ctx.stroke();
@@ -1454,7 +1464,7 @@ function draw(){
     var gna = Math.min(1, (grandT - nameStartT) / 0.25);
     if (grandT > goldUntil) gna = Math.max(0, 1 - (grandT - goldUntil) / 0.6);
     ctx.save(); ctx.globalAlpha = Math.max(0, gna);
-    neonText(BALL_NAMES[grandTier] + "!", W / 2, 208, "bold " + (grandTier >= 3 ? 64 : 46) + "px sans-serif", BALL_TIER_COLORS[grandTier]);
+    neonText(BALL_NAMES[grandTier] + "!", W / 2, 208, "bold " + [30, 38, 46, 64][grandTier] + "px sans-serif", BALL_TIER_COLORS[grandTier]);
     ctx.restore();
   }
   for (i = 0; i < orbs.length; i++){ var ob2 = orbs[i], bpp = ballPos(), kk = Math.min(1, ob2.t / ob2.dur), ee = kk * kk * (3 - 2 * kk);
