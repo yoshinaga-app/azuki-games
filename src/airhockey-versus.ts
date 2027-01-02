@@ -51,6 +51,11 @@ const FEVER_INTERVAL_SEC = 1;
 const FEVER_RESPAWN_WAIT_SEC = 0.3;
 const FEVER_INTRUDE_MIN = 2;
 const FEVER_INTRUDE_MAX = 3;
+// Azuki latch-on (jaretsuki): freezes one mallet briefly
+const LATCH_MIN = 1;
+const LATCH_MAX = 2;
+const LATCH_WARN_SEC = 0.8;
+const LATCH_HOLD_SEC = 1.5;
 
 interface Puck {
   x: number; y: number; vx: number; vy: number;
@@ -106,6 +111,10 @@ export class AirHockeyRoom {
   private feverElapsed = 0;
   private feverIntrudeSchedule: number[] = []; // seconds since fever start
   private feverIntrudeIdx = 0;
+  private latch = { mode: 0, target: 'host' as 'host' | 'guest', warnEndsAt: 0, holdEndsAt: 0 };
+  private latchSchedule: number[] = []; // matchElapsed seconds
+  private latchIdx = 0;
+  private latchCount = { host: 0, guest: 0 };
   // STEP5 stats (shown on the result screen)
   private rally = 0;
   private maxRally = 0;
@@ -243,6 +252,12 @@ export class AirHockeyRoom {
     const times = [rand(12, 28), rand(34, 48)].slice(0, count).sort((a, b) => a - b);
     this.intrudeSchedule = times;
     this.intrudeIdx = 0;
+    // latch schedule: windows before fever starts (elapsed < 40)
+    const latchCount = LATCH_MIN + Math.floor(Math.random() * (LATCH_MAX - LATCH_MIN + 1));
+    this.latchSchedule = [rand(8, 20), rand(24, 36)].slice(0, latchCount).sort((a, b) => a - b);
+    this.latchIdx = 0;
+    this.latch = { mode: 0, target: 'host', warnEndsAt: 0, holdEndsAt: 0 };
+    this.latchCount = { host: 0, guest: 0 };
   }
 
   private startMatch(): void {
@@ -316,6 +331,7 @@ export class AirHockeyRoom {
   }
 
   private startFever(): void {
+    this.latch.mode = 0; // no latch during fever
     this.feverActive = true;
     this.feverTimer = 0;
     this.feverElapsed = 0;
@@ -351,6 +367,7 @@ export class AirHockeyRoom {
     this.expandTopUntil = -1;
     this.expandBottomUntil = -1;
     this.azuki.mode = 0;
+    this.latch.mode = 0; // no latch during sudden death
     this.feverActive = false;
     this.save();
     this.broadcastState(true);
@@ -626,6 +643,29 @@ export class AirHockeyRoom {
           this.startIntrudeWarning(now);
         }
       }
+      // Azuki latch-on: warning, then one mallet is frozen briefly.
+      // Never during fever; target alternates fairly.
+      if (this.latch.mode === 0 && !this.feverActive && this.azuki.mode === 0 &&
+          this.latchIdx < this.latchSchedule.length &&
+          this.matchElapsed >= this.latchSchedule[this.latchIdx]) {
+        this.latchIdx++;
+        if (this.latchCount.host === this.latchCount.guest) {
+          this.latch.target = Math.random() < 0.5 ? 'host' : 'guest';
+        } else {
+          this.latch.target = this.latchCount.host < this.latchCount.guest ? 'host' : 'guest';
+        }
+        this.latch.mode = 1;
+        this.latch.warnEndsAt = now + LATCH_WARN_SEC * 1000;
+        this.broadcastState(true);
+      } else if (this.latch.mode === 1 && now >= this.latch.warnEndsAt) {
+        this.latch.mode = 2;
+        this.latch.holdEndsAt = now + LATCH_HOLD_SEC * 1000;
+        this.latchCount[this.latch.target]++;
+        this.broadcastState(true);
+      } else if (this.latch.mode === 2 && now >= this.latch.holdEndsAt) {
+        this.latch.mode = 0;
+        this.broadcastState(true);
+      }
     }
 
     let maxSpeed = 0;
@@ -677,6 +717,12 @@ export class AirHockeyRoom {
       az: [this.azuki.mode, Math.round(this.azuki.x), Math.round(this.azuki.y), this.azuki.vx > 0 ? 1 : -1],
       fv: this.feverActive ? 1 : 0,
       ry: this.rally,
+      lt: [
+        this.latch.mode,
+        this.latch.target === 'guest' ? 1 : 0,
+        this.latch.mode === 1 ? Math.max(0, (this.latch.warnEndsAt - Date.now()) / 1000)
+          : this.latch.mode === 2 ? Math.max(0, (this.latch.holdEndsAt - Date.now()) / 1000) : 0,
+      ],
     });
     void force;
   }
@@ -695,7 +741,9 @@ export class AirHockeyRoom {
     switch (msg.type) {
       case 'm': {
         const m = this.mallets[role];
-        if (typeof msg.x === 'number' && typeof msg.y === 'number') {
+        // Latched mallet cannot move (updates ignored)
+        if (!(this.latch.mode === 2 && this.latch.target === role) &&
+            typeof msg.x === 'number' && typeof msg.y === 'number') {
           m.tx = msg.x; m.ty = msg.y;
         }
         this.advance(Date.now());
