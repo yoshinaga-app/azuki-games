@@ -1,7 +1,8 @@
 // Azuki Air Hockey — versus room (Durable Object + WebSocket)
-// The server is the authority: it owns puck physics, goals, the timer
-// and sudden death. Clients send only their mallet target (30/s) and
-// render the broadcast state, predicting their own mallet hits locally.
+// The server is the authority: it owns puck physics, goals, the timer,
+// sudden death, items, the Azuki intrusion and the last-10s fever.
+// Clients send only their mallet target (30/s) and render the broadcast
+// state, predicting their own mallet hits locally.
 // Coordinates are canonical: host defends the bottom goal, guest the
 // top goal. Guests mirror coordinates on their own screen.
 // Physics constants MUST match the client CONFIG in
@@ -13,6 +14,7 @@ interface AirHockeyEnv {
 
 type Role = 'host' | 'guest';
 type Phase = 'lobby' | 'countdown' | 'playing' | 'suddenDeath' | 'finished';
+type ItemKind = 'goal' | 'puck';
 
 const W = 390;
 const H = 650;
@@ -31,21 +33,42 @@ const STALL_SPEED = 25;
 const STALL_SEC = 1.2;
 const MATCH_SEC = 60;
 const MAX_SUBSTEPS = 48;
-const MAX_PUCKS = 10; // fever (STEP4+) may raise the count up to this
+const MAX_PUCKS = 10; // fever maximum (client CONFIG.maxPucks)
 const BROADCAST_MS = 33;
 const WATCHDOG_MS = 250;
+// STEP4 (values marked as provisional in SPEC.md, kept in one place)
+const ITEM_INTERVAL_SEC = 12;
+const ITEM_R = 18;
+const GOAL_EXPAND_SEC = 5;
+const GOAL_EXPAND_MUL = 1.5;
+const INTRUDE_MIN = 1;
+const INTRUDE_MAX = 2;
+const INTRUDE_WARN_SEC = 0.8;
+const INTRUDE_SPEED = 380;
+const AZUKI_R = 26;
+const FEVER_SEC = 10;
+const FEVER_INTERVAL_SEC = 1;
+const FEVER_RESPAWN_WAIT_SEC = 0.3;
 
 interface Puck {
   x: number; y: number; vx: number; vy: number;
   wait: number; // serve wait remaining (seconds)
+  serveDir: number; // 1 = toward bottom (host), -1 = toward top (guest)
   stall: number; // slow time accumulated (seconds)
+  lastHit: Role; // who hit this puck last (item ownership)
 }
 interface Mallet {
   x: number; y: number; vx: number; vy: number; tx: number; ty: number;
 }
+interface Item {
+  x: number; y: number; kind: ItemKind;
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+function rand(lo: number, hi: number): number {
+  return lo + Math.random() * (hi - lo);
 }
 
 export class AirHockeyRoom {
@@ -60,18 +83,31 @@ export class AirHockeyRoom {
   private scoreHost = 0;
   private scoreGuest = 0;
   private timeLeft = MATCH_SEC;
-  private nextServeDir = 1; // 1 = toward bottom (host), -1 = toward top (guest)
+  private matchElapsed = 0;
   private firstServeToHost = true; // alternates each match for fairness
   private startAt = 0;
   private lastTickAt = 0;
   private lastBroadcastAt = 0;
+  // STEP4 state
+  private item: Item | null = null;
+  private itemTimer = ITEM_INTERVAL_SEC;
+  private expandTopUntil = -1; // matchElapsed at which the top goal shrinks back
+  private expandBottomUntil = -1;
+  private azuki = { mode: 0, x: 0, y: 0, vx: 0 }; // mode: 0 none, 1 warn, 2 run
+  private warnEndsAt = 0; // Date.now() at which the warning turns into a run
+  private intrudeSchedule: number[] = []; // matchElapsed times for warnings
+  private intrudeIdx = 0;
+  private feverActive = false;
+  private feverTimer = 0;
+  private feverAlt = 1;
 
   constructor(ctx: DurableObjectState) {
     this.ctx = ctx;
-    this.resetPucks();
+    this.resetPucks(1);
     // Eviction safety net: only phase/scores/time are persisted (on
     // goals and phase changes, never per-tick). A room that wakes up
-    // mid-match resumes with the puck re-served from the center.
+    // mid-match resumes with the puck re-served from the center and
+    // STEP4 state cleared.
     ctx.blockConcurrencyWhile(async () => {
       const s = await ctx.storage.get<{
         phase: Phase; scoreHost: number; scoreGuest: number; timeLeft: number;
@@ -81,7 +117,8 @@ export class AirHockeyRoom {
         this.scoreHost = s.scoreHost;
         this.scoreGuest = s.scoreGuest;
         this.timeLeft = s.timeLeft;
-        this.resetPucks();
+        this.matchElapsed = MATCH_SEC - s.timeLeft;
+        this.resetPucks(1);
       }
     });
   }
@@ -168,10 +205,31 @@ export class AirHockeyRoom {
 
   /* ===== match flow ===== */
 
-  private resetPucks(): void {
-    this.pucks = [{
-      x: W / 2, y: H / 2, vx: 0, vy: 0, wait: SERVE_WAIT_SEC, stall: 0,
-    }];
+  private makePuck(serveDir: number, wait: number): Puck {
+    return {
+      x: W / 2, y: H / 2, vx: 0, vy: 0,
+      wait, serveDir, stall: 0, lastHit: serveDir > 0 ? 'host' : 'guest',
+    };
+  }
+
+  private resetPucks(serveDir: number): void {
+    this.pucks = [this.makePuck(serveDir, SERVE_WAIT_SEC)];
+  }
+
+  private resetStep4(): void {
+    this.item = null;
+    this.itemTimer = ITEM_INTERVAL_SEC;
+    this.expandTopUntil = -1;
+    this.expandBottomUntil = -1;
+    this.azuki = { mode: 0, x: 0, y: 0, vx: 0 };
+    this.warnEndsAt = 0;
+    this.feverActive = false;
+    this.feverTimer = 0;
+    // intrusion schedule: INTRUDE_MIN..INTRUDE_MAX runs per match
+    const count = INTRUDE_MIN + Math.floor(Math.random() * (INTRUDE_MAX - INTRUDE_MIN + 1));
+    const times = [rand(12, 28), rand(34, 48)].slice(0, count).sort((a, b) => a - b);
+    this.intrudeSchedule = times;
+    this.intrudeIdx = 0;
   }
 
   private startMatch(): void {
@@ -180,9 +238,11 @@ export class AirHockeyRoom {
     this.scoreHost = 0;
     this.scoreGuest = 0;
     this.timeLeft = MATCH_SEC;
-    this.nextServeDir = this.firstServeToHost ? 1 : -1;
+    this.matchElapsed = 0;
+    const dir = this.firstServeToHost ? 1 : -1;
     this.firstServeToHost = !this.firstServeToHost;
-    this.resetPucks();
+    this.resetPucks(dir);
+    this.resetStep4();
     this.mallets.host = { x: W / 2, y: H - 110, vx: 0, vy: 0, tx: W / 2, ty: H - 110 };
     this.mallets.guest = { x: W / 2, y: 110, vx: 0, vy: 0, tx: W / 2, ty: 110 };
     this.phase = 'countdown';
@@ -202,15 +262,86 @@ export class AirHockeyRoom {
     this.broadcastState(true);
   }
 
+  private gwTop(): number {
+    return this.matchElapsed < this.expandTopUntil ? GOAL_HALF_W * GOAL_EXPAND_MUL : GOAL_HALF_W;
+  }
+  private gwBottom(): number {
+    return this.matchElapsed < this.expandBottomUntil ? GOAL_HALF_W * GOAL_EXPAND_MUL : GOAL_HALF_W;
+  }
+
   private onGoal(p: Puck, side: 'top' | 'bottom'): void {
     if (side === 'top') this.scoreHost++; else this.scoreGuest++;
     if (this.phase === 'suddenDeath') { this.finishMatch(); return; }
     // serve toward the player who conceded: top goal = guest conceded
-    this.nextServeDir = side === 'top' ? -1 : 1;
-    p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
-    p.wait = SERVE_WAIT_SEC;
-    p.stall = 0;
+    const dir = side === 'top' ? -1 : 1;
+    if (this.feverActive) {
+      // fever: the puck comes straight back from the center
+      p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
+      p.wait = FEVER_RESPAWN_WAIT_SEC; p.serveDir = dir; p.stall = 0;
+    } else if (this.pucks.length > 1) {
+      // puck-x2 item: back to a single puck
+      this.pucks = [p];
+      p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
+      p.wait = SERVE_WAIT_SEC; p.serveDir = dir; p.stall = 0;
+    } else {
+      p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
+      p.wait = SERVE_WAIT_SEC; p.serveDir = dir; p.stall = 0;
+    }
     this.save();
+    this.broadcastState(true);
+  }
+
+  private startFever(): void {
+    this.feverActive = true;
+    this.feverTimer = 0;
+    this.item = null; // no items during fever
+    this.expandTopUntil = -1; // active effects end
+    this.expandBottomUntil = -1;
+    this.broadcastState(true);
+  }
+
+  private enterSuddenDeath(): void {
+    this.phase = 'suddenDeath';
+    // back to one puck, no items and no intrusions
+    const dir = 1;
+    this.resetPucks(dir);
+    this.item = null;
+    this.expandTopUntil = -1;
+    this.expandBottomUntil = -1;
+    this.azuki.mode = 0;
+    this.feverActive = false;
+    this.save();
+    this.broadcastState(true);
+  }
+
+  /* ===== items ===== */
+
+  private spawnItem(): void {
+    const kind: ItemKind = Math.random() < 0.5 ? 'goal' : 'puck';
+    this.item = {
+      x: rand(70, W - 70),
+      y: rand(H * 0.38, H * 0.62),
+      kind,
+    };
+    this.broadcastState(true);
+  }
+
+  private acquireItem(p: Puck): void {
+    if (!this.item) return;
+    const owner = p.lastHit;
+    const kind = this.item.kind;
+    this.item = null;
+    this.itemTimer = ITEM_INTERVAL_SEC;
+    if (kind === 'goal') {
+      // widen the OPPONENT's goal for GOAL_EXPAND_SEC
+      if (owner === 'host') this.expandTopUntil = this.matchElapsed + GOAL_EXPAND_SEC;
+      else this.expandBottomUntil = this.matchElapsed + GOAL_EXPAND_SEC;
+    } else {
+      // add a second puck, served toward the owner's opponent
+      if (this.pucks.length < MAX_PUCKS) {
+        this.pucks.push(this.makePuck(owner === 'host' ? -1 : 1, SERVE_WAIT_SEC));
+      }
+    }
     this.broadcastState(true);
   }
 
@@ -231,12 +362,39 @@ export class AirHockeyRoom {
     m.x += sx; m.y += sy;
   }
 
+  private collideCircle(p: Puck, cx: number, cy: number, cvx: number, cvy: number, r: number, by: Role | null): void {
+    const dx = p.x - cx, dy = p.y - cy;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const minDist = PUCK_R + r;
+    if (dist >= minDist) return;
+    const nx = dist > 0 ? dx / dist : 0;
+    const ny = dist > 0 ? dy / dist : -1;
+    p.x = cx + nx * minDist;
+    p.y = cy + ny * minDist;
+    let rvx = p.vx - cvx, rvy = p.vy - cvy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      rvx -= (1 + HIT_RESTITUTION) * vn * nx;
+      rvy -= (1 + HIT_RESTITUTION) * vn * ny;
+      p.vx = rvx + cvx;
+      p.vy = rvy + cvy;
+    }
+    const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    if (sp < MIN_HIT_SPEED) {
+      const bx = sp > 1 ? p.vx / sp : nx;
+      const by = sp > 1 ? p.vy / sp : ny;
+      p.vx = bx * MIN_HIT_SPEED;
+      p.vy = by * MIN_HIT_SPEED;
+    }
+    if (by) p.lastHit = by;
+  }
+
   private stepPuck(p: Puck, dt: number): void {
     if (p.wait > 0) {
       p.wait -= dt;
       if (p.wait <= 0) {
-        p.vx = Math.sin(0.25) * SERVE_SPEED * this.nextServeDir;
-        p.vy = Math.cos(0.25) * SERVE_SPEED * this.nextServeDir;
+        p.vx = Math.sin(0.25) * SERVE_SPEED * p.serveDir;
+        p.vy = Math.cos(0.25) * SERVE_SPEED * p.serveDir;
       }
       return;
     }
@@ -249,17 +407,18 @@ export class AirHockeyRoom {
     if (p.x > W - PUCK_R) { p.x = W - PUCK_R; p.vx = -Math.abs(p.vx) * WALL_RESTITUTION; }
 
     const cx = W / 2;
-    const inGoalX = Math.abs(p.x - cx) < GOAL_HALF_W - 4;
     if (p.y < -PUCK_R) { this.onGoal(p, 'top'); return; }
     if (p.y > H + PUCK_R) { this.onGoal(p, 'bottom'); return; }
+    // goal mouths use the (possibly expanded) width of each side
+    const gw = p.y < H / 2 ? this.gwTop() : this.gwBottom();
+    const inGoalX = Math.abs(p.x - cx) < gw - 4;
     if (!inGoalX) {
       if (p.y < PUCK_R && p.vy < 0) { p.y = PUCK_R; p.vy = Math.abs(p.vy) * WALL_RESTITUTION; }
       if (p.y > H - PUCK_R && p.vy > 0) { p.y = H - PUCK_R; p.vy = -Math.abs(p.vy) * WALL_RESTITUTION; }
     } else {
-      const posts = [
-        { x: cx - GOAL_HALF_W, y: 0 }, { x: cx + GOAL_HALF_W, y: 0 },
-        { x: cx - GOAL_HALF_W, y: H }, { x: cx + GOAL_HALF_W, y: H },
-      ];
+      const posts = p.y < H / 2
+        ? [{ x: cx - this.gwTop(), y: 0 }, { x: cx + this.gwTop(), y: 0 }]
+        : [{ x: cx - this.gwBottom(), y: H }, { x: cx + this.gwBottom(), y: H }];
       for (const post of posts) {
         const px = p.x - post.x, py = p.y - post.y;
         const pd = Math.sqrt(px * px + py * py);
@@ -275,37 +434,23 @@ export class AirHockeyRoom {
         }
       }
       if (p.y < 0 || p.y > H) {
-        if (p.x < cx - GOAL_HALF_W + PUCK_R) p.x = cx - GOAL_HALF_W + PUCK_R;
-        if (p.x > cx + GOAL_HALF_W - PUCK_R) p.x = cx + GOAL_HALF_W - PUCK_R;
+        if (p.x < cx - gw + PUCK_R) p.x = cx - gw + PUCK_R;
+        if (p.x > cx + gw - PUCK_R) p.x = cx + gw - PUCK_R;
       }
     }
 
     for (const role of ['host', 'guest'] as Role[]) {
       const m = this.mallets[role];
-      const dx = p.x - m.x, dy = p.y - m.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const minDist = PUCK_R + MALLET_R;
-      if (dist < minDist) {
-        const nx = dist > 0 ? dx / dist : 0;
-        const ny = dist > 0 ? dy / dist : role === 'host' ? -1 : 1;
-        p.x = m.x + nx * minDist;
-        p.y = m.y + ny * minDist;
-        let rvx = p.vx - m.vx, rvy = p.vy - m.vy;
-        const vn = rvx * nx + rvy * ny;
-        if (vn < 0) {
-          rvx -= (1 + HIT_RESTITUTION) * vn * nx;
-          rvy -= (1 + HIT_RESTITUTION) * vn * ny;
-          p.vx = rvx + m.vx;
-          p.vy = rvy + m.vy;
-        }
-        const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
-        if (sp < MIN_HIT_SPEED) {
-          const bx = sp > 1 ? p.vx / sp : nx;
-          const by = sp > 1 ? p.vy / sp : ny;
-          p.vx = bx * MIN_HIT_SPEED;
-          p.vy = by * MIN_HIT_SPEED;
-        }
-      }
+      this.collideCircle(p, m.x, m.y, m.vx, m.vy, MALLET_R, role);
+    }
+    // Azuki intrusion body
+    if (this.azuki.mode === 2) {
+      this.collideCircle(p, this.azuki.x, this.azuki.y, this.azuki.vx, 0, AZUKI_R, null);
+    }
+    // item pickup
+    if (this.item) {
+      const dx = p.x - this.item.x, dy = p.y - this.item.y;
+      if (Math.sqrt(dx * dx + dy * dy) < PUCK_R + ITEM_R) this.acquireItem(p);
     }
 
     const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
@@ -317,8 +462,7 @@ export class AirHockeyRoom {
       p.stall += dt;
       if (p.stall >= STALL_SEC) {
         p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
-        p.wait = SERVE_WAIT_SEC; p.stall = 0;
-        this.nextServeDir = 1;
+        p.wait = SERVE_WAIT_SEC; p.serveDir = 1; p.stall = 0;
       }
     } else {
       p.stall = 0;
@@ -328,11 +472,17 @@ export class AirHockeyRoom {
   private stepOnce(dt: number): void {
     this.moveMallet(this.mallets.host, 'host', dt);
     this.moveMallet(this.mallets.guest, 'guest', dt);
+    // Azuki crossing movement
+    if (this.azuki.mode === 2) {
+      this.azuki.x += this.azuki.vx * dt;
+      if (this.azuki.x < -60 || this.azuki.x > W + 60) this.azuki.mode = 0;
+    }
     for (const p of this.pucks) this.stepPuck(p, dt);
-    // puck vs puck (equal mass, elastic) — used once fever adds pucks
+    // puck vs puck (equal mass, elastic)
     for (let i = 0; i < this.pucks.length; i++) {
       for (let j = i + 1; j < this.pucks.length; j++) {
         const a = this.pucks[i], b = this.pucks[j];
+        if (a.wait > 0 || b.wait > 0) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         const minDist = PUCK_R * 2;
@@ -372,15 +522,51 @@ export class AirHockeyRoom {
 
     if (this.phase === 'playing') {
       this.timeLeft -= rawDt;
+      this.matchElapsed += rawDt;
+      if (!this.feverActive && this.timeLeft <= FEVER_SEC && this.timeLeft > 0) {
+        this.startFever();
+      }
       if (this.timeLeft <= 0) {
         this.timeLeft = 0;
         if (this.scoreHost === this.scoreGuest) {
-          this.phase = 'suddenDeath';
-          this.save();
-        } else {
-          this.finishMatch();
+          this.enterSuddenDeath();
           return;
         }
+        this.finishMatch();
+        return;
+      }
+      // fever: +1 puck every second up to the maximum
+      if (this.feverActive && this.pucks.length < MAX_PUCKS) {
+        this.feverTimer += rawDt;
+        if (this.feverTimer >= FEVER_INTERVAL_SEC) {
+          this.feverTimer = 0;
+          this.feverAlt = -this.feverAlt;
+          this.pucks.push(this.makePuck(this.feverAlt, FEVER_RESPAWN_WAIT_SEC));
+          this.broadcastState(true);
+        }
+      }
+      // item spawning (not during fever)
+      if (!this.feverActive && !this.item) {
+        this.itemTimer -= rawDt;
+        if (this.itemTimer <= 0) {
+          this.itemTimer = ITEM_INTERVAL_SEC;
+          this.spawnItem();
+        }
+      }
+      // Azuki intrusion warnings
+      if (!this.feverActive && this.azuki.mode === 0 &&
+          this.intrudeIdx < this.intrudeSchedule.length &&
+          this.matchElapsed >= this.intrudeSchedule[this.intrudeIdx]) {
+        this.intrudeIdx++;
+        const fromLeft = Math.random() < 0.5;
+        this.azuki = {
+          mode: 1,
+          x: fromLeft ? -50 : W + 50,
+          y: rand(H * 0.35, H * 0.65),
+          vx: (fromLeft ? 1 : -1) * INTRUDE_SPEED,
+        };
+        this.warnEndsAt = now + INTRUDE_WARN_SEC * 1000;
+        this.broadcastState(true);
       }
     }
 
@@ -391,12 +577,20 @@ export class AirHockeyRoom {
     const mSpeed = Math.max(
       Math.sqrt(this.mallets.host.vx ** 2 + this.mallets.host.vy ** 2),
       Math.sqrt(this.mallets.guest.vx ** 2 + this.mallets.guest.vy ** 2),
+      this.azuki.mode === 2 ? Math.abs(this.azuki.vx) : 0,
     );
     let n = Math.ceil(((maxSpeed + mSpeed) * dt) / PUCK_R);
     if (n < 1) n = 1;
     if (n > MAX_SUBSTEPS) n = MAX_SUBSTEPS;
     const sub = dt / n;
     for (let i = 0; i < n; i++) this.stepOnce(sub);
+
+    // warning countdown happens in real time: promote warn -> run
+    if (this.azuki.mode === 1 && this.warnEndsAt > 0 && now >= this.warnEndsAt) {
+      this.azuki.mode = 2;
+      this.warnEndsAt = 0;
+      this.broadcastState(true);
+    }
 
     if (now - this.lastBroadcastAt >= BROADCAST_MS) {
       this.broadcastState(false);
@@ -418,6 +612,12 @@ export class AirHockeyRoom {
       sh: this.scoreHost,
       sg: this.scoreGuest,
       tl: Math.round(this.timeLeft * 10) / 10,
+      itm: this.item
+        ? [Math.round(this.item.x), Math.round(this.item.y), this.item.kind === 'goal' ? 0 : 1]
+        : null,
+      gw: [Math.round(this.gwTop()), Math.round(this.gwBottom())],
+      az: [this.azuki.mode, Math.round(this.azuki.x), Math.round(this.azuki.y), this.azuki.vx > 0 ? 1 : -1],
+      fv: this.feverActive ? 1 : 0,
     });
     void force;
   }
@@ -467,7 +667,8 @@ export class AirHockeyRoom {
     });
     if (this.phase !== 'lobby') {
       this.phase = 'lobby';
-      this.resetPucks();
+      this.resetPucks(1);
+      this.resetStep4();
       this.save();
       this.broadcast({ type: 'peerLeft' });
     }
