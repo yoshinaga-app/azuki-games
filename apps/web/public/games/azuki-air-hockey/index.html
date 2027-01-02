@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>あずき対戦エアホッケー（STEP1：操作と物理）</title>
+<title>あずき対戦エアホッケー（STEP2：得点・タイマー・サドンデス）</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%;
@@ -21,23 +21,28 @@
     text-align: center; color: #cfe6ee;
     pointer-events: none; z-index: 2;
   }
-  #hudTop { top: calc(env(safe-area-inset-top, 0px) + 6px); font-size: 13px; opacity: 0.9; }
-  #hudBottom { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); font-size: 13px; }
+  #hudTop { font-size: 15px; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; box-sizing: border-box; }
+  #hudTop #timer { font-size: 24px; font-weight: bold; color: #ffffff; }
+  #hudInfo { font-size: 16px; font-weight: bold; color: #ffffff; }
+  #hudInfo #stateMsg { color: #f2c14e; font-size: 14px; margin-left: 10px; }
+  #hudBottom { font-size: 13px; }
   #version { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); font-size: 10px; color: #7fa3b0; pointer-events: none; z-index: 2; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="hudTop">あずき対戦エアホッケー　STEP1：操作と物理の確認用</div>
-<div class="hud" id="hudBottom">指でドラッグして、パックを打ち返してみてください</div>
-<div id="version">v0.2-step1</div>
+<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP2</span></div>
+<div class="hud" id="hudInfo"><span id="youScore">あなた 0</span><span id="stateMsg"></span></div>
+<div class="hud" id="hudBottom">タップでスタート</div>
+<div id="version">v0.3-step2</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
 var CONFIG = {
   courtW: 390,          // コートの論理幅
   courtH: 650,          // コートの論理高さ
-  topSpace: 44,         // コートの上に確保する余白（HUD用。コートと重ねない）
+  topSpace: 52,         // コートの上に確保する余白（HUD用。コートと重ねない）
+  matchSec: 60,         // 1試合の秒数
   fingerSpace: 120,     // コートの下に確保する指置き余白（マレットを一番下まで下げるため）
   maxSubsteps: 48,      // 物理計算の分割数の上限（すり抜け防止）
   puckR: 15,            // パックの半径
@@ -59,7 +64,12 @@ var CONFIG = {
 var canvas = document.getElementById('game');
 var ctx = canvas.getContext('2d');
 var hudTop = document.getElementById('hudTop');
+var hudInfo = document.getElementById('hudInfo');
 var hudBottom = document.getElementById('hudBottom');
+var elOppScore = document.getElementById('oppScore');
+var elTimer = document.getElementById('timer');
+var elYouScore = document.getElementById('youScore');
+var elStateMsg = document.getElementById('stateMsg');
 var view = { scale: 1, ox: 0, oy: 0, courtOy: 0, courtBottom: 0, w: 0, h: 0 };
 
 function resize() {
@@ -76,8 +86,9 @@ function resize() {
   view.courtOy = view.oy + CONFIG.topSpace * view.scale;
   view.courtBottom = view.courtOy + CONFIG.courtH * view.scale;
   /* HUDはコートの外（上余白・下余白）の中に置く */
-  hudTop.style.top = Math.max(0, view.oy + 4) + 'px';
-  hudBottom.style.top = (view.courtBottom + 6) + 'px';
+  hudTop.style.top = Math.max(0, view.oy + 6) + 'px';
+  hudInfo.style.top = (view.courtBottom + 6) + 'px';
+  hudBottom.style.top = (view.courtBottom + 34) + 'px';
   hudBottom.style.bottom = 'auto';
 }
 window.addEventListener('resize', resize);
@@ -88,21 +99,44 @@ var puck = { x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0 };
 var mallet = { x: CONFIG.courtW / 2, y: CONFIG.courtH - 110, vx: 0, vy: 0 };
 var pointer = { active: false, id: null, tx: mallet.x, ty: mallet.y };
 var serveTimer = CONFIG.serveWaitSec;
-var serveDir = 1; // 1=手前（プレイヤー側）へ, -1=奥へ。ゴールごとに交互
+var nextServeDir = 1; // 1=手前（プレイヤー側）へ, -1=奥へ
 var stallTime = 0;
 
-function resetPuck() {
+/* 試合の状態：idle（開始待ち）/ playing / suddenDeath / finished */
+var state = 'idle';
+var scoreYou = 0;
+var scoreOpp = 0;
+var timeLeft = CONFIG.matchSec;
+
+function resetPuck(dir) {
   puck.x = CONFIG.courtW / 2;
   puck.y = CONFIG.courtH / 2;
   puck.vx = 0; puck.vy = 0;
+  if (dir) nextServeDir = dir;
   serveTimer = CONFIG.serveWaitSec;
   stallTime = 0;
 }
 function serve() {
-  var ang = (Math.PI / 2) * serveDir + 0.25 * serveDir;
-  puck.vx = Math.sin(0.25) * CONFIG.serveSpeed * (serveDir > 0 ? 1 : -1);
-  puck.vy = Math.cos(0.25) * CONFIG.serveSpeed * serveDir;
-  serveDir = -serveDir;
+  puck.vx = Math.sin(0.25) * CONFIG.serveSpeed * nextServeDir;
+  puck.vy = Math.cos(0.25) * CONFIG.serveSpeed * nextServeDir;
+}
+function startMatch() {
+  scoreYou = 0;
+  scoreOpp = 0;
+  timeLeft = CONFIG.matchSec;
+  state = 'playing';
+  resetPuck(1);
+}
+function finishMatch() {
+  state = 'finished';
+  puck.vx = 0; puck.vy = 0;
+}
+/* side: 'top'=奥のゴールに入った（あなたの得点）, 'bottom'=手前のゴールに入った（相手の得点） */
+function onGoal(side) {
+  if (side === 'top') scoreYou++; else scoreOpp++;
+  if (state === 'suddenDeath') { finishMatch(); return; }
+  /* ゴールされた側へサーブする */
+  resetPuck(side === 'top' ? -1 : 1);
 }
 
 /* ===== 入力 ===== */
@@ -119,6 +153,7 @@ function setTarget(clientX, clientY) {
 }
 canvas.addEventListener('pointerdown', function (e) {
   e.preventDefault();
+  if (state === 'idle' || state === 'finished') startMatch();
   pointer.active = true; pointer.id = e.pointerId;
   setTarget(e.clientX, e.clientY);
 }, { passive: false });
@@ -167,6 +202,9 @@ function stepOnce(dt) {
   mallet.vy = dt > 0 ? sy / dt : 0;
   mallet.x += sx; mallet.y += sy;
 
+  /* 試合中以外はパックを動かさない */
+  if (state !== 'playing' && state !== 'suddenDeath') return;
+
   /* サーブ待ち */
   if (serveTimer > 0) {
     serveTimer -= dt;
@@ -187,8 +225,8 @@ function stepOnce(dt) {
   /* 上下：ゴールに入ったら中央へ戻す。それ以外は跳ね返る */
   var cx = CONFIG.courtW / 2;
   var inGoalX = Math.abs(puck.x - cx) < CONFIG.goalHalfW - 4;
-  if (puck.y < -CONFIG.puckR) { resetPuck(); return; }
-  if (puck.y > CONFIG.courtH + CONFIG.puckR) { resetPuck(); return; }
+  if (puck.y < -CONFIG.puckR) { onGoal('top'); return; }
+  if (puck.y > CONFIG.courtH + CONFIG.puckR) { onGoal('bottom'); return; }
   if (!inGoalX) {
     if (puck.y < CONFIG.puckR && puck.vy < 0) { puck.y = CONFIG.puckR; puck.vy = Math.abs(puck.vy) * CONFIG.wallRestitution; }
     if (puck.y > CONFIG.courtH - CONFIG.puckR && puck.vy > 0) { puck.y = CONFIG.courtH - CONFIG.puckR; puck.vy = -Math.abs(puck.vy) * CONFIG.wallRestitution; }
@@ -255,7 +293,7 @@ function stepOnce(dt) {
   /* 止まり対策：遅い状態が続いたら中央から出し直す */
   if (spd < CONFIG.stallSpeed) {
     stallTime += dt;
-    if (stallTime >= CONFIG.stallSec) resetPuck();
+    if (stallTime >= CONFIG.stallSec) resetPuck(1);
   } else {
     stallTime = 0;
   }
@@ -305,6 +343,35 @@ function draw() {
   ctx.strokeStyle = 'rgba(23,50,60,0.35)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR, 0, Math.PI * 2); ctx.stroke();
+
+  /* 結果表示（最小限。演出はSTEP5） */
+  if (state === 'finished') {
+    ctx.fillStyle = 'rgba(16,34,43,0.78)';
+    ctx.fillRect(30, H / 2 - 90, W - 60, 180);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(scoreYou > scoreOpp ? 'あなたの勝ち！' : 'あいての勝ち', cx, H / 2 - 28);
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('あなた ' + scoreYou + ' - ' + scoreOpp + ' あいて', cx, H / 2 + 22);
+    ctx.font = '15px sans-serif';
+    ctx.fillText('タップでもう1回', cx, H / 2 + 62);
+  }
+}
+
+/* ===== HUD ===== */
+function updateHud() {
+  elOppScore.textContent = 'あいて ' + scoreOpp;
+  elYouScore.textContent = 'あなた ' + scoreYou;
+  if (state === 'suddenDeath') elTimer.textContent = 'SD';
+  else elTimer.textContent = String(Math.max(0, Math.ceil(timeLeft)));
+  if (state === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
+  else if (state === 'finished') elStateMsg.textContent = scoreYou > scoreOpp ? 'あなたの勝ち' : 'あいての勝ち';
+  else elStateMsg.textContent = '';
+  hudBottom.textContent =
+    state === 'idle' ? 'タップでスタート' :
+    state === 'finished' ? 'タップでもう1回' :
+    '指でドラッグして、パックを打ち返してみてください';
 }
 
 /* ===== ループ ===== */
@@ -314,14 +381,30 @@ function frame(ts) {
   var dt = (ts - lastTs) / 1000;
   lastTs = ts;
   if (dt > 0.05) dt = 0.05;
-  if (dt > 0) step(dt);
+  if (dt > 0) {
+    /* タイマー */
+    if (state === 'playing') {
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        if (scoreYou === scoreOpp) state = 'suddenDeath';
+        else finishMatch();
+      }
+    }
+    step(dt);
+  }
   draw();
+  updateHud();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 /* テスト用ハンドル */
-window.__AH = { CONFIG: CONFIG, puck: puck, mallet: mallet, pointer: pointer, step: step, resetPuck: resetPuck, view: view };
+window.__AH = {
+  CONFIG: CONFIG, puck: puck, mallet: mallet, pointer: pointer, step: step,
+  resetPuck: resetPuck, view: view, startMatch: startMatch,
+  getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft }; }
+};
 </script>
 </body>
 </html>
