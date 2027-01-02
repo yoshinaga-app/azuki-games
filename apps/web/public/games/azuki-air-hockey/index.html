@@ -82,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.9-step5</div>
+<div id="version">v0.10-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -126,6 +126,10 @@ var CONFIG = {
   feverRespawnWaitSec: 0.3, // フィーバー中にゴールしたパックの復活待ち
   feverIntrudeMin: 2,   // フィーバー中のあずき乱入の最小回数
   feverIntrudeMax: 3,   // フィーバー中のあずき乱入の最大回数
+  latchMin: 1,          // じゃれつきの最小回数（1試合）
+  latchMax: 2,          // じゃれつきの最大回数（1試合）
+  latchWarnSec: 0.8,    // じゃれつきの予告時間
+  latchHoldSec: 1.5,    // じゃれつきで動けなくなる時間
   /* STEP5（仮の数値） */
   strongHitSpeed: 1000, // 強打と判定するパックの速さ
   trailLen: 12,         // パックの光の尾の長さ
@@ -284,6 +288,7 @@ function resetStep4() {
   feverElapsed = 0;
   feverIntrudeSchedule = [];
   feverIntrudeIdx = 0;
+  resetLatch();
   var count = CONFIG.intrudeMin + Math.floor(Math.random() * (CONFIG.intrudeMax - CONFIG.intrudeMin + 1));
   intrudeSchedule = [randRange(12, 28), randRange(34, 48)].slice(0, count).sort(function (a, b) { return a - b; });
   intrudeIdx = 0;
@@ -327,6 +332,33 @@ function startFever() {
   expandTopUntil = -1;
   expandBottomUntil = -1;
   triggerFeverCut();
+}
+/* あずきのじゃれつき（1人用は自分のマレットだけが対象） */
+var latch = { mode: 0, warnEnd: 0, holdEnd: 0 }; // mode: 0なし 1予告 2じゃれつき中
+var latchSchedule = [];
+var latchIdx = 0;
+function resetLatch() {
+  var count = CONFIG.latchMin + Math.floor(Math.random() * (CONFIG.latchMax - CONFIG.latchMin + 1));
+  latchSchedule = [randRange(8, 20), randRange(24, 36)].slice(0, count)
+    .sort(function (a, b) { return a - b; });
+  latchIdx = 0;
+  latch = { mode: 0, warnEnd: 0, holdEnd: 0 };
+}
+function stepLatch() {
+  if (latch.mode === 0) {
+    if (!feverActive && state === 'playing' && azuki.mode === 0 &&
+        latchIdx < latchSchedule.length && matchElapsed >= latchSchedule[latchIdx]) {
+      latchIdx++;
+      latch.mode = 1;
+      latch.warnEnd = matchElapsed + CONFIG.latchWarnSec;
+    }
+  } else if (latch.mode === 1 && matchElapsed >= latch.warnEnd) {
+    latch.mode = 2;
+    latch.holdEnd = matchElapsed + CONFIG.latchHoldSec;
+  } else if (latch.mode === 2 && matchElapsed >= latch.holdEnd) {
+    latch.mode = 0;
+  }
+  if (feverActive || state === 'suddenDeath') latch.mode = 0;
 }
 function startIntrudeWarnSolo() {
   var fromLeft = Math.random() < 0.5;
@@ -382,6 +414,7 @@ function step4Clock(dt) {
     }
   }
   if (azuki.mode === 1 && matchElapsed >= azukiWarnAt) azuki.mode = 2;
+  stepLatch();
 }
 
 /* ===== 入力 ===== */
@@ -454,6 +487,8 @@ function stepOnce(dt) {
   var maxStep = CONFIG.malletMaxSpeed * dt;
   var sx = md > 0 ? mdx / md * Math.min(md, maxStep) : 0;
   var sy = md > 0 ? mdy / md * Math.min(md, maxStep) : 0;
+  /* じゃれつき中は動けない */
+  if (latch.mode === 2) { sx = 0; sy = 0; }
   mallet.vx = dt > 0 ? sx / dt : 0;
   mallet.vy = dt > 0 ? sy / dt : 0;
   mallet.x += sx; mallet.y += sy;
@@ -620,6 +655,7 @@ var net = {
   gw: [CONFIG.goalHalfW, CONFIG.goalHalfW], // [上, 下] サーバー座標
   az: [0, 0, 0, 1], // [mode, x, y, dir] サーバー座標
   fv: 0,
+  lt: [0, 0, 0], // じゃれつき [mode, target(0=ホスト,1=ゲスト), 残り秒]
   ry: 0, // 現在のラリー（サーバー集計）
   endStats: { maxShot: 0, maxRally: 0 }
 };
@@ -745,6 +781,7 @@ function onNetMessage(msg) {
     if (msg.fv && !net.fv) triggerFeverCut();
     net.fv = msg.fv || 0;
     net.ry = msg.ry || 0;
+    net.lt = msg.lt || [0, 0, 0];
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
     reconcile(msg);
     /* 相手マレットの目標位置（自画面座標へ変換） */
@@ -890,8 +927,10 @@ function predPuck(p, dt, sm) {
 }
 
 function onlineFrame(dt, nowMs) {
-  /* 自分マレットは今まで通り指に即追従させる（通信を待たない） */
-  stepMalletOnly(dt);
+  /* 自分マレットは今まで通り指に即追従させる（通信を待たない）。
+     ただし自分がじゃれつき中は止める */
+  var myBit = myRole === 'guest' ? 1 : 0;
+  if (!(net.lt[0] === 2 && net.lt[1] === myBit)) stepMalletOnly(dt);
   /* あずきの表示位置を少し進める（サーバー状態で随時補正される） */
   if (netAzuki.mode === 2) netAzuki.x += netAzuki.vx * dt;
   if (net.phase === 'playing' || net.phase === 'suddenDeath') predStep(dt);
@@ -1105,6 +1144,37 @@ function updateTrail(p) {
     p.trail.pop();
   }
 }
+/* じゃれつきの表示：予告は透けたあずき、本番はマレットの上にあずき＋残り時間の輪 */
+function drawLatchAt(x, y, mode, remainSec) {
+  if (!mode) return;
+  var now = performance.now();
+  if (mode === 1) {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(now / 90));
+    ctx.strokeStyle = '#f2c14e';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR + 10, 0, Math.PI * 2); ctx.stroke();
+    if (azukiReady()) {
+      var gw = 52, gh = gw * 301 / 320;
+      ctx.drawImage(azukiImg, x - gw / 2, y - gh - 6, gw, gh);
+    }
+    ctx.restore();
+    return;
+  }
+  /* じゃれつき中 */
+  if (azukiReady()) {
+    var aw = 68, ah = aw * 301 / 320;
+    ctx.drawImage(azukiImg, x - aw / 2, y - ah / 2 - 6, aw, ah);
+  }
+  var ratio = Math.max(0, Math.min(1, remainSec / CONFIG.latchHoldSec));
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR + 9, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f2c14e';
+  ctx.beginPath();
+  ctx.arc(x, y, CONFIG.malletR + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+  ctx.stroke();
+}
 /* 演出レイヤー（紙吹雪・大喜び・大爆発の光） */
 function drawFxLayer() {
   var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
@@ -1164,17 +1234,23 @@ function drawFeverCut() {
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = 'rgba(16,34,43,0.45)';
   ctx.fillRect(0, H / 2 - 64, W, 128);
+  /* あずきは左、文字はその右。文字幅を測って顔に重ならない位置に置く */
+  ctx.font = 'bold 36px sans-serif';
+  var mt = ctx.measureText('フィーバー！');
+  var tw = (mt && mt.width) || 200;
+  var azW = 104, azH = azW * 301 / 320;
+  var azRight = cxp - 58; // あずきの右端
+  var azLeft = azRight - azW;
   if (azukiReady()) {
-    var aw = 118, ah = aw * 301 / 320;
-    ctx.drawImage(azukiImg, cxp - 158, H / 2 - ah / 2, aw, ah);
+    ctx.drawImage(azukiImg, azLeft, H / 2 - azH / 2, azW, azH);
   }
+  var txC = azRight + 14 + tw / 2; // 文字の中心（あずきと14px空ける）
   ctx.textAlign = 'center';
-  ctx.font = 'bold 38px sans-serif';
   ctx.lineWidth = 8;
   ctx.strokeStyle = '#17323c';
-  ctx.strokeText('フィーバー！', cxp + 42, H / 2 + 13);
+  ctx.strokeText('フィーバー！', txC, H / 2 + 13);
   ctx.fillStyle = '#f2c14e';
-  ctx.fillText('フィーバー！', cxp + 42, H / 2 + 13);
+  ctx.fillText('フィーバー！', txC, H / 2 + 13);
   ctx.restore();
 }
 var endFlashUntil = 0;
@@ -1426,6 +1502,12 @@ function draw() {
     drawMalletAt(oppView.x, oppView.y, '#e2703a');
     /* 自分マレット */
     drawMalletAt(mallet.x, mallet.y, '#f2c14e');
+    /* じゃれつき（対象マレットに表示） */
+    if (net.lt[0]) {
+      var ltIsMe = (net.lt[1] === 1) === (myRole === 'guest');
+      var ltPos = ltIsMe ? mallet : oppView;
+      drawLatchAt(ltPos.x, ltPos.y, net.lt[0], net.lt[2]);
+    }
     /* アイテム獲得の演出 */
     drawItemFx();
 
@@ -1463,6 +1545,11 @@ function draw() {
 
   /* マレット */
   drawMalletAt(mallet.x, mallet.y, '#f2c14e');
+  /* じゃれつき */
+  if (latch.mode) {
+    drawLatchAt(mallet.x, mallet.y, latch.mode,
+      latch.mode === 1 ? latch.warnEnd - matchElapsed : latch.holdEnd - matchElapsed);
+  }
   /* アイテム獲得の演出 */
   drawItemFx();
 
@@ -1573,7 +1660,8 @@ window.__AH = {
         gwTop: gwTopS(), gwBottom: gwBottomS(), azuki: azuki,
         pucks: pucks.length, itemFxText: itemFx.text, itemFxUntil: itemFx.until,
         feverElapsed: feverElapsed, feverIntrudeSchedule: feverIntrudeSchedule,
-        feverIntrudeIdx: feverIntrudeIdx
+        feverIntrudeIdx: feverIntrudeIdx,
+        latch: latch, latchSchedule: latchSchedule
       };
     },
     spawnItem: spawnItem,
@@ -1582,14 +1670,16 @@ window.__AH = {
     intrudeNow: function () {
       azuki = { mode: 2, x: -50, y: CONFIG.courtH / 2, vx: CONFIG.intrudeSpeed };
     },
-    setTimeLeft: function (s) { timeLeft = s; }
+    setTimeLeft: function (s) { timeLeft = s; },
+    setLatchSchedule: function (arr) { latchSchedule = arr.slice(); latchIdx = 0; }
   },
   step5: {
     get: function () {
       return {
         rally: rally, matchStats: matchStats, particles: particles.length,
         goalFxUntil: goalFxUntil, shakeUntil: shakeUntil,
-        endStats: net.endStats, ry: net.ry, feverCutUntil: feverCut.until
+        endStats: net.endStats, ry: net.ry, feverCutUntil: feverCut.until,
+        lt: net.lt
       };
     },
     triggerGoalFx: triggerGoalFx,
