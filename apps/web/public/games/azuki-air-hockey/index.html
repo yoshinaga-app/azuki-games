@@ -75,7 +75,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.6-step4</div>
+<div id="version">v0.7-step4</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -105,8 +105,8 @@ var CONFIG = {
   sendIntervalMs: 33,   // オンラインでマレット位置を送る間隔（約30回/秒）
   snapDist: 90,         // 予測とサーバー状態がこれ以上ずれたら即座に合わせる
   /* STEP4（仮の数値） */
-  itemIntervalSec: 12,  // アイテムの出現間隔
-  itemRadius: 18,       // アイテムの半径
+  itemIntervalSec: 8,   // アイテムの出現間隔
+  itemRadius: 26,       // アイテムの半径
   goalExpandSec: 5,     // ゴール拡大の持続秒数
   goalExpandMul: 1.5,   // ゴール拡大の倍率
   intrudeMin: 1,        // あずき乱入の最小回数（1試合）
@@ -114,7 +114,7 @@ var CONFIG = {
   intrudeWarnSec: 0.8,  // 乱入予告の秒数
   intrudeSpeed: 380,    // あずきが横切る速さ
   azukiR: 26,           // あずきの当たり判定の半径
-  feverSec: 10,         // フィーバーが始まる残り秒数
+  feverSec: 20,         // フィーバーが始まる残り秒数
   feverIntervalSec: 1,  // フィーバーでパックが増える間隔
   feverRespawnWaitSec: 0.3 // フィーバー中にゴールしたパックの復活待ち
 };
@@ -264,6 +264,7 @@ function acquireItem(p) {
   var kind = item.kind;
   item = null;
   itemTimer = CONFIG.itemIntervalSec;
+  triggerItemFx(kind);
   /* 1人用では最後に打ったのは常に自分。相手＝奥側 */
   if (kind === 'goal') {
     expandTopUntil = matchElapsed + CONFIG.goalExpandSec;
@@ -682,6 +683,10 @@ function onNetMessage(msg) {
     net.sh = msg.scoreHost; net.sg = msg.scoreGuest;
     return;
   }
+  if (msg.type === 'itemFx') {
+    triggerItemFx(msg.kind);
+    return;
+  }
   if (msg.type === 'peerLeft') {
     net.phase = 'lobby';
     setNotice('相手が切れました', 4);
@@ -865,6 +870,63 @@ function viewGoalWidths() {
   }
   return { top: gwTopS(), bottom: gwBottomS() };
 }
+/* ===== アイテム獲得の演出（大きな表示・効果音・画面の光） ===== */
+var itemFx = { text: '', until: 0 };
+var audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続行 */ }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playItemSound() {
+  if (!audioCtx) return;
+  var t = audioCtx.currentTime;
+  var notes = [880, 1318.5];
+  for (var i = 0; i < notes.length; i++) {
+    var o = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = notes[i];
+    var at = t + i * 0.09;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.start(at);
+    o.stop(at + 0.32);
+  }
+}
+function triggerItemFx(kind) {
+  itemFx.text = kind === 'goal' ? 'ゴール拡大！' : 'パック2個！';
+  itemFx.until = performance.now() + 1100;
+  playItemSound();
+}
+function drawItemFx() {
+  var now = performance.now();
+  if (now >= itemFx.until) return;
+  var remain = (itemFx.until - now) / 1100; // 1 → 0
+  var W = CONFIG.courtW, H = CONFIG.courtH;
+  /* 画面の光（だんだん消える） */
+  ctx.fillStyle = 'rgba(242,193,78,' + (0.32 * remain).toFixed(3) + ')';
+  ctx.fillRect(0, 0, W, H);
+  /* アイテム名を大きく */
+  var scale = 1 + 0.25 * remain;
+  ctx.save();
+  ctx.translate(W / 2, H / 2 - 60);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = Math.min(1, remain * 2);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#17323c';
+  ctx.strokeText(itemFx.text, 0, 0);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillText(itemFx.text, 0, 0);
+  ctx.restore();
+}
+
 function gwsMsgOnline() {
   var g = viewGoalWidths();
   if (g.top > CONFIG.goalHalfW) return '相手のゴール拡大中！';
@@ -872,15 +934,28 @@ function gwsMsgOnline() {
   return '';
 }
 function drawItemAt(x, y, kind) {
+  var R = CONFIG.itemRadius;
+  var pulse = 0.5 + 0.5 * Math.sin(Date.now() / 280);
+  /* 光の輪（明滅） */
+  var g = ctx.createRadialGradient(x, y, R * 0.4, x, y, R * 2.2);
+  g.addColorStop(0, 'rgba(242,193,78,' + (0.5 + 0.3 * pulse).toFixed(3) + ')');
+  g.addColorStop(1, 'rgba(242,193,78,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, R * 2.2, 0, Math.PI * 2); ctx.fill();
+  /* 本体（影で光らせる） */
+  ctx.save();
+  ctx.shadowColor = '#f2c14e';
+  ctx.shadowBlur = 16 + 12 * pulse;
   ctx.fillStyle = '#f2c14e';
-  ctx.beginPath(); ctx.arc(x, y, CONFIG.itemRadius, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   ctx.strokeStyle = '#17323c';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(x, y, CONFIG.itemRadius, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#17323c';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText(kind === 'goal' ? '⇔' : '×2', x, y + 5);
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(kind === 'goal' ? '⇔' : '×2', x, y + 7);
 }
 function drawAzukiAt(x, y, vxView) {
   var w = 86, h = w * 301 / 320;
@@ -942,7 +1017,7 @@ function drawResultBox(title, scoreLine, sub) {
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#10222b';
-  ctx.fillRect(0, 0, view.w, view.h);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   var dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.courtOy);
 
@@ -984,6 +1059,8 @@ function draw() {
     drawMalletAt(oppView.x, oppView.y, '#e2703a');
     /* 自分マレット */
     drawMalletAt(mallet.x, mallet.y, '#f2c14e');
+    /* アイテム獲得の演出 */
+    drawItemFx();
 
     if (net.phase === 'countdown') {
       var remain = Math.ceil((net.startAt - (Date.now() + net.clockOff)) / 1000);
@@ -1014,6 +1091,8 @@ function draw() {
 
   /* マレット */
   drawMalletAt(mallet.x, mallet.y, '#f2c14e');
+  /* アイテム獲得の演出 */
+  drawItemFx();
 
   /* 結果表示（最小限。演出はSTEP5） */
   if (state === 'finished') {
@@ -1112,7 +1191,7 @@ window.__AH = {
       return {
         item: item, feverActive: feverActive, matchElapsed: matchElapsed,
         gwTop: gwTopS(), gwBottom: gwBottomS(), azuki: azuki,
-        pucks: pucks.length
+        pucks: pucks.length, itemFxText: itemFx.text, itemFxUntil: itemFx.until
       };
     },
     spawnItem: spawnItem,
