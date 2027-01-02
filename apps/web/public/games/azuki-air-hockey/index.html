@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>あずき対戦エアホッケー（STEP4：アイテム・乱入・フィーバー）</title>
+<title>あずき対戦エアホッケー（STEP5：演出と音）</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%;
@@ -32,6 +32,12 @@
     z-index: 3; font-size: 14px; padding: 8px 14px;
     background: #2b7a8c; color: #fff; border: none; border-radius: 999px;
   }
+  #btnRematch {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+    z-index: 3; font-size: 17px; font-weight: bold; padding: 12px 30px;
+    background: #f2c14e; color: #17323c; border: none; border-radius: 999px;
+  }
   #lobby {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
     z-index: 4; width: min(84vw, 320px);
@@ -57,10 +63,11 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP4</span></div>
+<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP5</span></div>
 <div class="hud" id="hudInfo"><span id="youScore">あなた 0</span><span id="stateMsg"></span></div>
 <div class="hud" id="hudBottom">タップでスタート</div>
 <button id="vsBtn">対戦</button>
+<button id="btnRematch" hidden>もう1回</button>
 <div id="lobby" hidden>
   <h2>オンライン対戦</h2>
   <div id="lobbyStatus">部屋を作るか、コードで入ってください</div>
@@ -75,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.7-step4</div>
+<div id="version">v0.8-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -116,7 +123,13 @@ var CONFIG = {
   azukiR: 26,           // あずきの当たり判定の半径
   feverSec: 20,         // フィーバーが始まる残り秒数
   feverIntervalSec: 1,  // フィーバーでパックが増える間隔
-  feverRespawnWaitSec: 0.3 // フィーバー中にゴールしたパックの復活待ち
+  feverRespawnWaitSec: 0.3, // フィーバー中にゴールしたパックの復活待ち
+  /* STEP5（仮の数値） */
+  strongHitSpeed: 1000, // 強打と判定するパックの速さ
+  trailLen: 12,         // パックの光の尾の長さ
+  confettiCount: 90,    // ゴールの紙吹雪の数
+  feverConfettiCount: 24, // フィーバー中のゴールの紙吹雪の数（控えめ）
+  rallyHeatMax: 25      // ラリーでパックの色が最大まで盛り上がる回数
 };
 
 var canvas = document.getElementById('game');
@@ -157,7 +170,7 @@ resize();
 function makePuck(serveDir, wait) {
   return {
     x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, stall: 0,
-    wait: wait, serveDir: serveDir, lastHit: 'you'
+    wait: wait, serveDir: serveDir, lastHit: 'you', hitCool: 0, trail: []
   };
 }
 var pucks = [makePuck(1, CONFIG.serveWaitSec)];
@@ -190,6 +203,9 @@ function startMatch() {
   scoreOpp = 0;
   timeLeft = CONFIG.matchSec;
   matchElapsed = 0;
+  rally = 0;
+  matchStats = { maxShot: 0, maxRally: 0 };
+  particles = [];
   pucks = [makePuck(1, CONFIG.serveWaitSec)];
   puck = pucks[0];
   resetStep4();
@@ -199,10 +215,14 @@ function finishMatch() {
   state = 'finished';
   finishElapsed = 0;
   for (var i = 0; i < pucks.length; i++) { pucks[i].vx = 0; pucks[i].vy = 0; }
+  /* フィーバーで終わったらまとめて大爆発 */
+  if (feverActive) triggerExplosion();
 }
 /* side: 'top'=奥のゴールに入った（あなたの得点）, 'bottom'=手前のゴールに入った（相手の得点） */
 function onGoalP(p, side) {
   if (side === 'top') scoreYou++; else scoreOpp++;
+  rally = 0;
+  triggerGoalFx(side === 'top' ? 0 : CONFIG.courtH, feverActive);
   if (state === 'suddenDeath') { finishMatch(); return; }
   /* ゴールされた側へサーブする */
   var dir = side === 'top' ? -1 : 1;
@@ -220,6 +240,20 @@ function onGoalP(p, side) {
   }
 }
 function onGoal(side) { onGoalP(pucks[0], side); }
+
+/* ===== STEP5（1人用）：ラリーと記録 ===== */
+var rally = 0;
+var matchStats = { maxShot: 0, maxRally: 0 };
+function registerHitFx(p) {
+  var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (sp > matchStats.maxShot) matchStats.maxShot = Math.round(sp);
+  rally++;
+  if (rally > matchStats.maxRally) matchStats.maxRally = rally;
+  playHitSound(sp, rally);
+  if (sp >= CONFIG.strongHitSpeed) {
+    addShake(4 + 6 * Math.min(1, sp / CONFIG.maxPuckSpeed), 180);
+  }
+}
 
 /* ===== STEP4（1人用）：アイテム・あずき乱入・フィーバー ===== */
 var matchElapsed = 0;
@@ -430,6 +464,7 @@ function stepOnce(dt) {
 }
 
 function stepPuckSolo(p, dt) {
+  if (p.hitCool > 0) p.hitCool -= dt;
   /* サーブ待ち */
   if (p.wait > 0) {
     p.wait -= dt;
@@ -482,7 +517,12 @@ function stepPuckSolo(p, dt) {
   }
 
   /* マレットとの当たり判定 */
-  collideMallet(p, mallet);
+  if (collideMallet(p, mallet)) {
+    if (p.hitCool <= 0) {
+      p.hitCool = 0.08;
+      registerHitFx(p);
+    }
+  }
   /* あずきの体との当たり判定 */
   if (azuki.mode === 2) {
     collideMallet(p, { x: azuki.x, y: azuki.y, vx: azuki.vx, vy: 0 }, CONFIG.azukiR);
@@ -514,7 +554,7 @@ function collideMallet(p, m, r) {
   var dx = p.x - m.x, dy = p.y - m.y;
   var dist = Math.sqrt(dx * dx + dy * dy);
   var minDist = CONFIG.puckR + (r || CONFIG.malletR);
-  if (dist >= minDist) return;
+  if (dist >= minDist) return false;
   var nx = dist > 0 ? dx / dist : 0, ny = dist > 0 ? dy / dist : -1;
   p.x = m.x + nx * minDist;
   p.y = m.y + ny * minDist;
@@ -533,6 +573,7 @@ function collideMallet(p, m, r) {
     p.vx = bx * CONFIG.minHitSpeed;
     p.vy = by * CONFIG.minHitSpeed;
   }
+  return true;
 }
 
 /* ===== オンライン対戦 ===== */
@@ -549,7 +590,9 @@ var net = {
   itm: null, // [x, y, kind] サーバー座標
   gw: [CONFIG.goalHalfW, CONFIG.goalHalfW], // [上, 下] サーバー座標
   az: [0, 0, 0, 1], // [mode, x, y, dir] サーバー座標
-  fv: 0
+  fv: 0,
+  ry: 0, // 現在のラリー（サーバー集計）
+  endStats: { maxShot: 0, maxRally: 0 }
 };
 var netAzuki = { mode: 0, x: 0, y: 0, vx: 0 }; // あずきの表示用推定（サーバー座標）
 var pred = []; // 予測パック（サーバー座標） {x,y,vx,vy,wait}
@@ -671,6 +714,7 @@ function onNetMessage(msg) {
       netAzuki.vx = msg.az[3] * CONFIG.intrudeSpeed;
     }
     net.fv = msg.fv || 0;
+    net.ry = msg.ry || 0;
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
     reconcile(msg);
     /* 相手マレットの目標位置（自画面座標へ変換） */
@@ -681,6 +725,12 @@ function onNetMessage(msg) {
   }
   if (msg.type === 'end') {
     net.sh = msg.scoreHost; net.sg = msg.scoreGuest;
+    net.endStats = { maxShot: msg.maxShot || 0, maxRally: msg.maxRally || 0 };
+    if (msg.fever) triggerExplosion();
+    return;
+  }
+  if (msg.type === 'goalFx') {
+    triggerGoalFx(flipY(msg.side === 'top' ? 0 : CONFIG.courtH), !!msg.fever);
     return;
   }
   if (msg.type === 'itemFx') {
@@ -708,13 +758,14 @@ function reconcile(msg) {
   lastScoreKey = key;
   if (snapAll) {
     pred = snapPucks.map(function (a) {
-      return { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: a[4] ? 0.3 : 0 };
+      return { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: a[4] ? 0.3 : 0, hitCool: 0, trail: [] };
     });
     return;
   }
   for (var i = 0; i < snapPucks.length; i++) {
     var a = snapPucks[i], p = pred[i];
-    if (!p) { pred[i] = { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: 0 }; continue; }
+    if (!p) { pred[i] = { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: 0, hitCool: 0, trail: [] }; continue; }
+    if (p.hitCool === undefined) { p.hitCool = 0; p.trail = []; }
     var dx = a[0] - p.x, dy = a[1] - p.y;
     var err = Math.sqrt(dx * dx + dy * dy);
     if (err > CONFIG.snapDist || (a[4] && !p.wait)) {
@@ -766,6 +817,7 @@ function predStep(dt) {
 }
 
 function predPuck(p, dt, sm) {
+  if (p.hitCool > 0) p.hitCool -= dt;
   if (p.wait > 0) { p.wait -= dt; return; }
   p.x += p.vx * dt;
   p.y += p.vy * dt;
@@ -784,7 +836,17 @@ function predPuck(p, dt, sm) {
     if (p.y < CONFIG.puckR) { p.y = CONFIG.puckR; p.vy = 0; }
     if (p.y > CONFIG.courtH - CONFIG.puckR) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = 0; }
   }
-  collideMallet(p, sm);
+  if (collideMallet(p, sm)) {
+    /* 自分の打撃はその場で音と揺れを返す（サーバーの返事を待たない） */
+    if (p.hitCool <= 0) {
+      p.hitCool = 0.08;
+      var spH = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+      playHitSound(spH, net.ry);
+      if (spH >= CONFIG.strongHitSpeed) {
+        addShake(4 + 6 * Math.min(1, spH / CONFIG.maxPuckSpeed), 180);
+      }
+    }
+  }
   /* あずきの体（位置はサーバー状態から推定） */
   if (netAzuki.mode === 2) {
     collideMallet(p, { x: netAzuki.x, y: netAzuki.y, vx: netAzuki.vx, vy: 0 }, CONFIG.azukiR);
@@ -854,6 +916,15 @@ document.getElementById('btnJoin').addEventListener('click', function () {
 elBtnStart.addEventListener('click', function () {
   sendMsg({ type: 'start' });
 });
+var elBtnRematch = document.getElementById('btnRematch');
+elBtnRematch.addEventListener('click', function () {
+  ensureAudio();
+  if (mode === 'online') {
+    if (net.phase === 'finished' && finishElapsed >= CONFIG.finishLockSec) sendMsg({ type: 'rematch' });
+  } else if (state === 'finished' && finishElapsed >= CONFIG.finishLockSec) {
+    startMatch();
+  }
+});
 
 /* ===== 描画 ===== */
 /* あずきの素材：シェイプシューターのフォルダにある既存PNGを使う */
@@ -902,6 +973,143 @@ function triggerItemFx(kind) {
   itemFx.text = kind === 'goal' ? 'ゴール拡大！' : 'パック2個！';
   itemFx.until = performance.now() + 1100;
   playItemSound();
+}
+
+/* ===== STEP5：音と演出 ===== */
+function tone(freq, dur, type, vol, delay, slideTo) {
+  if (!audioCtx) return;
+  var t = audioCtx.currentTime + (delay || 0);
+  var o = audioCtx.createOscillator();
+  var g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(audioCtx.destination);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+/* 打撃音：強いほど低く大きく、ラリーが続くほど少し高くなる */
+function playHitSound(speed, rally) {
+  var s = Math.min(1, speed / CONFIG.maxPuckSpeed);
+  tone(280 + rally * 12 + s * 160, 0.07, 'triangle', 0.12 + s * 0.15);
+  if (speed >= CONFIG.strongHitSpeed) tone(170, 0.2, 'sine', 0.5, 0, 48);
+}
+function playGoalSound() {
+  var notes = [523.25, 659.25, 783.99, 1046.5];
+  for (var i = 0; i < notes.length; i++) tone(notes[i], 0.22, 'triangle', 0.28, i * 0.07);
+  tone(1318.5, 0.4, 'sine', 0.2, 0.3);
+}
+function playBoomSound() {
+  tone(130, 0.6, 'sine', 0.6, 0, 30);
+  tone(90, 0.8, 'triangle', 0.4, 0.08, 24);
+}
+
+var shakeMag = 0, shakeUntil = 0;
+function addShake(mag, durMs) {
+  shakeMag = Math.max(shakeMag, mag);
+  shakeUntil = performance.now() + durMs;
+}
+var particles = [];
+var CONFETTI_COLORS = ['#e2483d', '#f2c14e', '#2b7a8c', '#7bc47f', '#eaf6fa', '#e2703a'];
+function spawnParticles(x, y, n, spread, baseSpeed) {
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * Math.PI * 2;
+    var sp = baseSpeed * (0.3 + Math.random() * 0.9);
+    particles.push({
+      x: x, y: y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - spread,
+      life: 0, maxLife: 0.7 + Math.random() * 0.8,
+      size: 4 + Math.random() * 5,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 12,
+      circle: baseSpeed > 500
+    });
+  }
+}
+function stepParticles(dt) {
+  for (var i = particles.length - 1; i >= 0; i--) {
+    var pt = particles[i];
+    pt.life += dt;
+    if (pt.life >= pt.maxLife) { particles.splice(i, 1); continue; }
+    pt.vy += (pt.circle ? 60 : 340) * dt;
+    pt.vx *= Math.exp(-1.2 * dt);
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.rot += pt.vr * dt;
+  }
+}
+function drawParticles() {
+  for (var i = 0; i < particles.length; i++) {
+    var pt = particles[i];
+    var a = 1 - pt.life / pt.maxLife;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.rot);
+    ctx.fillStyle = pt.color;
+    if (pt.circle) {
+      ctx.beginPath(); ctx.arc(0, 0, pt.size * 0.6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillRect(-pt.size / 2, -pt.size / 4, pt.size, pt.size / 2);
+    }
+    ctx.restore();
+  }
+}
+/* パックの光の尾（速い時だけ残す） */
+function updateTrail(p) {
+  if (!p.trail) p.trail = [];
+  var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (sp > 420 && !(p.wait > 0)) {
+    p.trail.unshift({ x: p.x, y: p.y });
+    if (p.trail.length > CONFIG.trailLen) p.trail.pop();
+  } else if (p.trail.length) {
+    p.trail.pop();
+  }
+}
+/* 演出レイヤー（紙吹雪・大喜び・大爆発の光） */
+function drawFxLayer() {
+  var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
+  var now = performance.now();
+  if (now < endFlashUntil) {
+    ctx.fillStyle = 'rgba(255,240,200,' + (0.55 * (endFlashUntil - now) / 450).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+  drawParticles();
+  if (now < goalFxUntil && azukiHappyReady()) {
+    var bounce = Math.abs(Math.sin(now / 90)) * 12;
+    var aw = 132, ah = aw * 301 / 320;
+    ctx.drawImage(azukiHappyImg, cx - aw / 2, H / 2 - ah / 2 - bounce, aw, ah);
+  }
+}
+var goalFxUntil = 0;
+var azukiHappyImg = new Image();
+azukiHappyImg.src = '../azuki-shape-shooter/azuki/azuki-happy.png';
+function azukiHappyReady() { return azukiHappyImg.complete && azukiHappyImg.naturalWidth > 0; }
+/* ゴールの演出。viewYはゴールのある端（0=上、H=下）。フィーバー中は控えめ */
+function triggerGoalFx(viewY, fever) {
+  var cx = CONFIG.courtW / 2;
+  if (fever) {
+    spawnParticles(cx, viewY === 0 ? 6 : CONFIG.courtH - 6, CONFIG.feverConfettiCount, 40, 260);
+    tone(660, 0.15, 'triangle', 0.2);
+  } else {
+    spawnParticles(cx, viewY === 0 ? 6 : CONFIG.courtH - 6, CONFIG.confettiCount, 60, 340);
+    goalFxUntil = performance.now() + 1200;
+    playGoalSound();
+    addShake(5, 220);
+  }
+}
+var endFlashUntil = 0;
+/* フィーバーで終わった時の大爆発 */
+function triggerExplosion() {
+  var cx = CONFIG.courtW / 2, cy = CONFIG.courtH / 2;
+  spawnParticles(cx, cy, 130, 0, 620);
+  endFlashUntil = performance.now() + 450;
+  playBoomSound();
+  addShake(14, 500);
 }
 function drawItemFx() {
   var now = performance.now();
@@ -985,9 +1193,39 @@ function drawAzukiWarn(y, vxView) {
   ctx.fill();
 }
 
-function drawPuckAt(x, y) {
-  ctx.fillStyle = '#e23b3b';
-  ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
+/* ラリーの熱でパックの色を変える（0=赤 → 1=燃える橙） */
+function puckHeatColor(heat) {
+  var r = Math.round(226 + (255 - 226) * heat);
+  var g = Math.round(59 + (176 - 59) * heat);
+  var b = Math.round(59 + (32 - 59) * heat);
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+function drawTrail(p, fx, fy, heat) {
+  if (!p.trail) return;
+  for (var i = p.trail.length - 1; i >= 0; i--) {
+    var t = p.trail[i];
+    var k = 1 - i / CONFIG.trailLen;
+    ctx.globalAlpha = 0.30 * k;
+    ctx.fillStyle = puckHeatColor(heat);
+    ctx.beginPath();
+    ctx.arc(fx ? fx(t.x) : t.x, fy ? fy(t.y) : t.y, CONFIG.puckR * (0.4 + 0.6 * k), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawPuckAt(x, y, heat) {
+  heat = heat || 0;
+  if (heat > 0.35) {
+    ctx.save();
+    ctx.shadowColor = '#ff8c2e';
+    ctx.shadowBlur = 18 * heat;
+    ctx.fillStyle = puckHeatColor(heat);
+    ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.fillStyle = puckHeatColor(heat);
+    ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath(); ctx.arc(x - 4, y - 4, 5, 0, Math.PI * 2); ctx.fill();
 }
@@ -1001,17 +1239,43 @@ function drawMalletAt(x, y, inner) {
   ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR, 0, Math.PI * 2); ctx.stroke();
 }
 function drawResultBox(title, scoreLine, sub) {
+  drawResult(title, scoreLine, sub, null);
+}
+/* 結果画面：勝敗・スコア・最速ショット・最長ラリー・あずきのねぎらい */
+function drawResult(title, scoreLine, sub, stats) {
   var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
-  ctx.fillStyle = 'rgba(16,34,43,0.78)';
-  ctx.fillRect(30, H / 2 - 90, W - 60, 180);
+  var boxH = stats ? 252 : 180;
+  var top = H / 2 - boxH / 2;
+  ctx.fillStyle = 'rgba(16,34,43,0.82)';
+  ctx.fillRect(30, top, W - 60, boxH);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
+  var y = top + 52;
   ctx.font = 'bold 34px sans-serif';
-  ctx.fillText(title, cx, H / 2 - 28);
+  ctx.fillText(title, cx, y);
+  y += 46;
   ctx.font = 'bold 26px sans-serif';
-  ctx.fillText(scoreLine, cx, H / 2 + 22);
+  ctx.fillText(scoreLine, cx, y);
+  if (stats) {
+    y += 38;
+    ctx.font = '16px sans-serif';
+    ctx.fillText('最速ショット ' + stats.maxShot, cx, y);
+    y += 26;
+    ctx.fillText('最長ラリー ' + stats.maxRally + '回', cx, y);
+  }
+  y += 40;
   ctx.font = '15px sans-serif';
-  ctx.fillText(sub, cx, H / 2 + 62);
+  ctx.fillText(sub, cx, y);
+  if (stats) {
+    /* あずきが両者をねぎらう */
+    if (azukiHappyReady()) {
+      var aw = 74, ah = aw * 301 / 320;
+      ctx.drawImage(azukiHappyImg, cx - aw - 66, y + 8, aw, ah);
+    }
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = '#f2c14e';
+    ctx.fillText('ふたりとも おつかれさま！', cx + (azukiHappyReady() ? 34 : 0), y + 48);
+  }
 }
 
 function draw() {
@@ -1020,6 +1284,14 @@ function draw() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   var dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.courtOy);
+  /* 強打と爆発の画面の揺れ */
+  var nowShake = performance.now();
+  if (nowShake < shakeUntil) {
+    var k = shakeMag * (shakeUntil - nowShake) / 500;
+    ctx.translate((Math.random() * 2 - 1) * k, (Math.random() * 2 - 1) * k);
+  } else {
+    shakeMag = 0;
+  }
 
   var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
   /* テーブル */
@@ -1046,9 +1318,11 @@ function draw() {
   ctx.beginPath(); ctx.arc(cx + gws.bottom, H, 5, 0, Math.PI * 2); ctx.fill();
 
   if (mode === 'online') {
-    /* パック（予測を自画面座標に直して描く） */
+    /* パック（予測を自画面座標に直して描く）。色はサーバーのラリーで熱くなる */
+    var heatO = Math.min(1, net.ry / CONFIG.rallyHeatMax);
     for (var i = 0; i < pred.length; i++) {
-      drawPuckAt(flipX(pred[i].x), flipY(pred[i].y));
+      drawTrail(pred[i], flipX, flipY, heatO);
+      drawPuckAt(flipX(pred[i].x), flipY(pred[i].y), heatO);
     }
     /* アイテムとあずき（サーバー状態から） */
     if (net.itm) drawItemAt(flipX(net.itm[0]), flipY(net.itm[1]), net.itm[2] === 0 ? 'goal' : 'puck');
@@ -1073,17 +1347,22 @@ function draw() {
       ctx.font = 'bold 84px sans-serif';
       ctx.fillText(String(remain), cx, H / 2 + 30);
     }
+    drawFxLayer();
     if (net.phase === 'finished') {
       var myS = myRole === 'host' ? net.sh : net.sg;
       var opS = myRole === 'host' ? net.sg : net.sh;
-      drawResultBox(myS > opS ? 'あなたの勝ち！' : 'あいての勝ち',
-        'あなた ' + myS + ' - ' + opS + ' あいて', 'タップでもう1回');
+      drawResult(myS > opS ? 'あなたの勝ち！' : 'あいての勝ち',
+        'あなた ' + myS + ' - ' + opS + ' あいて', 'タップでもう1回', net.endStats);
     }
     return;
   }
 
-  /* パック（形は未決定のため仮の円盤） */
-  for (var j = 0; j < pucks.length; j++) drawPuckAt(pucks[j].x, pucks[j].y);
+  /* パック（形は未決定のため仮の円盤）。色はラリーで熱くなる */
+  var heatS = Math.min(1, rally / CONFIG.rallyHeatMax);
+  for (var j = 0; j < pucks.length; j++) {
+    drawTrail(pucks[j], null, null, heatS);
+    drawPuckAt(pucks[j].x, pucks[j].y, heatS);
+  }
   /* アイテムとあずき（1人用） */
   if (item) drawItemAt(item.x, item.y, item.kind);
   if (azuki.mode === 1) drawAzukiWarn(azuki.y, azuki.vx);
@@ -1094,15 +1373,20 @@ function draw() {
   /* アイテム獲得の演出 */
   drawItemFx();
 
-  /* 結果表示（最小限。演出はSTEP5） */
+  drawFxLayer();
+
+  /* 結果表示 */
   if (state === 'finished') {
-    drawResultBox(scoreYou > scoreOpp ? 'あなたの勝ち！' : 'あいての勝ち',
-      'あなた ' + scoreYou + ' - ' + scoreOpp + ' あいて', 'タップでもう1回');
+    drawResult(scoreYou > scoreOpp ? 'あなたの勝ち！' : 'あいての勝ち',
+      'あなた ' + scoreYou + ' - ' + scoreOpp + ' あいて', 'タップでもう1回', matchStats);
   }
 }
 
 /* ===== HUD ===== */
 function updateHud() {
+  var showRematch = (mode === 'online' ? net.phase === 'finished' : state === 'finished') &&
+    finishElapsed >= CONFIG.finishLockSec;
+  elBtnRematch.hidden = !showRematch;
   if (mode === 'online') {
     var myS = myRole === 'host' ? net.sh : net.sg;
     var opS = myRole === 'host' ? net.sg : net.sh;
@@ -1149,6 +1433,7 @@ function frame(ts) {
   if (dt > 0) {
     if (mode === 'online') {
       onlineFrame(dt, ts);
+      for (var tj = 0; tj < pred.length; tj++) updateTrail(pred[tj]);
     } else {
       if (state === 'finished') finishElapsed += dt;
       /* タイマー */
@@ -1162,7 +1447,9 @@ function frame(ts) {
         }
       }
       step(dt);
+      for (var ti = 0; ti < pucks.length; ti++) updateTrail(pucks[ti]);
     }
+    stepParticles(dt);
   }
   draw();
   updateHud();
@@ -1201,6 +1488,17 @@ window.__AH = {
       azuki = { mode: 2, x: -50, y: CONFIG.courtH / 2, vx: CONFIG.intrudeSpeed };
     },
     setTimeLeft: function (s) { timeLeft = s; }
+  },
+  step5: {
+    get: function () {
+      return {
+        rally: rally, matchStats: matchStats, particles: particles.length,
+        goalFxUntil: goalFxUntil, shakeUntil: shakeUntil,
+        endStats: net.endStats, ry: net.ry
+      };
+    },
+    triggerGoalFx: triggerGoalFx,
+    triggerExplosion: triggerExplosion
   }
 };
 Object.defineProperty(window.__AH, 'puck', { get: function () { return pucks[0]; } });
