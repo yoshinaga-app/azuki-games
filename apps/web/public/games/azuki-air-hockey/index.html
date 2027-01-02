@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>あずき対戦エアホッケー（STEP3：オンライン対戦）</title>
+<title>あずき対戦エアホッケー（STEP4：アイテム・乱入・フィーバー）</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%;
@@ -57,7 +57,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP3</span></div>
+<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP4</span></div>
 <div class="hud" id="hudInfo"><span id="youScore">あなた 0</span><span id="stateMsg"></span></div>
 <div class="hud" id="hudBottom">タップでスタート</div>
 <button id="vsBtn">対戦</button>
@@ -75,7 +75,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.5-step3</div>
+<div id="version">v0.6-step4</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -103,7 +103,20 @@ var CONFIG = {
   stallSec: 1.2,        // 止まったとみなすまでの時間
   maxPucks: 10,         // パックの最大数（フィーバー用。STEP4で増やす）
   sendIntervalMs: 33,   // オンラインでマレット位置を送る間隔（約30回/秒）
-  snapDist: 90          // 予測とサーバー状態がこれ以上ずれたら即座に合わせる
+  snapDist: 90,         // 予測とサーバー状態がこれ以上ずれたら即座に合わせる
+  /* STEP4（仮の数値） */
+  itemIntervalSec: 12,  // アイテムの出現間隔
+  itemRadius: 18,       // アイテムの半径
+  goalExpandSec: 5,     // ゴール拡大の持続秒数
+  goalExpandMul: 1.5,   // ゴール拡大の倍率
+  intrudeMin: 1,        // あずき乱入の最小回数（1試合）
+  intrudeMax: 2,        // あずき乱入の最大回数（1試合）
+  intrudeWarnSec: 0.8,  // 乱入予告の秒数
+  intrudeSpeed: 380,    // あずきが横切る速さ
+  azukiR: 26,           // あずきの当たり判定の半径
+  feverSec: 10,         // フィーバーが始まる残り秒数
+  feverIntervalSec: 1,  // フィーバーでパックが増える間隔
+  feverRespawnWaitSec: 0.3 // フィーバー中にゴールしたパックの復活待ち
 };
 
 var canvas = document.getElementById('game');
@@ -141,13 +154,16 @@ resize();
 
 /* ===== 状態（1人用） ===== */
 /* パックは最初から配列で持つ（最大 maxPucks 個まで増やせる形） */
-var pucks = [{ x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, stall: 0 }];
+function makePuck(serveDir, wait) {
+  return {
+    x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, stall: 0,
+    wait: wait, serveDir: serveDir, lastHit: 'you'
+  };
+}
+var pucks = [makePuck(1, CONFIG.serveWaitSec)];
 var puck = pucks[0]; // 従来コード互換の別名（同じオブジェクトを指す）
 var mallet = { x: CONFIG.courtW / 2, y: CONFIG.courtH - 110, vx: 0, vy: 0 };
 var pointer = { active: false, id: null, tx: mallet.x, ty: mallet.y };
-var serveTimer = CONFIG.serveWaitSec;
-var nextServeDir = 1; // 1=手前（プレイヤー側）へ, -1=奥へ
-var stallTime = 0;
 
 /* 試合の状態：idle（開始待ち）/ playing / suddenDeath / finished */
 var state = 'idle';
@@ -160,22 +176,24 @@ function resetPuckP(p, dir) {
   p.x = CONFIG.courtW / 2;
   p.y = CONFIG.courtH / 2;
   p.vx = 0; p.vy = 0; p.stall = 0;
-  if (dir) nextServeDir = dir;
-  serveTimer = CONFIG.serveWaitSec;
-  stallTime = 0;
+  if (dir) p.serveDir = dir;
+  p.wait = CONFIG.serveWaitSec;
 }
 function resetPuck(dir) { resetPuckP(pucks[0], dir); }
 function serveP(p) {
-  p.vx = Math.sin(0.25) * CONFIG.serveSpeed * nextServeDir;
-  p.vy = Math.cos(0.25) * CONFIG.serveSpeed * nextServeDir;
+  p.vx = Math.sin(0.25) * CONFIG.serveSpeed * p.serveDir;
+  p.vy = Math.cos(0.25) * CONFIG.serveSpeed * p.serveDir;
 }
 function serve() { serveP(pucks[0]); }
 function startMatch() {
   scoreYou = 0;
   scoreOpp = 0;
   timeLeft = CONFIG.matchSec;
+  matchElapsed = 0;
+  pucks = [makePuck(1, CONFIG.serveWaitSec)];
+  puck = pucks[0];
+  resetStep4();
   state = 'playing';
-  resetPuck(1);
 }
 function finishMatch() {
   state = 'finished';
@@ -187,9 +205,123 @@ function onGoalP(p, side) {
   if (side === 'top') scoreYou++; else scoreOpp++;
   if (state === 'suddenDeath') { finishMatch(); return; }
   /* ゴールされた側へサーブする */
-  resetPuckP(p, side === 'top' ? -1 : 1);
+  var dir = side === 'top' ? -1 : 1;
+  if (feverActive) {
+    /* フィーバー中は入ったパックがすぐ中央から復活する */
+    resetPuckP(p, dir);
+    p.wait = CONFIG.feverRespawnWaitSec;
+  } else if (pucks.length > 1) {
+    /* パック2個アイテムの効果中は、ゴールで1個に戻る */
+    pucks = [p];
+    puck = p;
+    resetPuckP(p, dir);
+  } else {
+    resetPuckP(p, dir);
+  }
 }
 function onGoal(side) { onGoalP(pucks[0], side); }
+
+/* ===== STEP4（1人用）：アイテム・あずき乱入・フィーバー ===== */
+var matchElapsed = 0;
+var item = null; // {x, y, kind: 'goal' | 'puck'}
+var itemTimer = CONFIG.itemIntervalSec;
+var expandTopUntil = -1;
+var expandBottomUntil = -1;
+var azuki = { mode: 0, x: 0, y: 0, vx: 0 }; // mode: 0なし 1予告 2横切り
+var azukiWarnAt = 0; // 予告が終わる matchElapsed
+var intrudeSchedule = [];
+var intrudeIdx = 0;
+var feverActive = false;
+var feverTimer = 0;
+var feverAlt = 1;
+
+function randRange(lo, hi) { return lo + Math.random() * (hi - lo); }
+
+function resetStep4() {
+  item = null;
+  itemTimer = CONFIG.itemIntervalSec;
+  expandTopUntil = -1;
+  expandBottomUntil = -1;
+  azuki = { mode: 0, x: 0, y: 0, vx: 0 };
+  feverActive = false;
+  feverTimer = 0;
+  var count = CONFIG.intrudeMin + Math.floor(Math.random() * (CONFIG.intrudeMax - CONFIG.intrudeMin + 1));
+  intrudeSchedule = [randRange(12, 28), randRange(34, 48)].slice(0, count).sort(function (a, b) { return a - b; });
+  intrudeIdx = 0;
+}
+function gwTopS() { return matchElapsed < expandTopUntil ? CONFIG.goalHalfW * CONFIG.goalExpandMul : CONFIG.goalHalfW; }
+function gwBottomS() { return matchElapsed < expandBottomUntil ? CONFIG.goalHalfW * CONFIG.goalExpandMul : CONFIG.goalHalfW; }
+
+function spawnItem() {
+  item = {
+    x: randRange(70, CONFIG.courtW - 70),
+    y: randRange(CONFIG.courtH * 0.38, CONFIG.courtH * 0.62),
+    kind: Math.random() < 0.5 ? 'goal' : 'puck'
+  };
+}
+function acquireItem(p) {
+  if (!item) return;
+  var kind = item.kind;
+  item = null;
+  itemTimer = CONFIG.itemIntervalSec;
+  /* 1人用では最後に打ったのは常に自分。相手＝奥側 */
+  if (kind === 'goal') {
+    expandTopUntil = matchElapsed + CONFIG.goalExpandSec;
+  } else if (pucks.length < CONFIG.maxPucks) {
+    var np = makePuck(-1, CONFIG.serveWaitSec); // 相手側へサーブ
+    pucks.push(np);
+  }
+}
+function startFever() {
+  feverActive = true;
+  feverTimer = 0;
+  item = null;
+  expandTopUntil = -1;
+  expandBottomUntil = -1;
+}
+function enterSuddenDeathSolo() {
+  state = 'suddenDeath';
+  pucks = [makePuck(1, CONFIG.serveWaitSec)];
+  puck = pucks[0];
+  item = null;
+  expandTopUntil = -1;
+  expandBottomUntil = -1;
+  azuki.mode = 0;
+  feverActive = false;
+}
+/* 試合時計まわりのSTEP4進行（1人用、playing中のみ） */
+function step4Clock(dt) {
+  matchElapsed += dt;
+  if (!feverActive && timeLeft <= CONFIG.feverSec && timeLeft > 0) startFever();
+  if (feverActive && pucks.length < CONFIG.maxPucks) {
+    feverTimer += dt;
+    if (feverTimer >= CONFIG.feverIntervalSec) {
+      feverTimer = 0;
+      feverAlt = -feverAlt;
+      pucks.push(makePuck(feverAlt, CONFIG.feverRespawnWaitSec));
+    }
+  }
+  if (!feverActive && !item) {
+    itemTimer -= dt;
+    if (itemTimer <= 0) {
+      itemTimer = CONFIG.itemIntervalSec;
+      spawnItem();
+    }
+  }
+  if (!feverActive && azuki.mode === 0 && intrudeIdx < intrudeSchedule.length &&
+      matchElapsed >= intrudeSchedule[intrudeIdx]) {
+    intrudeIdx++;
+    var fromLeft = Math.random() < 0.5;
+    azuki = {
+      mode: 1,
+      x: fromLeft ? -50 : CONFIG.courtW + 50,
+      y: randRange(CONFIG.courtH * 0.35, CONFIG.courtH * 0.65),
+      vx: (fromLeft ? 1 : -1) * CONFIG.intrudeSpeed
+    };
+    azukiWarnAt = matchElapsed + CONFIG.intrudeWarnSec;
+  }
+  if (azuki.mode === 1 && matchElapsed >= azukiWarnAt) azuki.mode = 2;
+}
 
 /* ===== 入力 ===== */
 function toCourt(clientX, clientY) {
@@ -266,17 +398,43 @@ function stepOnce(dt) {
   /* 試合中以外はパックを動かさない */
   if (state !== 'playing' && state !== 'suddenDeath') return;
 
-  /* サーブ待ち */
-  if (serveTimer > 0) {
-    serveTimer -= dt;
-    if (serveTimer <= 0) serve();
-    return;
+  /* あずきの横切り */
+  if (azuki.mode === 2) {
+    azuki.x += azuki.vx * dt;
+    if (azuki.x < -60 || azuki.x > CONFIG.courtW + 60) azuki.mode = 0;
   }
 
   for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt);
+  /* パック同士の当たり（等質量の弾性） */
+  for (var a = 0; a < pucks.length; a++) {
+    for (var b = a + 1; b < pucks.length; b++) {
+      var pa = pucks[a], pb = pucks[b];
+      if (pa.wait > 0 || pb.wait > 0) continue;
+      var ddx = pb.x - pa.x, ddy = pb.y - pa.y;
+      var dd = Math.sqrt(ddx * ddx + ddy * ddy);
+      var minD2 = CONFIG.puckR * 2;
+      if (dd > 0 && dd < minD2) {
+        var nx2 = ddx / dd, ny2 = ddy / dd;
+        var half = (minD2 - dd) / 2;
+        pa.x -= nx2 * half; pa.y -= ny2 * half;
+        pb.x += nx2 * half; pb.y += ny2 * half;
+        var vn2 = (pb.vx - pa.vx) * nx2 + (pb.vy - pa.vy) * ny2;
+        if (vn2 < 0) {
+          pa.vx += vn2 * nx2; pa.vy += vn2 * ny2;
+          pb.vx -= vn2 * nx2; pb.vy -= vn2 * ny2;
+        }
+      }
+    }
+  }
 }
 
 function stepPuckSolo(p, dt) {
+  /* サーブ待ち */
+  if (p.wait > 0) {
+    p.wait -= dt;
+    if (p.wait <= 0) serveP(p);
+    return;
+  }
   /* パック移動と摩擦 */
   p.x += p.vx * dt;
   p.y += p.vy * dt;
@@ -289,18 +447,18 @@ function stepPuckSolo(p, dt) {
 
   /* 上下：ゴールに入ったら中央へ戻す。それ以外は跳ね返る */
   var cx = CONFIG.courtW / 2;
-  var inGoalX = Math.abs(p.x - cx) < CONFIG.goalHalfW - 4;
   if (p.y < -CONFIG.puckR) { onGoalP(p, 'top'); return; }
   if (p.y > CONFIG.courtH + CONFIG.puckR) { onGoalP(p, 'bottom'); return; }
+  var gw = p.y < CONFIG.courtH / 2 ? gwTopS() : gwBottomS();
+  var inGoalX = Math.abs(p.x - cx) < gw - 4;
   if (!inGoalX) {
     if (p.y < CONFIG.puckR && p.vy < 0) { p.y = CONFIG.puckR; p.vy = Math.abs(p.vy) * CONFIG.wallRestitution; }
     if (p.y > CONFIG.courtH - CONFIG.puckR && p.vy > 0) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = -Math.abs(p.vy) * CONFIG.wallRestitution; }
   } else {
     /* ゴールの角（ポスト）に当たったら押し戻す */
-    var posts = [
-      { x: cx - CONFIG.goalHalfW, y: 0 }, { x: cx + CONFIG.goalHalfW, y: 0 },
-      { x: cx - CONFIG.goalHalfW, y: CONFIG.courtH }, { x: cx + CONFIG.goalHalfW, y: CONFIG.courtH }
-    ];
+    var posts = p.y < CONFIG.courtH / 2
+      ? [{ x: cx - gwTopS(), y: 0 }, { x: cx + gwTopS(), y: 0 }]
+      : [{ x: cx - gwBottomS(), y: CONFIG.courtH }, { x: cx + gwBottomS(), y: CONFIG.courtH }];
     for (var i = 0; i < posts.length; i++) {
       var px = p.x - posts[i].x, py = p.y - posts[i].y;
       var pd = Math.sqrt(px * px + py * py);
@@ -317,13 +475,22 @@ function stepPuckSolo(p, dt) {
     }
     /* ゴール枠の横壁（コート外に出た分は戻す） */
     if (p.y < 0 || p.y > CONFIG.courtH) {
-      if (p.x < cx - CONFIG.goalHalfW + CONFIG.puckR) p.x = cx - CONFIG.goalHalfW + CONFIG.puckR;
-      if (p.x > cx + CONFIG.goalHalfW - CONFIG.puckR) p.x = cx + CONFIG.goalHalfW - CONFIG.puckR;
+      if (p.x < cx - gw + CONFIG.puckR) p.x = cx - gw + CONFIG.puckR;
+      if (p.x > cx + gw - CONFIG.puckR) p.x = cx + gw - CONFIG.puckR;
     }
   }
 
   /* マレットとの当たり判定 */
   collideMallet(p, mallet);
+  /* あずきの体との当たり判定 */
+  if (azuki.mode === 2) {
+    collideMallet(p, { x: azuki.x, y: azuki.y, vx: azuki.vx, vy: 0 }, CONFIG.azukiR);
+  }
+  /* アイテムとの当たり判定 */
+  if (item) {
+    var idx = p.x - item.x, idy = p.y - item.y;
+    if (Math.sqrt(idx * idx + idy * idy) < CONFIG.puckR + CONFIG.itemRadius) acquireItem(p);
+  }
 
   /* 最高速度の制限 */
   var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
@@ -341,11 +508,11 @@ function stepPuckSolo(p, dt) {
   }
 }
 
-/* パックとマレットの当たり判定（1人用・予測用で共用） */
-function collideMallet(p, m) {
+/* パックと円い物体（マレット・あずき）の当たり判定（1人用・予測用で共用） */
+function collideMallet(p, m, r) {
   var dx = p.x - m.x, dy = p.y - m.y;
   var dist = Math.sqrt(dx * dx + dy * dy);
-  var minDist = CONFIG.puckR + CONFIG.malletR;
+  var minDist = CONFIG.puckR + (r || CONFIG.malletR);
   if (dist >= minDist) return;
   var nx = dist > 0 ? dx / dist : 0, ny = dist > 0 ? dy / dist : -1;
   p.x = m.x + nx * minDist;
@@ -377,8 +544,13 @@ var net = {
   phase: 'lobby', // lobby / countdown / playing / suddenDeath / finished
   startAt: 0, clockOff: 0,
   sh: 0, sg: 0, tl: CONFIG.matchSec,
-  players: []
+  players: [],
+  itm: null, // [x, y, kind] サーバー座標
+  gw: [CONFIG.goalHalfW, CONFIG.goalHalfW], // [上, 下] サーバー座標
+  az: [0, 0, 0, 1], // [mode, x, y, dir] サーバー座標
+  fv: 0
 };
+var netAzuki = { mode: 0, x: 0, y: 0, vx: 0 }; // あずきの表示用推定（サーバー座標）
 var pred = []; // 予測パック（サーバー座標） {x,y,vx,vy,wait}
 var predMalletPrev = null; // 予測用マレットの前回位置（サーバー座標）
 var oppTargetView = { x: CONFIG.courtW / 2, y: 110 }; // 相手マレットの目標（自画面座標）
@@ -488,6 +660,16 @@ function onNetMessage(msg) {
     var prevPhase = net.phase;
     net.phase = msg.ph;
     net.sh = msg.sh; net.sg = msg.sg; net.tl = msg.tl;
+    net.itm = msg.itm || null;
+    if (msg.gw) net.gw = msg.gw;
+    if (msg.az) {
+      net.az = msg.az;
+      netAzuki.mode = msg.az[0];
+      netAzuki.x = msg.az[1];
+      netAzuki.y = msg.az[2];
+      netAzuki.vx = msg.az[3] * CONFIG.intrudeSpeed;
+    }
+    net.fv = msg.fv || 0;
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
     reconcile(msg);
     /* 相手マレットの目標位置（自画面座標へ変換） */
@@ -587,7 +769,8 @@ function predPuck(p, dt, sm) {
   if (p.x < CONFIG.puckR) { p.x = CONFIG.puckR; p.vx = Math.abs(p.vx) * CONFIG.wallRestitution; }
   if (p.x > CONFIG.courtW - CONFIG.puckR) { p.x = CONFIG.courtW - CONFIG.puckR; p.vx = -Math.abs(p.vx) * CONFIG.wallRestitution; }
   var cx = CONFIG.courtW / 2;
-  var inGoalX = Math.abs(p.x - cx) < CONFIG.goalHalfW - 4;
+  var gwP = p.y < CONFIG.courtH / 2 ? net.gw[0] : net.gw[1];
+  var inGoalX = Math.abs(p.x - cx) < gwP - 4;
   if (!inGoalX) {
     if (p.y < CONFIG.puckR && p.vy < 0) { p.y = CONFIG.puckR; p.vy = Math.abs(p.vy) * CONFIG.wallRestitution; }
     if (p.y > CONFIG.courtH - CONFIG.puckR && p.vy > 0) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = -Math.abs(p.vy) * CONFIG.wallRestitution; }
@@ -597,6 +780,10 @@ function predPuck(p, dt, sm) {
     if (p.y > CONFIG.courtH - CONFIG.puckR) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = 0; }
   }
   collideMallet(p, sm);
+  /* あずきの体（位置はサーバー状態から推定） */
+  if (netAzuki.mode === 2) {
+    collideMallet(p, { x: netAzuki.x, y: netAzuki.y, vx: netAzuki.vx, vy: 0 }, CONFIG.azukiR);
+  }
   var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
   if (spd > CONFIG.maxPuckSpeed) {
     p.vx = p.vx / spd * CONFIG.maxPuckSpeed;
@@ -607,6 +794,8 @@ function predPuck(p, dt, sm) {
 function onlineFrame(dt, nowMs) {
   /* 自分マレットは今まで通り指に即追従させる（通信を待たない） */
   stepMalletOnly(dt);
+  /* あずきの表示位置を少し進める（サーバー状態で随時補正される） */
+  if (netAzuki.mode === 2) netAzuki.x += netAzuki.vx * dt;
   if (net.phase === 'playing' || net.phase === 'suddenDeath') predStep(dt);
   if (net.phase === 'finished') finishElapsed += dt;
   /* 相手マレットは受け取った位置へ滑らかに寄せる */
@@ -662,6 +851,65 @@ elBtnStart.addEventListener('click', function () {
 });
 
 /* ===== 描画 ===== */
+/* あずきの素材：シェイプシューターのフォルダにある既存PNGを使う */
+var azukiImg = new Image();
+azukiImg.src = '../azuki-shape-shooter/azuki/azuki-stand.png';
+function azukiReady() { return azukiImg.complete && azukiImg.naturalWidth > 0; }
+
+/* 自画面でのゴール幅（上・下）を返す */
+function viewGoalWidths() {
+  if (mode === 'online') {
+    return myRole === 'host'
+      ? { top: net.gw[0], bottom: net.gw[1] }
+      : { top: net.gw[1], bottom: net.gw[0] };
+  }
+  return { top: gwTopS(), bottom: gwBottomS() };
+}
+function gwsMsgOnline() {
+  var g = viewGoalWidths();
+  if (g.top > CONFIG.goalHalfW) return '相手のゴール拡大中！';
+  if (g.bottom > CONFIG.goalHalfW) return 'あなたのゴールが広がっています';
+  return '';
+}
+function drawItemAt(x, y, kind) {
+  ctx.fillStyle = '#f2c14e';
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.itemRadius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#17323c';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.itemRadius, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#17323c';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText(kind === 'goal' ? '⇔' : '×2', x, y + 5);
+}
+function drawAzukiAt(x, y, vxView) {
+  var w = 86, h = w * 301 / 320;
+  if (azukiReady()) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (vxView < 0) ctx.scale(-1, 1);
+    ctx.drawImage(azukiImg, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#b5762f';
+    ctx.beginPath(); ctx.arc(x, y, CONFIG.azukiR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('あ', x, y + 5);
+  }
+}
+function drawAzukiWarn(y, vxView) {
+  /* 乱入予告：入ってくる側の端に影を出す */
+  var W = CONFIG.courtW;
+  var sx = vxView > 0 ? 14 : W - 14;
+  var pulse = 0.35 + 0.25 * Math.sin(Date.now() / 90);
+  ctx.fillStyle = 'rgba(23,50,60,' + pulse.toFixed(3) + ')';
+  ctx.beginPath();
+  ctx.ellipse(sx, y, 10, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawPuckAt(x, y) {
   ctx.fillStyle = '#e23b3b';
   ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
@@ -710,21 +958,28 @@ function draw() {
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(cx, H / 2, 52, 0, Math.PI * 2); ctx.stroke();
-  /* ゴール */
-  ctx.fillStyle = '#17323c';
-  ctx.fillRect(cx - CONFIG.goalHalfW, -8, CONFIG.goalHalfW * 2, 14);
-  ctx.fillRect(cx - CONFIG.goalHalfW, H - 6, CONFIG.goalHalfW * 2, 14);
+  /* ゴール（拡大中は幅が広がり、色が変わる） */
+  var gws = viewGoalWidths();
+  ctx.fillStyle = gws.top > CONFIG.goalHalfW ? '#c78f1b' : '#17323c';
+  ctx.fillRect(cx - gws.top, -8, gws.top * 2, 14);
+  ctx.fillStyle = gws.bottom > CONFIG.goalHalfW ? '#c78f1b' : '#17323c';
+  ctx.fillRect(cx - gws.bottom, H - 6, gws.bottom * 2, 14);
   ctx.fillStyle = '#d9534f';
-  ctx.beginPath(); ctx.arc(cx - CONFIG.goalHalfW, 0, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cx + CONFIG.goalHalfW, 0, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cx - CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cx + CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx - gws.top, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + gws.top, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx - gws.bottom, H, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + gws.bottom, H, 5, 0, Math.PI * 2); ctx.fill();
 
   if (mode === 'online') {
     /* パック（予測を自画面座標に直して描く） */
     for (var i = 0; i < pred.length; i++) {
       drawPuckAt(flipX(pred[i].x), flipY(pred[i].y));
     }
+    /* アイテムとあずき（サーバー状態から） */
+    if (net.itm) drawItemAt(flipX(net.itm[0]), flipY(net.itm[1]), net.itm[2] === 0 ? 'goal' : 'puck');
+    var azVxView = myRole === 'guest' ? -netAzuki.vx : netAzuki.vx;
+    if (netAzuki.mode === 1) drawAzukiWarn(flipY(netAzuki.y), azVxView);
+    else if (netAzuki.mode === 2) drawAzukiAt(flipX(netAzuki.x), flipY(netAzuki.y), azVxView);
     /* 相手マレット */
     drawMalletAt(oppView.x, oppView.y, '#e2703a');
     /* 自分マレット */
@@ -752,6 +1007,10 @@ function draw() {
 
   /* パック（形は未決定のため仮の円盤） */
   for (var j = 0; j < pucks.length; j++) drawPuckAt(pucks[j].x, pucks[j].y);
+  /* アイテムとあずき（1人用） */
+  if (item) drawItemAt(item.x, item.y, item.kind);
+  if (azuki.mode === 1) drawAzukiWarn(azuki.y, azuki.vx);
+  else if (azuki.mode === 2) drawAzukiAt(azuki.x, azuki.y, azuki.vx);
 
   /* マレット */
   drawMalletAt(mallet.x, mallet.y, '#f2c14e');
@@ -774,6 +1033,8 @@ function updateHud() {
     if (performance.now() < noticeUntil) elStateMsg.textContent = noticeText;
     else if (net.phase === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
     else if (net.phase === 'finished') elStateMsg.textContent = myS > opS ? 'あなたの勝ち' : 'あいての勝ち';
+    else if (net.fv) elStateMsg.textContent = 'フィーバー！';
+    else if (gwsMsgOnline()) elStateMsg.textContent = gwsMsgOnline();
     else elStateMsg.textContent = '';
     hudBottom.textContent =
       net.phase === 'finished' ? 'タップでもう1回' :
@@ -789,6 +1050,9 @@ function updateHud() {
   if (performance.now() < noticeUntil) elStateMsg.textContent = noticeText;
   else if (state === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
   else if (state === 'finished') elStateMsg.textContent = scoreYou > scoreOpp ? 'あなたの勝ち' : 'あいての勝ち';
+  else if (feverActive) elStateMsg.textContent = 'フィーバー！';
+  else if (gwTopS() > CONFIG.goalHalfW) elStateMsg.textContent = '相手のゴール拡大中！';
+  else if (gwBottomS() > CONFIG.goalHalfW) elStateMsg.textContent = 'あなたのゴールが広がっています';
   else elStateMsg.textContent = '';
   hudBottom.textContent =
     state === 'idle' ? 'タップでスタート' :
@@ -811,9 +1075,10 @@ function frame(ts) {
       /* タイマー */
       if (state === 'playing') {
         timeLeft -= dt;
+        step4Clock(dt);
         if (timeLeft <= 0) {
           timeLeft = 0;
-          if (scoreYou === scoreOpp) state = 'suddenDeath';
+          if (scoreYou === scoreOpp) enterSuddenDeathSolo();
           else finishMatch();
         }
       }
@@ -828,7 +1093,7 @@ requestAnimationFrame(frame);
 
 /* テスト用ハンドル */
 window.__AH = {
-  CONFIG: CONFIG, puck: pucks[0], pucks: pucks, mallet: mallet, pointer: pointer, step: step,
+  CONFIG: CONFIG, mallet: mallet, pointer: pointer, step: step,
   resetPuck: resetPuck, view: view, startMatch: startMatch,
   getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft, finishElapsed: finishElapsed }; },
   net: {
@@ -837,11 +1102,30 @@ window.__AH = {
       return {
         mode: mode, role: myRole, code: roomCode, phase: net.phase,
         sh: net.sh, sg: net.sg, tl: net.tl, pred: pred,
-        oppView: oppView, oppTargetView: oppTargetView
+        oppView: oppView, oppTargetView: oppTargetView,
+        itm: net.itm, gw: net.gw, az: net.az, fv: net.fv, netAzuki: netAzuki
       };
     }
+  },
+  step4: {
+    get: function () {
+      return {
+        item: item, feverActive: feverActive, matchElapsed: matchElapsed,
+        gwTop: gwTopS(), gwBottom: gwBottomS(), azuki: azuki,
+        pucks: pucks.length
+      };
+    },
+    spawnItem: spawnItem,
+    setItem: function (it) { item = it; },
+    startFever: startFever,
+    intrudeNow: function () {
+      azuki = { mode: 2, x: -50, y: CONFIG.courtH / 2, vx: CONFIG.intrudeSpeed };
+    },
+    setTimeLeft: function (s) { timeLeft = s; }
   }
 };
+Object.defineProperty(window.__AH, 'puck', { get: function () { return pucks[0]; } });
+Object.defineProperty(window.__AH, 'pucks', { get: function () { return pucks; } });
 </script>
 </body>
 </html>
