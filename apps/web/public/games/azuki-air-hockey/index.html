@@ -82,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.8-step5</div>
+<div id="version">v0.9-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -124,6 +124,8 @@ var CONFIG = {
   feverSec: 20,         // フィーバーが始まる残り秒数
   feverIntervalSec: 1,  // フィーバーでパックが増える間隔
   feverRespawnWaitSec: 0.3, // フィーバー中にゴールしたパックの復活待ち
+  feverIntrudeMin: 2,   // フィーバー中のあずき乱入の最小回数
+  feverIntrudeMax: 3,   // フィーバー中のあずき乱入の最大回数
   /* STEP5（仮の数値） */
   strongHitSpeed: 1000, // 強打と判定するパックの速さ
   trailLen: 12,         // パックの光の尾の長さ
@@ -170,7 +172,7 @@ resize();
 function makePuck(serveDir, wait) {
   return {
     x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, stall: 0,
-    wait: wait, serveDir: serveDir, lastHit: 'you', hitCool: 0, trail: []
+    wait: wait, serveDir: serveDir, lastHit: 'you', hitCool: 0, trail: [], rot: 0
   };
 }
 var pucks = [makePuck(1, CONFIG.serveWaitSec)];
@@ -279,6 +281,9 @@ function resetStep4() {
   azuki = { mode: 0, x: 0, y: 0, vx: 0 };
   feverActive = false;
   feverTimer = 0;
+  feverElapsed = 0;
+  feverIntrudeSchedule = [];
+  feverIntrudeIdx = 0;
   var count = CONFIG.intrudeMin + Math.floor(Math.random() * (CONFIG.intrudeMax - CONFIG.intrudeMin + 1));
   intrudeSchedule = [randRange(12, 28), randRange(34, 48)].slice(0, count).sort(function (a, b) { return a - b; });
   intrudeIdx = 0;
@@ -307,12 +312,31 @@ function acquireItem(p) {
     pucks.push(np);
   }
 }
+var feverElapsed = 0;
+var feverIntrudeSchedule = [];
+var feverIntrudeIdx = 0;
 function startFever() {
   feverActive = true;
   feverTimer = 0;
+  feverElapsed = 0;
+  var count = CONFIG.feverIntrudeMin + Math.floor(Math.random() * (CONFIG.feverIntrudeMax - CONFIG.feverIntrudeMin + 1));
+  feverIntrudeSchedule = [randRange(3, 7), randRange(9, 13), randRange(14, 18)]
+    .slice(0, count).sort(function (a, b) { return a - b; });
+  feverIntrudeIdx = 0;
   item = null;
   expandTopUntil = -1;
   expandBottomUntil = -1;
+  triggerFeverCut();
+}
+function startIntrudeWarnSolo() {
+  var fromLeft = Math.random() < 0.5;
+  azuki = {
+    mode: 1,
+    x: fromLeft ? -50 : CONFIG.courtW + 50,
+    y: randRange(CONFIG.courtH * 0.35, CONFIG.courtH * 0.65),
+    vx: (fromLeft ? 1 : -1) * CONFIG.intrudeSpeed
+  };
+  azukiWarnAt = matchElapsed + CONFIG.intrudeWarnSec;
 }
 function enterSuddenDeathSolo() {
   state = 'suddenDeath';
@@ -346,14 +370,16 @@ function step4Clock(dt) {
   if (!feverActive && azuki.mode === 0 && intrudeIdx < intrudeSchedule.length &&
       matchElapsed >= intrudeSchedule[intrudeIdx]) {
     intrudeIdx++;
-    var fromLeft = Math.random() < 0.5;
-    azuki = {
-      mode: 1,
-      x: fromLeft ? -50 : CONFIG.courtW + 50,
-      y: randRange(CONFIG.courtH * 0.35, CONFIG.courtH * 0.65),
-      vx: (fromLeft ? 1 : -1) * CONFIG.intrudeSpeed
-    };
-    azukiWarnAt = matchElapsed + CONFIG.intrudeWarnSec;
+    startIntrudeWarnSolo();
+  }
+  /* フィーバー中もあずきが乱入する */
+  if (feverActive) {
+    feverElapsed += dt;
+    if (azuki.mode === 0 && feverIntrudeIdx < feverIntrudeSchedule.length &&
+        feverElapsed >= feverIntrudeSchedule[feverIntrudeIdx]) {
+      feverIntrudeIdx++;
+      startIntrudeWarnSolo();
+    }
   }
   if (azuki.mode === 1 && matchElapsed >= azukiWarnAt) azuki.mode = 2;
 }
@@ -372,6 +398,7 @@ function setTarget(clientX, clientY) {
 }
 canvas.addEventListener('pointerdown', function (e) {
   e.preventDefault();
+  ensureAudio();
   if (mode === 'online') {
     if (net.phase === 'finished' && finishElapsed >= CONFIG.finishLockSec) sendMsg({ type: 'rematch' });
   } else {
@@ -387,6 +414,7 @@ canvas.addEventListener('pointermove', function (e) {
   setTarget(e.clientX, e.clientY);
 }, { passive: false });
 function endPointer(e) {
+  ensureAudio();
   if (e.pointerId === pointer.id) { pointer.active = false; pointer.id = null; }
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -476,6 +504,7 @@ function stepPuckSolo(p, dt) {
   p.y += p.vy * dt;
   var fr = Math.exp(-CONFIG.puckFriction * dt);
   p.vx *= fr; p.vy *= fr;
+  advanceRot(p, dt);
 
   /* 左右の壁 */
   if (p.x < CONFIG.puckR) { p.x = CONFIG.puckR; p.vx = Math.abs(p.vx) * CONFIG.wallRestitution; }
@@ -713,6 +742,7 @@ function onNetMessage(msg) {
       netAzuki.y = msg.az[2];
       netAzuki.vx = msg.az[3] * CONFIG.intrudeSpeed;
     }
+    if (msg.fv && !net.fv) triggerFeverCut();
     net.fv = msg.fv || 0;
     net.ry = msg.ry || 0;
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
@@ -758,14 +788,14 @@ function reconcile(msg) {
   lastScoreKey = key;
   if (snapAll) {
     pred = snapPucks.map(function (a) {
-      return { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: a[4] ? 0.3 : 0, hitCool: 0, trail: [] };
+      return { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: a[4] ? 0.3 : 0, hitCool: 0, trail: [], rot: 0 };
     });
     return;
   }
   for (var i = 0; i < snapPucks.length; i++) {
     var a = snapPucks[i], p = pred[i];
-    if (!p) { pred[i] = { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: 0, hitCool: 0, trail: [] }; continue; }
-    if (p.hitCool === undefined) { p.hitCool = 0; p.trail = []; }
+    if (!p) { pred[i] = { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: 0, hitCool: 0, trail: [], rot: 0 }; continue; }
+    if (p.hitCool === undefined) { p.hitCool = 0; p.trail = []; p.rot = 0; }
     var dx = a[0] - p.x, dy = a[1] - p.y;
     var err = Math.sqrt(dx * dx + dy * dy);
     if (err > CONFIG.snapDist || (a[4] && !p.wait)) {
@@ -823,6 +853,7 @@ function predPuck(p, dt, sm) {
   p.y += p.vy * dt;
   var fr = Math.exp(-CONFIG.puckFriction * dt);
   p.vx *= fr; p.vy *= fr;
+  advanceRot(p, dt);
   if (p.x < CONFIG.puckR) { p.x = CONFIG.puckR; p.vx = Math.abs(p.vx) * CONFIG.wallRestitution; }
   if (p.x > CONFIG.courtW - CONFIG.puckR) { p.x = CONFIG.courtW - CONFIG.puckR; p.vx = -Math.abs(p.vx) * CONFIG.wallRestitution; }
   var cx = CONFIG.courtW / 2;
@@ -895,6 +926,7 @@ function stepMalletOnly(dt) {
 
 /* ロビーのボタン */
 elVsBtn.addEventListener('click', function () {
+  ensureAudio();
   elLobby.hidden = false;
   elLobbyMain.hidden = mode === 'online';
 });
@@ -903,9 +935,11 @@ document.getElementById('btnClose').addEventListener('click', function () {
   elLobby.hidden = true;
 });
 document.getElementById('btnCreate').addEventListener('click', function () {
+  ensureAudio();
   connectOnline('new');
 });
 document.getElementById('btnJoin').addEventListener('click', function () {
+  ensureAudio();
   var code = (elCodeInput.value || '').trim();
   if (!/^\d{4}$/.test(code)) {
     elLobbyStatus.textContent = '4桁の数字コードを入れてください';
@@ -914,6 +948,7 @@ document.getElementById('btnJoin').addEventListener('click', function () {
   connectOnline(code);
 });
 elBtnStart.addEventListener('click', function () {
+  ensureAudio();
   sendMsg({ type: 'start' });
 });
 var elBtnRematch = document.getElementById('btnRematch');
@@ -1079,6 +1114,7 @@ function drawFxLayer() {
     ctx.fillRect(0, 0, W, H);
   }
   drawParticles();
+  drawFeverCut();
   if (now < goalFxUntil && azukiHappyReady()) {
     var bounce = Math.abs(Math.sin(now / 90)) * 12;
     var aw = 132, ah = aw * 301 / 320;
@@ -1101,6 +1137,45 @@ function triggerGoalFx(viewY, fever) {
     playGoalSound();
     addShake(5, 220);
   }
+}
+/* フィーバー突入のカットイン（約1秒、横から入り、半透明で試合は止めない） */
+var feverCut = { t0: 0, until: 0 };
+function playFeverSound() {
+  var notes = [392, 523.25, 659.25, 783.99];
+  for (var i = 0; i < notes.length; i++) tone(notes[i], 0.16, 'triangle', 0.3, i * 0.05);
+  tone(1046.5, 0.35, 'sine', 0.25, 0.22);
+}
+function triggerFeverCut() {
+  feverCut.t0 = performance.now();
+  feverCut.until = feverCut.t0 + 1000;
+  playFeverSound();
+}
+function drawFeverCut() {
+  var now = performance.now();
+  if (now >= feverCut.until) return;
+  var t = (now - feverCut.t0) / 1000; // 0 → 1
+  var slide;
+  if (t < 0.25) slide = 1 - t / 0.25;
+  else if (t > 0.75) slide = -(t - 0.75) / 0.25;
+  else slide = 0;
+  var W = CONFIG.courtW, H = CONFIG.courtH;
+  var cxp = W / 2 + slide * W;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = 'rgba(16,34,43,0.45)';
+  ctx.fillRect(0, H / 2 - 64, W, 128);
+  if (azukiReady()) {
+    var aw = 118, ah = aw * 301 / 320;
+    ctx.drawImage(azukiImg, cxp - 158, H / 2 - ah / 2, aw, ah);
+  }
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#17323c';
+  ctx.strokeText('フィーバー！', cxp + 42, H / 2 + 13);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillText('フィーバー！', cxp + 42, H / 2 + 13);
+  ctx.restore();
 }
 var endFlashUntil = 0;
 /* フィーバーで終わった時の大爆発 */
@@ -1213,21 +1288,39 @@ function drawTrail(p, fx, fy, heat) {
   }
   ctx.globalAlpha = 1;
 }
-function drawPuckAt(x, y, heat) {
+/* パックは肉球の形（当たり判定は今まで通り円）。rotで回転が見える */
+function drawPuckAt(x, y, heat, rot) {
   heat = heat || 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot || 0);
   if (heat > 0.35) {
-    ctx.save();
     ctx.shadowColor = '#ff8c2e';
     ctx.shadowBlur = 18 * heat;
-    ctx.fillStyle = puckHeatColor(heat);
-    ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  } else {
-    ctx.fillStyle = puckHeatColor(heat);
-    ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath(); ctx.arc(x - 4, y - 4, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = puckHeatColor(heat);
+  /* 大きな肉球パッド */
+  ctx.beginPath(); ctx.ellipse(0, 4.2, 8.6, 7.0, 0, 0, Math.PI * 2); ctx.fill();
+  /* 指の肉球×4 */
+  var toes = [[-9.6, -3.4], [-3.4, -7.6], [3.4, -7.6], [9.6, -3.4]];
+  for (var i = 0; i < toes.length; i++) {
+    ctx.beginPath(); ctx.ellipse(toes[i][0], toes[i][1], 3.3, 4.1, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  /* パッドの光沢（回転と一緒に回るので向きが分かる） */
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot || 0);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(-3, 1.5, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+/* パックの回転を進める（進んだ距離に応じて） */
+function advanceRot(p, dt) {
+  var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (sp < 1) return;
+  var dir = Math.abs(p.vx) > 30 ? Math.sign(p.vx) : Math.sign(p.vy || 1);
+  p.rot = (p.rot || 0) + (sp * dt / CONFIG.puckR) * 0.55 * dir;
 }
 function drawMalletAt(x, y, inner) {
   ctx.fillStyle = '#2b7a8c';
@@ -1322,7 +1415,7 @@ function draw() {
     var heatO = Math.min(1, net.ry / CONFIG.rallyHeatMax);
     for (var i = 0; i < pred.length; i++) {
       drawTrail(pred[i], flipX, flipY, heatO);
-      drawPuckAt(flipX(pred[i].x), flipY(pred[i].y), heatO);
+      drawPuckAt(flipX(pred[i].x), flipY(pred[i].y), heatO, (pred[i].rot || 0) * (myRole === 'guest' ? -1 : 1));
     }
     /* アイテムとあずき（サーバー状態から） */
     if (net.itm) drawItemAt(flipX(net.itm[0]), flipY(net.itm[1]), net.itm[2] === 0 ? 'goal' : 'puck');
@@ -1361,7 +1454,7 @@ function draw() {
   var heatS = Math.min(1, rally / CONFIG.rallyHeatMax);
   for (var j = 0; j < pucks.length; j++) {
     drawTrail(pucks[j], null, null, heatS);
-    drawPuckAt(pucks[j].x, pucks[j].y, heatS);
+    drawPuckAt(pucks[j].x, pucks[j].y, heatS, pucks[j].rot || 0);
   }
   /* アイテムとあずき（1人用） */
   if (item) drawItemAt(item.x, item.y, item.kind);
@@ -1478,7 +1571,9 @@ window.__AH = {
       return {
         item: item, feverActive: feverActive, matchElapsed: matchElapsed,
         gwTop: gwTopS(), gwBottom: gwBottomS(), azuki: azuki,
-        pucks: pucks.length, itemFxText: itemFx.text, itemFxUntil: itemFx.until
+        pucks: pucks.length, itemFxText: itemFx.text, itemFxUntil: itemFx.until,
+        feverElapsed: feverElapsed, feverIntrudeSchedule: feverIntrudeSchedule,
+        feverIntrudeIdx: feverIntrudeIdx
       };
     },
     spawnItem: spawnItem,
@@ -1494,7 +1589,7 @@ window.__AH = {
       return {
         rally: rally, matchStats: matchStats, particles: particles.length,
         goalFxUntil: goalFxUntil, shakeUntil: shakeUntil,
-        endStats: net.endStats, ry: net.ry
+        endStats: net.endStats, ry: net.ry, feverCutUntil: feverCut.until
       };
     },
     triggerGoalFx: triggerGoalFx,
