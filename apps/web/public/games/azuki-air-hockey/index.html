@@ -82,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.11-step5</div>
+<div id="version">v0.12-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -130,6 +130,13 @@ var CONFIG = {
   latchMax: 2,          // じゃれつきの最大回数（1試合）
   latchWarnSec: 0.8,    // じゃれつきの予告時間
   latchHoldSec: 1.5,    // じゃれつきで動けなくなる時間
+  giantCount: 1,        // 巨大あずき降臨の回数（1試合）
+  giantRemainMin: 25,   // 降臨する残り時間の下限（秒）
+  giantRemainMax: 45,   // 降臨する残り時間の上限（秒）
+  giantWarnSec: 1.0,    // 降臨の予告時間
+  giantSlowSec: 1.0,    // 叩いた後のスローモーション時間
+  giantSlowScale: 0.35, // スローモーションの速さ（1で通常）
+  giantImpulse: 1200,   // 叩いた瞬間にパックへ与える速さ
   /* STEP5（仮の数値） */
   strongHitSpeed: 1000, // 強打と判定するパックの速さ
   trailLen: 12,         // パックの光の尾の長さ
@@ -291,6 +298,7 @@ function resetStep4() {
   feverIntrudeSchedule = [];
   feverIntrudeIdx = 0;
   resetLatch();
+  resetGiant();
   var count = CONFIG.intrudeMin + Math.floor(Math.random() * (CONFIG.intrudeMax - CONFIG.intrudeMin + 1));
   intrudeSchedule = [randRange(12, 28), randRange(34, 48)].slice(0, count).sort(function (a, b) { return a - b; });
   intrudeIdx = 0;
@@ -335,6 +343,68 @@ function startFever() {
   expandBottomUntil = -1;
   triggerFeverCut();
 }
+/* 巨大あずき降臨（1人用） */
+var giant = { mode: 0, warnEnd: 0, slowEnd: 0, x: 0, y: 0 }; // mode: 0なし 1予告 2スロー中
+var giantSchedule = [];
+var giantIdx = 0;
+var puckTimeScale = 1; // スローモーション中だけパックの時間を遅くする
+function resetGiant() {
+  giantSchedule = [];
+  for (var i = 0; i < CONFIG.giantCount; i++) {
+    giantSchedule.push(CONFIG.matchSec - randRange(CONFIG.giantRemainMin, CONFIG.giantRemainMax));
+  }
+  giantSchedule.sort(function (a, b) { return a - b; });
+  giantIdx = 0;
+  giant = { mode: 0, warnEnd: 0, slowEnd: 0, x: CONFIG.courtW / 2, y: CONFIG.courtH / 2 };
+  puckTimeScale = 1;
+}
+function playGiantWarnSound() {
+  tone(196, 0.5, 'sawtooth', 0.12, 0);
+  tone(147, 0.6, 'sawtooth', 0.12, 0.25);
+  tone(98, 0.7, 'triangle', 0.2, 0.5);
+}
+function slamPucks(list, sx, sy) {
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i];
+    var dx = p.x - sx, dy = p.y - sy;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1) { var a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+    var sp = CONFIG.giantImpulse * (0.85 + Math.random() * 0.3);
+    p.vx = dx / d * sp;
+    p.vy = dy / d * sp;
+    p.wait = 0;
+  }
+}
+function triggerSlamFx(viewX, viewY) {
+  addShake(16, 500);
+  shock.t0 = performance.now();
+  shock.x = viewX;
+  shock.y = viewY;
+  playBoomSound();
+  tone(55, 0.5, 'sine', 0.5, 0);
+}
+var shock = { t0: 0, x: 0, y: 0 };
+function stepGiant() {
+  if (giant.mode === 0) {
+    if (state === 'playing' && azuki.mode === 0 && latch.mode === 0 &&
+        giantIdx < giantSchedule.length && matchElapsed >= giantSchedule[giantIdx]) {
+      giantIdx++;
+      giant.mode = 1;
+      giant.x = randRange(CONFIG.courtW * 0.3, CONFIG.courtW * 0.7);
+      giant.y = randRange(CONFIG.courtH * 0.35, CONFIG.courtH * 0.65);
+      giant.warnEnd = matchElapsed + CONFIG.giantWarnSec;
+      playGiantWarnSound();
+    }
+  } else if (giant.mode === 1 && matchElapsed >= giant.warnEnd) {
+    giant.mode = 2;
+    giant.slowEnd = matchElapsed + CONFIG.giantSlowSec;
+    slamPucks(pucks, giant.x, giant.y);
+    triggerSlamFx(giant.x, giant.y);
+  } else if (giant.mode === 2 && matchElapsed >= giant.slowEnd) {
+    giant.mode = 0;
+  }
+  puckTimeScale = giant.mode === 2 ? CONFIG.giantSlowScale : 1;
+}
 /* あずきのじゃれつき（1人用は自分のマレットだけが対象） */
 var latch = { mode: 0, warnEnd: 0, holdEnd: 0 }; // mode: 0なし 1予告 2じゃれつき中
 var latchSchedule = [];
@@ -348,7 +418,7 @@ function resetLatch() {
 }
 function stepLatch() {
   if (latch.mode === 0) {
-    if (!feverActive && state === 'playing' && azuki.mode === 0 &&
+    if (!feverActive && state === 'playing' && azuki.mode === 0 && giant.mode === 0 &&
         latchIdx < latchSchedule.length && matchElapsed >= latchSchedule[latchIdx]) {
       latchIdx++;
       latch.mode = 1;
@@ -401,7 +471,7 @@ function step4Clock(dt) {
       spawnItem();
     }
   }
-  if (!feverActive && azuki.mode === 0 && intrudeIdx < intrudeSchedule.length &&
+  if (!feverActive && azuki.mode === 0 && giant.mode === 0 && intrudeIdx < intrudeSchedule.length &&
       matchElapsed >= intrudeSchedule[intrudeIdx]) {
     intrudeIdx++;
     startIntrudeWarnSolo();
@@ -417,6 +487,7 @@ function step4Clock(dt) {
   }
   if (azuki.mode === 1 && matchElapsed >= azukiWarnAt) azuki.mode = 2;
   stepLatch();
+  stepGiant();
 }
 
 /* ===== 入力 ===== */
@@ -504,7 +575,7 @@ function stepOnce(dt) {
     if (azuki.x < -60 || azuki.x > CONFIG.courtW + 60) azuki.mode = 0;
   }
 
-  for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt);
+  for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt * puckTimeScale);
   /* パック同士の当たり（等質量の弾性） */
   for (var a = 0; a < pucks.length; a++) {
     for (var b = a + 1; b < pucks.length; b++) {
@@ -658,6 +729,7 @@ var net = {
   az: [0, 0, 0, 1], // [mode, x, y, dir] サーバー座標
   fv: 0,
   lt: [0, 0, 0], // じゃれつき [mode, target(0=ホスト,1=ゲスト), 残り秒]
+  gt: [0, 0, 0, 0], // 巨大あずき [mode, x, y, スロー残り秒]（サーバー座標）
   ry: 0, // 現在のラリー（サーバー集計）
   endStats: { maxShot: 0, maxRally: 0 }
 };
@@ -785,6 +857,9 @@ function onNetMessage(msg) {
     net.fv = msg.fv || 0;
     net.ry = msg.ry || 0;
     net.lt = msg.lt || [0, 0, 0];
+    if (msg.gt && msg.gt[0] === 1 && net.gt[0] === 0) { playGiantWarnSound(); gtWarnT0 = performance.now(); }
+    net.gt = msg.gt || [0, 0, 0, 0];
+    puckTimeScale = net.gt[0] === 2 && net.gt[3] > 0 ? CONFIG.giantSlowScale : 1;
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
     if (msg.ph === 'playing' && prevPhase === 'countdown') bgmStart();
     reconcile(msg);
@@ -799,6 +874,10 @@ function onNetMessage(msg) {
     net.endStats = { maxShot: msg.maxShot || 0, maxRally: msg.maxRally || 0 };
     if (msg.fever) triggerExplosion();
     bgmStop();
+    return;
+  }
+  if (msg.type === 'giantFx') {
+    triggerSlamFx(flipX(msg.x), flipY(msg.y));
     return;
   }
   if (msg.type === 'goalFx') {
@@ -885,7 +964,7 @@ function predStep(dt) {
       x: sm.x, y: sm.y,
       vx: sm.vx, vy: sm.vy
     };
-    for (var k = 0; k < pred.length; k++) predPuck(pred[k], sub, subMallet);
+    for (var k = 0; k < pred.length; k++) predPuck(pred[k], sub * puckTimeScale, subMallet);
   }
 }
 
@@ -1214,6 +1293,80 @@ function drawLatchAt(x, y, mode, remainSec) {
   ctx.arc(x, y, CONFIG.malletR + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
   ctx.stroke();
 }
+/* 巨大あずきの現在状態（自画面座標） */
+var gtWarnT0 = 0;
+function currentGiant() {
+  if (mode === 'online') {
+    return { mode: net.gt[0], x: flipX(net.gt[1]), y: flipY(net.gt[2]) };
+  }
+  return giant;
+}
+function giantWarnProgress() {
+  if (mode === 'online') {
+    return Math.min(1, Math.max(0, (performance.now() - gtWarnT0) / (CONFIG.giantWarnSec * 1000)));
+  }
+  return Math.min(1, Math.max(0, 1 - (giant.warnEnd - matchElapsed) / CONFIG.giantWarnSec));
+}
+/* 予告の下地：コートを暗くして、叩く場所に大きな影 */
+function drawGiantUnder() {
+  var g = currentGiant();
+  if (g.mode !== 1) return;
+  var W = CONFIG.courtW, H = CONFIG.courtH;
+  ctx.fillStyle = 'rgba(8,16,22,0.45)';
+  ctx.fillRect(0, 0, W, H);
+  var pr = giantWarnProgress();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(g.x, g.y, 60 + 55 * pr, 26 + 22 * pr, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+/* 大きな肉球（パックと同じ形を拡大） */
+function drawBigPaw(x, y, size, alpha) {
+  var s = size / 15;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#e2703a';
+  ctx.beginPath(); ctx.ellipse(0, 4.2, 8.6, 7.0, 0, 0, Math.PI * 2); ctx.fill();
+  var toes = [[-9.6, -3.4], [-3.4, -7.6], [3.4, -7.6], [9.6, -3.4]];
+  for (var i = 0; i < toes.length; i++) {
+    ctx.beginPath(); ctx.ellipse(toes[i][0], toes[i][1], 3.3, 4.1, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+/* 巨大あずき本体と衝撃波（半透明でパックやマレットを隠さない） */
+function drawGiantFx() {
+  var g = currentGiant();
+  var W = CONFIG.courtW;
+  var now = performance.now();
+  /* 衝撃波 */
+  if (shock.t0 && now - shock.t0 < 500) {
+    var k = (now - shock.t0) / 500;
+    ctx.save();
+    ctx.globalAlpha = 0.7 * (1 - k);
+    ctx.strokeStyle = '#ffe9a8';
+    ctx.lineWidth = 7 * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(shock.x, shock.y, 20 + 200 * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (!azukiReady()) return;
+  if (g.mode === 1) {
+    var pr = giantWarnProgress();
+    var iw = W * 0.95, ih = iw * 301 / 320;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(azukiImg, (W - iw) / 2, -ih * (0.60 - 0.28 * pr), iw, ih);
+    ctx.restore();
+  } else if (g.mode === 2) {
+    var iw2 = W * 0.95, ih2 = iw2 * 301 / 320;
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.drawImage(azukiImg, (W - iw2) / 2, -ih2 * 0.30, iw2, ih2);
+    ctx.restore();
+    if (shock.t0 && now - shock.t0 < 380) drawBigPaw(g.x, g.y, 95, 0.85 * (1 - (now - shock.t0) / 380));
+  }
+}
 /* 演出レイヤー（紙吹雪・大喜び・大爆発の光） */
 function drawFxLayer() {
   var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
@@ -1223,6 +1376,7 @@ function drawFxLayer() {
     ctx.fillRect(0, 0, W, H);
   }
   drawParticles();
+  drawGiantFx();
   drawFeverCut();
   if (now < goalFxUntil && azukiHappyReady()) {
     var bounce = Math.abs(Math.sin(now / 90)) * 12;
@@ -1525,6 +1679,9 @@ function draw() {
   ctx.beginPath(); ctx.arc(cx - gws.bottom, H, 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx + gws.bottom, H, 5, 0, Math.PI * 2); ctx.fill();
 
+  /* 巨大あずきの予告（暗転と影はパックより下に描く） */
+  drawGiantUnder();
+
   if (mode === 'online') {
     /* パック（予測を自画面座標に直して描く）。色はサーバーのラリーで熱くなる */
     var heatO = Math.min(1, net.ry / CONFIG.rallyHeatMax);
@@ -1700,7 +1857,8 @@ window.__AH = {
         pucks: pucks.length, itemFxText: itemFx.text, itemFxUntil: itemFx.until,
         feverElapsed: feverElapsed, feverIntrudeSchedule: feverIntrudeSchedule,
         feverIntrudeIdx: feverIntrudeIdx,
-        latch: latch, latchSchedule: latchSchedule
+        latch: latch, latchSchedule: latchSchedule,
+        giant: giant, giantSchedule: giantSchedule, puckTimeScale: puckTimeScale
       };
     },
     spawnItem: spawnItem,
@@ -1710,7 +1868,8 @@ window.__AH = {
       azuki = { mode: 2, x: -50, y: CONFIG.courtH / 2, vx: CONFIG.intrudeSpeed };
     },
     setTimeLeft: function (s) { timeLeft = s; },
-    setLatchSchedule: function (arr) { latchSchedule = arr.slice(); latchIdx = 0; }
+    setLatchSchedule: function (arr) { latchSchedule = arr.slice(); latchIdx = 0; },
+    setGiantSchedule: function (arr) { giantSchedule = arr.slice(); giantIdx = 0; }
   },
   step5: {
     get: function () {
@@ -1718,7 +1877,7 @@ window.__AH = {
         rally: rally, matchStats: matchStats, particles: particles.length,
         goalFxUntil: goalFxUntil, shakeUntil: shakeUntil,
         endStats: net.endStats, ry: net.ry, feverCutUntil: feverCut.until,
-        lt: net.lt
+        lt: net.lt, gt: net.gt, shockT0: shock.t0
       };
     },
     triggerGoalFx: triggerGoalFx,
