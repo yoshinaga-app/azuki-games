@@ -4,8 +4,9 @@ import { ICON_512_BASE64 } from './icon512';
 import { VersusRoom } from './versus';
 import { ShooterVersusRoom } from './shooter-versus';
 import { KartVersusRoom } from './kart-versus';
+import { AirHockeyRoom } from './airhockey-versus';
 
-export { VersusRoom, ShooterVersusRoom, KartVersusRoom };
+export { VersusRoom, ShooterVersusRoom, KartVersusRoom, AirHockeyRoom };
 
 interface Env {
   DATABASE_URL?: string;
@@ -13,6 +14,7 @@ interface Env {
   VERSUS_ROOM: DurableObjectNamespace;
   VERSUS_ROOM_SHOOTER: DurableObjectNamespace;
   KART_ROOM: DurableObjectNamespace;
+  AIRHOCKEY_ROOM: DurableObjectNamespace;
 }
 
 function pngFromBase64(b64: string): Response {
@@ -155,7 +157,9 @@ async function handleVersus(request: Request, env: Env): Promise<Response> {
       ? env.VERSUS_ROOM_SHOOTER
       : gameParam === 'kart'
         ? env.KART_ROOM
-        : env.VERSUS_ROOM;
+        : gameParam === 'airhockey'
+          ? env.AIRHOCKEY_ROOM
+          : env.VERSUS_ROOM;
   const stub = namespace.get(namespace.idFromName(code));
   const doUrl = new URL(request.url);
   doUrl.searchParams.set('role', role);
