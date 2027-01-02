@@ -56,13 +56,12 @@ const LATCH_MIN = 1;
 const LATCH_MAX = 2;
 const LATCH_WARN_SEC = 0.8;
 const LATCH_HOLD_SEC = 1.5;
-// Giant Azuki descent: once per match, warning, paw slam, slow motion
+// Giant Azuki descent: once per match, warning, paw slam, pucks scatter
 const GIANT_COUNT = 1;
 const GIANT_AT_MIN = 15; // elapsed seconds (remaining 45)
 const GIANT_AT_MAX = 35; // elapsed seconds (remaining 25)
-const GIANT_WARN_SEC = 1.0;
-const GIANT_SLOW_SEC = 1.0;
-const GIANT_SLOW_SCALE = 0.35;
+const GIANT_WARN_SEC = 1.5;
+const GIANT_PUCK_TOTAL = 5;
 const GIANT_IMPULSE = 1200;
 
 interface Puck {
@@ -123,7 +122,7 @@ export class AirHockeyRoom {
   private latchSchedule: number[] = []; // matchElapsed seconds
   private latchIdx = 0;
   private latchCount = { host: 0, guest: 0 };
-  private giant = { mode: 0, warnEndsAt: 0, slowEndsAt: 0, x: W / 2, y: H / 2 };
+  private giant = { mode: 0, warnEndsAt: 0, x: W / 2, y: H / 2 };
   private giantSchedule: number[] = []; // matchElapsed seconds
   private giantIdx = 0;
   // STEP5 stats (shown on the result screen)
@@ -273,7 +272,7 @@ export class AirHockeyRoom {
     this.giantSchedule = Array.from({ length: GIANT_COUNT }, () => rand(GIANT_AT_MIN, GIANT_AT_MAX))
       .sort((a, b) => a - b);
     this.giantIdx = 0;
-    this.giant = { mode: 0, warnEndsAt: 0, slowEndsAt: 0, x: W / 2, y: H / 2 };
+    this.giant = { mode: 0, warnEndsAt: 0, x: W / 2, y: H / 2 };
   }
 
   private startMatch(): void {
@@ -334,10 +333,10 @@ export class AirHockeyRoom {
       p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
       p.wait = FEVER_RESPAWN_WAIT_SEC; p.serveDir = dir; p.stall = 0;
     } else if (this.pucks.length > 1) {
-      // puck-x2 item: back to a single puck
-      this.pucks = [p];
-      p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
-      p.wait = SERVE_WAIT_SEC; p.serveDir = dir; p.stall = 0;
+      // several pucks on court: only the scored puck leaves the court,
+      // the rest keep playing from where they are
+      const idx = this.pucks.indexOf(p);
+      if (idx >= 0) this.pucks.splice(idx, 1);
     } else {
       p.x = W / 2; p.y = H / 2; p.vx = 0; p.vy = 0;
       p.wait = SERVE_WAIT_SEC; p.serveDir = dir; p.stall = 0;
@@ -566,10 +565,7 @@ export class AirHockeyRoom {
       this.azuki.x += this.azuki.vx * dt;
       if (this.azuki.x < -60 || this.azuki.x > W + 60) this.azuki.mode = 0;
     }
-    // During the giant-azuki slow motion only the pucks slow down
-    const pdt = this.giant.mode === 2 && Date.now() < this.giant.slowEndsAt
-      ? dt * GIANT_SLOW_SCALE : dt;
-    for (const p of this.pucks) this.stepPuck(p, pdt);
+    for (const p of this.pucks) this.stepPuck(p, dt);
     // puck vs puck (equal mass, elastic)
     for (let i = 0; i < this.pucks.length; i++) {
       for (let j = i + 1; j < this.pucks.length; j++) {
@@ -685,9 +681,9 @@ export class AirHockeyRoom {
         this.latch.mode = 0;
         this.broadcastState(true);
       }
-      // Giant Azuki descent: warning (court darkens), paw slam (all pucks
-      // burst from the slam point, positions unchanged), then slow motion.
-      // Never overlaps intrusions or latch-on.
+      // Giant Azuki descent: warning, then the paw slam scatters pucks and
+      // tops the puck count up to GIANT_PUCK_TOTAL. Never overlaps
+      // intrusions or latch-on.
       if (this.giant.mode === 0 && this.azuki.mode === 0 && this.latch.mode === 0 &&
           this.giantIdx < this.giantSchedule.length &&
           this.matchElapsed >= this.giantSchedule[this.giantIdx]) {
@@ -698,8 +694,8 @@ export class AirHockeyRoom {
         this.giant.warnEndsAt = now + GIANT_WARN_SEC * 1000;
         this.broadcastState(true);
       } else if (this.giant.mode === 1 && now >= this.giant.warnEndsAt) {
-        this.giant.mode = 2;
-        this.giant.slowEndsAt = now + GIANT_SLOW_SEC * 1000;
+        this.giant.mode = 0;
+        // scatter the pucks already on court (positions unchanged)
         for (const p of this.pucks) {
           let dx = p.x - this.giant.x;
           let dy = p.y - this.giant.y;
@@ -710,10 +706,17 @@ export class AirHockeyRoom {
           p.vy = (dy / d) * sp;
           p.wait = 0;
         }
+        // top up to the total: new pucks burst out of the slam point
+        while (this.pucks.length < GIANT_PUCK_TOTAL) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = GIANT_IMPULSE * (0.85 + Math.random() * 0.3);
+          this.pucks.push({
+            x: this.giant.x, y: this.giant.y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            wait: 0, serveDir: 1, stall: 0, lastHit: 'host', hitCool: 0,
+          });
+        }
         this.broadcast({ type: 'giantFx', x: Math.round(this.giant.x), y: Math.round(this.giant.y) });
-        this.broadcastState(true);
-      } else if (this.giant.mode === 2 && now >= this.giant.slowEndsAt) {
-        this.giant.mode = 0;
         this.broadcastState(true);
       }
     }
@@ -777,7 +780,6 @@ export class AirHockeyRoom {
         this.giant.mode,
         Math.round(this.giant.x),
         Math.round(this.giant.y),
-        this.giant.mode === 2 ? Math.max(0, (this.giant.slowEndsAt - Date.now()) / 1000) : 0,
       ],
     });
     void force;
