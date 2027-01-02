@@ -49,6 +49,8 @@ const AZUKI_R = 26;
 const FEVER_SEC = 20;
 const FEVER_INTERVAL_SEC = 1;
 const FEVER_RESPAWN_WAIT_SEC = 0.3;
+const FEVER_INTRUDE_MIN = 2;
+const FEVER_INTRUDE_MAX = 3;
 
 interface Puck {
   x: number; y: number; vx: number; vy: number;
@@ -101,6 +103,9 @@ export class AirHockeyRoom {
   private feverActive = false;
   private feverTimer = 0;
   private feverAlt = 1;
+  private feverElapsed = 0;
+  private feverIntrudeSchedule: number[] = []; // seconds since fever start
+  private feverIntrudeIdx = 0;
   // STEP5 stats (shown on the result screen)
   private rally = 0;
   private maxRally = 0;
@@ -229,6 +234,9 @@ export class AirHockeyRoom {
     this.azuki = { mode: 0, x: 0, y: 0, vx: 0 };
     this.warnEndsAt = 0;
     this.feverActive = false;
+    this.feverElapsed = 0;
+    this.feverIntrudeSchedule = [];
+    this.feverIntrudeIdx = 0;
     this.feverTimer = 0;
     // intrusion schedule: INTRUDE_MIN..INTRUDE_MAX runs per match
     const count = INTRUDE_MIN + Math.floor(Math.random() * (INTRUDE_MAX - INTRUDE_MIN + 1));
@@ -310,9 +318,27 @@ export class AirHockeyRoom {
   private startFever(): void {
     this.feverActive = true;
     this.feverTimer = 0;
+    this.feverElapsed = 0;
+    // Azuki keeps intruding during fever (2-3 times)
+    const count = FEVER_INTRUDE_MIN + Math.floor(Math.random() * (FEVER_INTRUDE_MAX - FEVER_INTRUDE_MIN + 1));
+    this.feverIntrudeSchedule = [rand(3, 7), rand(9, 13), rand(14, 18)]
+      .slice(0, count).sort((a, b) => a - b);
+    this.feverIntrudeIdx = 0;
     this.item = null; // no items during fever
     this.expandTopUntil = -1; // active effects end
     this.expandBottomUntil = -1;
+    this.broadcastState(true);
+  }
+
+  private startIntrudeWarning(now: number): void {
+    const fromLeft = Math.random() < 0.5;
+    this.azuki = {
+      mode: 1,
+      x: fromLeft ? -50 : W + 50,
+      y: rand(H * 0.35, H * 0.65),
+      vx: (fromLeft ? 1 : -1) * INTRUDE_SPEED,
+    };
+    this.warnEndsAt = now + INTRUDE_WARN_SEC * 1000;
     this.broadcastState(true);
   }
 
@@ -583,20 +609,22 @@ export class AirHockeyRoom {
           this.spawnItem();
         }
       }
-      // Azuki intrusion warnings
+      // Azuki intrusion warnings (regular schedule)
       if (!this.feverActive && this.azuki.mode === 0 &&
           this.intrudeIdx < this.intrudeSchedule.length &&
           this.matchElapsed >= this.intrudeSchedule[this.intrudeIdx]) {
         this.intrudeIdx++;
-        const fromLeft = Math.random() < 0.5;
-        this.azuki = {
-          mode: 1,
-          x: fromLeft ? -50 : W + 50,
-          y: rand(H * 0.35, H * 0.65),
-          vx: (fromLeft ? 1 : -1) * INTRUDE_SPEED,
-        };
-        this.warnEndsAt = now + INTRUDE_WARN_SEC * 1000;
-        this.broadcastState(true);
+        this.startIntrudeWarning(now);
+      }
+      // Azuki intrusions during fever (own schedule)
+      if (this.feverActive) {
+        this.feverElapsed += rawDt;
+        if (this.azuki.mode === 0 &&
+            this.feverIntrudeIdx < this.feverIntrudeSchedule.length &&
+            this.feverElapsed >= this.feverIntrudeSchedule[this.feverIntrudeIdx]) {
+          this.feverIntrudeIdx++;
+          this.startIntrudeWarning(now);
+        }
       }
     }
 
