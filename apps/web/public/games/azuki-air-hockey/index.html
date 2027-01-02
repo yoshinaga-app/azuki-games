@@ -82,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.12-step5</div>
+<div id="version">v0.13-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -133,9 +133,8 @@ var CONFIG = {
   giantCount: 1,        // 巨大あずき降臨の回数（1試合）
   giantRemainMin: 25,   // 降臨する残り時間の下限（秒）
   giantRemainMax: 45,   // 降臨する残り時間の上限（秒）
-  giantWarnSec: 1.0,    // 降臨の予告時間
-  giantSlowSec: 1.0,    // 叩いた後のスローモーション時間
-  giantSlowScale: 0.35, // スローモーションの速さ（1で通常）
+  giantWarnSec: 1.5,    // 降臨の予告時間
+  giantPuckTotal: 5,    // 叩いた瞬間にパックが合計何個になるか
   giantImpulse: 1200,   // 叩いた瞬間にパックへ与える速さ
   /* STEP5（仮の数値） */
   strongHitSpeed: 1000, // 強打と判定するパックの速さ
@@ -246,10 +245,10 @@ function onGoalP(p, side) {
     resetPuckP(p, dir);
     p.wait = CONFIG.feverRespawnWaitSec;
   } else if (pucks.length > 1) {
-    /* パック2個アイテムの効果中は、ゴールで1個に戻る */
-    pucks = [p];
-    puck = p;
-    resetPuckP(p, dir);
+    /* パックが複数ある時は、入ったパックだけが消えて残りはそのまま続く */
+    var idx = pucks.indexOf(p);
+    if (idx >= 0) pucks.splice(idx, 1);
+    puck = pucks[0];
   } else {
     resetPuckP(p, dir);
   }
@@ -344,10 +343,9 @@ function startFever() {
   triggerFeverCut();
 }
 /* 巨大あずき降臨（1人用） */
-var giant = { mode: 0, warnEnd: 0, slowEnd: 0, x: 0, y: 0 }; // mode: 0なし 1予告 2スロー中
+var giant = { mode: 0, warnEnd: 0, x: 0, y: 0 }; // mode: 0なし 1予告
 var giantSchedule = [];
 var giantIdx = 0;
-var puckTimeScale = 1; // スローモーション中だけパックの時間を遅くする
 function resetGiant() {
   giantSchedule = [];
   for (var i = 0; i < CONFIG.giantCount; i++) {
@@ -355,8 +353,7 @@ function resetGiant() {
   }
   giantSchedule.sort(function (a, b) { return a - b; });
   giantIdx = 0;
-  giant = { mode: 0, warnEnd: 0, slowEnd: 0, x: CONFIG.courtW / 2, y: CONFIG.courtH / 2 };
-  puckTimeScale = 1;
+  giant = { mode: 0, warnEnd: 0, x: CONFIG.courtW / 2, y: CONFIG.courtH / 2 };
 }
 function playGiantWarnSound() {
   tone(196, 0.5, 'sawtooth', 0.12, 0);
@@ -375,15 +372,15 @@ function slamPucks(list, sx, sy) {
     p.wait = 0;
   }
 }
+var slamFx = { t0: 0, x: 0, y: 0 };
 function triggerSlamFx(viewX, viewY) {
-  addShake(16, 500);
-  shock.t0 = performance.now();
-  shock.x = viewX;
-  shock.y = viewY;
+  addShake(18, 550);
+  slamFx.t0 = performance.now();
+  slamFx.x = viewX;
+  slamFx.y = viewY;
   playBoomSound();
   tone(55, 0.5, 'sine', 0.5, 0);
 }
-var shock = { t0: 0, x: 0, y: 0 };
 function stepGiant() {
   if (giant.mode === 0) {
     if (state === 'playing' && azuki.mode === 0 && latch.mode === 0 &&
@@ -396,14 +393,21 @@ function stepGiant() {
       playGiantWarnSound();
     }
   } else if (giant.mode === 1 && matchElapsed >= giant.warnEnd) {
-    giant.mode = 2;
-    giant.slowEnd = matchElapsed + CONFIG.giantSlowSec;
-    slamPucks(pucks, giant.x, giant.y);
-    triggerSlamFx(giant.x, giant.y);
-  } else if (giant.mode === 2 && matchElapsed >= giant.slowEnd) {
     giant.mode = 0;
+    slamPucks(pucks, giant.x, giant.y);
+    while (pucks.length < CONFIG.giantPuckTotal) {
+      var np = makePuck(1, 0);
+      var a = Math.random() * Math.PI * 2;
+      var sp = CONFIG.giantImpulse * (0.85 + Math.random() * 0.3);
+      np.x = giant.x;
+      np.y = giant.y;
+      np.vx = Math.cos(a) * sp;
+      np.vy = Math.sin(a) * sp;
+      pucks.push(np);
+    }
+    puck = pucks[0];
+    triggerSlamFx(giant.x, giant.y);
   }
-  puckTimeScale = giant.mode === 2 ? CONFIG.giantSlowScale : 1;
 }
 /* あずきのじゃれつき（1人用は自分のマレットだけが対象） */
 var latch = { mode: 0, warnEnd: 0, holdEnd: 0 }; // mode: 0なし 1予告 2じゃれつき中
@@ -575,7 +579,7 @@ function stepOnce(dt) {
     if (azuki.x < -60 || azuki.x > CONFIG.courtW + 60) azuki.mode = 0;
   }
 
-  for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt * puckTimeScale);
+  for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt);
   /* パック同士の当たり（等質量の弾性） */
   for (var a = 0; a < pucks.length; a++) {
     for (var b = a + 1; b < pucks.length; b++) {
@@ -729,7 +733,7 @@ var net = {
   az: [0, 0, 0, 1], // [mode, x, y, dir] サーバー座標
   fv: 0,
   lt: [0, 0, 0], // じゃれつき [mode, target(0=ホスト,1=ゲスト), 残り秒]
-  gt: [0, 0, 0, 0], // 巨大あずき [mode, x, y, スロー残り秒]（サーバー座標）
+  gt: [0, 0, 0], // 巨大あずき [mode, x, y]（サーバー座標）
   ry: 0, // 現在のラリー（サーバー集計）
   endStats: { maxShot: 0, maxRally: 0 }
 };
@@ -858,8 +862,7 @@ function onNetMessage(msg) {
     net.ry = msg.ry || 0;
     net.lt = msg.lt || [0, 0, 0];
     if (msg.gt && msg.gt[0] === 1 && net.gt[0] === 0) { playGiantWarnSound(); gtWarnT0 = performance.now(); }
-    net.gt = msg.gt || [0, 0, 0, 0];
-    puckTimeScale = net.gt[0] === 2 && net.gt[3] > 0 ? CONFIG.giantSlowScale : 1;
+    net.gt = msg.gt || [0, 0, 0];
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
     if (msg.ph === 'playing' && prevPhase === 'countdown') bgmStart();
     reconcile(msg);
@@ -964,7 +967,7 @@ function predStep(dt) {
       x: sm.x, y: sm.y,
       vx: sm.vx, vy: sm.vy
     };
-    for (var k = 0; k < pred.length; k++) predPuck(pred[k], sub * puckTimeScale, subMallet);
+    for (var k = 0; k < pred.length; k++) predPuck(pred[k], sub, subMallet);
   }
 }
 
@@ -1338,33 +1341,63 @@ function drawBigPaw(x, y, size, alpha) {
 /* 巨大あずき本体と衝撃波（半透明でパックやマレットを隠さない） */
 function drawGiantFx() {
   var g = currentGiant();
-  var W = CONFIG.courtW;
+  var W = CONFIG.courtW, H = CONFIG.courtH;
   var now = performance.now();
   /* 衝撃波 */
-  if (shock.t0 && now - shock.t0 < 500) {
-    var k = (now - shock.t0) / 500;
+  if (slamFx.t0 && now - slamFx.t0 < 500) {
+    var k = (now - slamFx.t0) / 500;
     ctx.save();
     ctx.globalAlpha = 0.7 * (1 - k);
     ctx.strokeStyle = '#ffe9a8';
     ctx.lineWidth = 7 * (1 - k) + 1;
-    ctx.beginPath(); ctx.arc(shock.x, shock.y, 20 + 200 * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(slamFx.x, slamFx.y, 20 + 200 * k, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
+    /* 叩いた肉球としばらく残る「ドーン！」 */
+    if (now - slamFx.t0 < 320) drawBigPaw(slamFx.x, slamFx.y, 100, 0.9 * (1 - (now - slamFx.t0) / 320));
+    var dk = (now - slamFx.t0) / 700;
+    if (dk < 1) {
+      var pop = dk < 0.18 ? 0.5 + (dk / 0.18) * 0.62 : 1.12 - (dk - 0.18) * 0.15;
+      ctx.save();
+      ctx.translate(W / 2, H * 0.36);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = dk < 0.7 ? 1 : 1 - (dk - 0.7) / 0.3;
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(80,40,0,0.9)';
+      ctx.strokeText('ドーン！', 0, 0);
+      ctx.fillStyle = '#ffd94d';
+      ctx.fillText('ドーン！', 0, 0);
+      ctx.restore();
+    }
   }
-  if (!azukiReady()) return;
-  if (g.mode === 1) {
-    var pr = giantWarnProgress();
+  if (g.mode !== 1) return;
+  var pr = giantWarnProgress();
+  /* のぞき込む巨大あずき */
+  if (azukiReady()) {
     var iw = W * 0.95, ih = iw * 301 / 320;
     ctx.save();
     ctx.globalAlpha = 0.55;
     ctx.drawImage(azukiImg, (W - iw) / 2, -ih * (0.60 - 0.28 * pr), iw, ih);
     ctx.restore();
-  } else if (g.mode === 2) {
-    var iw2 = W * 0.95, ih2 = iw2 * 301 / 320;
-    ctx.save();
-    ctx.globalAlpha = 0.45;
-    ctx.drawImage(azukiImg, (W - iw2) / 2, -ih2 * 0.30, iw2, ih2);
-    ctx.restore();
-    if (shock.t0 && now - shock.t0 < 380) drawBigPaw(g.x, g.y, 95, 0.85 * (1 - (now - shock.t0) / 380));
+  }
+  /* 予告の文字 */
+  ctx.save();
+  var tw = 300, th = 52, tx = (W - tw) / 2, ty = H * 0.16;
+  ctx.fillStyle = 'rgba(20,16,8,0.72)';
+  ctx.beginPath(); ctx.roundRect(tx, ty, tw, th, 12); ctx.fill();
+  ctx.font = 'bold 27px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd94d';
+  ctx.fillText('巨大あずきが来る！', W / 2, ty + th / 2 + 1);
+  ctx.restore();
+  /* 予告の最後で肉球が振り下りてくる */
+  if (pr > 0.68) {
+    var sk = (pr - 0.68) / 0.32;
+    var ease = sk * sk;
+    drawBigPaw(g.x, -70 + (g.y + 70) * ease, 105, 0.9);
   }
 }
 /* 演出レイヤー（紙吹雪・大喜び・大爆発の光） */
@@ -1858,7 +1891,7 @@ window.__AH = {
         feverElapsed: feverElapsed, feverIntrudeSchedule: feverIntrudeSchedule,
         feverIntrudeIdx: feverIntrudeIdx,
         latch: latch, latchSchedule: latchSchedule,
-        giant: giant, giantSchedule: giantSchedule, puckTimeScale: puckTimeScale
+        giant: giant, giantSchedule: giantSchedule, pucksCount: pucks.length
       };
     },
     spawnItem: spawnItem,
@@ -1877,7 +1910,7 @@ window.__AH = {
         rally: rally, matchStats: matchStats, particles: particles.length,
         goalFxUntil: goalFxUntil, shakeUntil: shakeUntil,
         endStats: net.endStats, ry: net.ry, feverCutUntil: feverCut.until,
-        lt: net.lt, gt: net.gt, shockT0: shock.t0
+        lt: net.lt, gt: net.gt, shockT0: slamFx.t0
       };
     },
     triggerGoalFx: triggerGoalFx,
