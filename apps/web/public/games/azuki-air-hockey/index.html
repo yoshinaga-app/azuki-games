@@ -82,7 +82,7 @@
   <button id="btnStart" hidden>スタート</button>
   <button id="btnClose" class="sub">閉じる</button>
 </div>
-<div id="version">v0.10-step5</div>
+<div id="version">v0.11-step5</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -216,10 +216,12 @@ function startMatch() {
   puck = pucks[0];
   resetStep4();
   state = 'playing';
+  bgmStart();
 }
 function finishMatch() {
   state = 'finished';
   finishElapsed = 0;
+  bgmStop();
   for (var i = 0; i < pucks.length; i++) { pucks[i].vx = 0; pucks[i].vy = 0; }
   /* フィーバーで終わったらまとめて大爆発 */
   if (feverActive) triggerExplosion();
@@ -710,6 +712,7 @@ function connectOnline(roomParam) {
 }
 
 function exitOnline() {
+  bgmStop();
   wsIntentionalClose = true;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
   mode = 'solo';
@@ -783,6 +786,7 @@ function onNetMessage(msg) {
     net.ry = msg.ry || 0;
     net.lt = msg.lt || [0, 0, 0];
     if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
+    if (msg.ph === 'playing' && prevPhase === 'countdown') bgmStart();
     reconcile(msg);
     /* 相手マレットの目標位置（自画面座標へ変換） */
     var om = myRole === 'host' ? msg.mg : msg.mh;
@@ -794,6 +798,7 @@ function onNetMessage(msg) {
     net.sh = msg.scoreHost; net.sg = msg.scoreGuest;
     net.endStats = { maxShot: msg.maxShot || 0, maxRally: msg.maxRally || 0 };
     if (msg.fever) triggerExplosion();
+    bgmStop();
     return;
   }
   if (msg.type === 'goalFx') {
@@ -806,6 +811,7 @@ function onNetMessage(msg) {
   }
   if (msg.type === 'peerLeft') {
     net.phase = 'lobby';
+    bgmStop();
     setNotice('相手が切れました', 4);
     elLobby.hidden = false;
     elLobbyStatus.textContent = '相手が切れました。新しい相手を待つか、閉じてください';
@@ -1018,11 +1024,44 @@ function viewGoalWidths() {
 /* ===== アイテム獲得の演出（大きな表示・効果音・画面の光） ===== */
 var itemFx = { text: '', until: 0 };
 var audioCtx = null;
+/* ===== BGM（audio/bgm.mp3、58秒。読み込めなくてもゲームは続く） ===== */
+var bgm = null;
+var bgmUnlocked = false;
+try {
+  bgm = new Audio('audio/bgm.mp3');
+  bgm.loop = true;
+  bgm.volume = 0.35;
+  bgm.preload = 'auto';
+} catch (e) { bgm = null; }
+function bgmUnlock() {
+  if (!bgm || bgmUnlocked) return;
+  bgmUnlocked = true;
+  try {
+    var p = bgm.play();
+    if (p && p.then) p.then(function () {
+      try { bgm.pause(); bgm.currentTime = 0; } catch (e) {}
+    }, function () {});
+  } catch (e) {}
+}
+function bgmStart() {
+  if (!bgm) return;
+  try {
+    bgm.currentTime = 0;
+    bgm.volume = 0.35;
+    var p = bgm.play();
+    if (p && p.catch) p.catch(function () {});
+  } catch (e) {}
+}
+function bgmStop() {
+  if (!bgm) return;
+  try { bgm.pause(); bgm.currentTime = 0; } catch (e) {}
+}
 function ensureAudio() {
   if (!audioCtx) {
     try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 音なしで続行 */ }
   }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  bgmUnlock();
 }
 function playItemSound() {
   if (!audioCtx) return;
