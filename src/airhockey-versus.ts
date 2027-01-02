@@ -56,6 +56,7 @@ interface Puck {
   serveDir: number; // 1 = toward bottom (host), -1 = toward top (guest)
   stall: number; // slow time accumulated (seconds)
   lastHit: Role; // who hit this puck last (item ownership)
+  hitCool: number; // cooldown so one contact counts once for rally/stats
 }
 interface Mallet {
   x: number; y: number; vx: number; vy: number; tx: number; ty: number;
@@ -100,6 +101,10 @@ export class AirHockeyRoom {
   private feverActive = false;
   private feverTimer = 0;
   private feverAlt = 1;
+  // STEP5 stats (shown on the result screen)
+  private rally = 0;
+  private maxRally = 0;
+  private maxShot = 0;
 
   constructor(ctx: DurableObjectState) {
     this.ctx = ctx;
@@ -208,7 +213,7 @@ export class AirHockeyRoom {
   private makePuck(serveDir: number, wait: number): Puck {
     return {
       x: W / 2, y: H / 2, vx: 0, vy: 0,
-      wait, serveDir, stall: 0, lastHit: serveDir > 0 ? 'host' : 'guest',
+      wait, serveDir, stall: 0, lastHit: serveDir > 0 ? 'host' : 'guest', hitCool: 0,
     };
   }
 
@@ -239,6 +244,9 @@ export class AirHockeyRoom {
     this.scoreGuest = 0;
     this.timeLeft = MATCH_SEC;
     this.matchElapsed = 0;
+    this.rally = 0;
+    this.maxRally = 0;
+    this.maxShot = 0;
     const dir = this.firstServeToHost ? 1 : -1;
     this.firstServeToHost = !this.firstServeToHost;
     this.resetPucks(dir);
@@ -258,7 +266,12 @@ export class AirHockeyRoom {
     this.phase = 'finished';
     for (const p of this.pucks) { p.vx = 0; p.vy = 0; }
     this.save();
-    this.broadcast({ type: 'end', scoreHost: this.scoreHost, scoreGuest: this.scoreGuest });
+    this.broadcast({
+      type: 'end',
+      scoreHost: this.scoreHost, scoreGuest: this.scoreGuest,
+      maxShot: Math.round(this.maxShot), maxRally: this.maxRally,
+      fever: this.feverActive ? 1 : 0,
+    });
     this.broadcastState(true);
   }
 
@@ -271,6 +284,9 @@ export class AirHockeyRoom {
 
   private onGoal(p: Puck, side: 'top' | 'bottom'): void {
     if (side === 'top') this.scoreHost++; else this.scoreGuest++;
+    this.rally = 0;
+    // both screens celebrate the goal at the same moment
+    this.broadcast({ type: 'goalFx', side, fever: this.feverActive ? 1 : 0 });
     if (this.phase === 'suddenDeath') { this.finishMatch(); return; }
     // serve toward the player who conceded: top goal = guest conceded
     const dir = side === 'top' ? -1 : 1;
@@ -384,14 +400,26 @@ export class AirHockeyRoom {
     const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
     if (sp < MIN_HIT_SPEED) {
       const bx = sp > 1 ? p.vx / sp : nx;
-      const by = sp > 1 ? p.vy / sp : ny;
+      const by2 = sp > 1 ? p.vy / sp : ny;
       p.vx = bx * MIN_HIT_SPEED;
-      p.vy = by * MIN_HIT_SPEED;
+      p.vy = by2 * MIN_HIT_SPEED;
     }
-    if (by) p.lastHit = by;
+    if (by) {
+      p.lastHit = by;
+      // STEP5 stats: rally and fastest shot (mallet hits only,
+      // one count per contact via the hit cooldown)
+      if (p.hitCool <= 0) {
+        p.hitCool = 0.08;
+        const sp2 = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+        if (sp2 > this.maxShot) this.maxShot = sp2;
+        this.rally++;
+        if (this.rally > this.maxRally) this.maxRally = this.rally;
+      }
+    }
   }
 
   private stepPuck(p: Puck, dt: number): void {
+    if (p.hitCool > 0) p.hitCool -= dt;
     if (p.wait > 0) {
       p.wait -= dt;
       if (p.wait <= 0) {
@@ -620,6 +648,7 @@ export class AirHockeyRoom {
       gw: [Math.round(this.gwTop()), Math.round(this.gwBottom())],
       az: [this.azuki.mode, Math.round(this.azuki.x), Math.round(this.azuki.y), this.azuki.vx > 0 ? 1 : -1],
       fv: this.feverActive ? 1 : 0,
+      ry: this.rally,
     });
     void force;
   }
