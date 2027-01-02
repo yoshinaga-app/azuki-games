@@ -37,8 +37,8 @@ const MAX_PUCKS = 10; // fever maximum (client CONFIG.maxPucks)
 const BROADCAST_MS = 33;
 const WATCHDOG_MS = 250;
 // STEP4 (values marked as provisional in SPEC.md, kept in one place)
-const ITEM_INTERVAL_SEC = 12;
-const ITEM_R = 18;
+const ITEM_INTERVAL_SEC = 8;
+const ITEM_R = 26;
 const GOAL_EXPAND_SEC = 5;
 const GOAL_EXPAND_MUL = 1.5;
 const INTRUDE_MIN = 1;
@@ -46,7 +46,7 @@ const INTRUDE_MAX = 2;
 const INTRUDE_WARN_SEC = 0.8;
 const INTRUDE_SPEED = 380;
 const AZUKI_R = 26;
-const FEVER_SEC = 10;
+const FEVER_SEC = 20;
 const FEVER_INTERVAL_SEC = 1;
 const FEVER_RESPAWN_WAIT_SEC = 0.3;
 
@@ -342,6 +342,8 @@ export class AirHockeyRoom {
         this.pucks.push(this.makePuck(owner === 'host' ? -1 : 1, SERVE_WAIT_SEC));
       }
     }
+    // both screens celebrate the pickup at the same moment
+    this.broadcast({ type: 'itemFx', kind });
     this.broadcastState(true);
   }
 
