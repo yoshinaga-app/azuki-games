@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>あずき対戦エアホッケー（STEP1：操作と物理）</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #10222b;
+    overflow: hidden;
+    touch-action: none;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    font-family: sans-serif;
+  }
+  #game { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+  .hud {
+    position: fixed; left: 0; right: 0;
+    text-align: center; color: #cfe6ee;
+    pointer-events: none; z-index: 2;
+  }
+  #hudTop { top: calc(env(safe-area-inset-top, 0px) + 6px); font-size: 13px; opacity: 0.9; }
+  #hudBottom { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); font-size: 13px; }
+  #version { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); font-size: 10px; color: #7fa3b0; pointer-events: none; z-index: 2; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud" id="hudTop">あずき対戦エアホッケー　STEP1：操作と物理の確認用</div>
+<div class="hud" id="hudBottom">指でドラッグして、パックを打ち返してみてください</div>
+<div id="version">v0.1-step1</div>
+<script>
+'use strict';
+/* ===== 設定（仮の数値はここ1か所に集約） ===== */
+var CONFIG = {
+  courtW: 390,          // コートの論理幅
+  courtH: 650,          // コートの論理高さ
+  puckR: 15,            // パックの半径
+  malletR: 32,          // マレットの半径
+  fingerOffsetY: 72,    // マレットを指のどれだけ上に表示するか
+  goalHalfW: 62,        // ゴール幅の半分
+  puckFriction: 0.06,   // 1秒あたりの減速率（小さいほどよく滑る）
+  wallRestitution: 0.98,
+  hitRestitution: 1.0,
+  minHitSpeed: 300,     // マレットに当たった直後の最低速度（軽く弾いても勢いよく飛ぶ）
+  maxPuckSpeed: 1500,   // パックの最高速度
+  malletMaxSpeed: 5000, // マレットの追従速度の上限
+  serveSpeed: 200,      // リセット後に中央から出す速さ
+  serveWaitSec: 0.6,    // ゴール・開始後にパックが止まっている時間
+  stallSpeed: 25,       // これより遅い状態が続いたら止まったとみなす
+  stallSec: 1.2         // 止まったとみなすまでの時間
+};
+
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+var view = { scale: 1, ox: 0, oy: 0, w: 0, h: 0 };
+
+function resize() {
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(vw * dpr);
+  canvas.height = Math.round(vh * dpr);
+  view.w = vw; view.h = vh;
+  view.scale = Math.min(vw / CONFIG.courtW, vh / CONFIG.courtH);
+  view.ox = (vw - CONFIG.courtW * view.scale) / 2;
+  view.oy = (vh - CONFIG.courtH * view.scale) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ===== 状態 ===== */
+var puck = { x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0 };
+var mallet = { x: CONFIG.courtW / 2, y: CONFIG.courtH - 110, vx: 0, vy: 0 };
+var pointer = { active: false, id: null, tx: mallet.x, ty: mallet.y };
+var serveTimer = CONFIG.serveWaitSec;
+var serveDir = 1; // 1=手前（プレイヤー側）へ, -1=奥へ。ゴールごとに交互
+var stallTime = 0;
+
+function resetPuck() {
+  puck.x = CONFIG.courtW / 2;
+  puck.y = CONFIG.courtH / 2;
+  puck.vx = 0; puck.vy = 0;
+  serveTimer = CONFIG.serveWaitSec;
+  stallTime = 0;
+}
+function serve() {
+  var ang = (Math.PI / 2) * serveDir + 0.25 * serveDir;
+  puck.vx = Math.sin(0.25) * CONFIG.serveSpeed * (serveDir > 0 ? 1 : -1);
+  puck.vy = Math.cos(0.25) * CONFIG.serveSpeed * serveDir;
+  serveDir = -serveDir;
+}
+
+/* ===== 入力 ===== */
+function toCourt(clientX, clientY) {
+  return {
+    x: (clientX - view.ox) / view.scale,
+    y: (clientY - view.oy) / view.scale
+  };
+}
+function setTarget(clientX, clientY) {
+  var p = toCourt(clientX, clientY);
+  pointer.tx = p.x;
+  pointer.ty = p.y - CONFIG.fingerOffsetY;
+}
+canvas.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  pointer.active = true; pointer.id = e.pointerId;
+  setTarget(e.clientX, e.clientY);
+}, { passive: false });
+canvas.addEventListener('pointermove', function (e) {
+  if (!pointer.active || e.pointerId !== pointer.id) return;
+  e.preventDefault();
+  setTarget(e.clientX, e.clientY);
+}, { passive: false });
+function endPointer(e) {
+  if (e.pointerId === pointer.id) { pointer.active = false; pointer.id = null; }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+/* ===== 物理 ===== */
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+function step(dt) {
+  /* マレット：指の目標へ追従。自陣（下半分）の中だけ動く */
+  var mtx = clamp(pointer.tx, CONFIG.malletR, CONFIG.courtW - CONFIG.malletR);
+  var mty = clamp(pointer.ty, CONFIG.courtH / 2 + CONFIG.malletR, CONFIG.courtH - CONFIG.malletR);
+  var mdx = mtx - mallet.x, mdy = mty - mallet.y;
+  var md = Math.sqrt(mdx * mdx + mdy * mdy);
+  var maxStep = CONFIG.malletMaxSpeed * dt;
+  var sx = md > 0 ? mdx / md * Math.min(md, maxStep) : 0;
+  var sy = md > 0 ? mdy / md * Math.min(md, maxStep) : 0;
+  mallet.vx = dt > 0 ? sx / dt : 0;
+  mallet.vy = dt > 0 ? sy / dt : 0;
+  mallet.x += sx; mallet.y += sy;
+
+  /* サーブ待ち */
+  if (serveTimer > 0) {
+    serveTimer -= dt;
+    if (serveTimer <= 0) serve();
+    return;
+  }
+
+  /* パック移動と摩擦 */
+  puck.x += puck.vx * dt;
+  puck.y += puck.vy * dt;
+  var fr = Math.exp(-CONFIG.puckFriction * dt);
+  puck.vx *= fr; puck.vy *= fr;
+
+  /* 左右の壁 */
+  if (puck.x < CONFIG.puckR) { puck.x = CONFIG.puckR; puck.vx = Math.abs(puck.vx) * CONFIG.wallRestitution; }
+  if (puck.x > CONFIG.courtW - CONFIG.puckR) { puck.x = CONFIG.courtW - CONFIG.puckR; puck.vx = -Math.abs(puck.vx) * CONFIG.wallRestitution; }
+
+  /* 上下：ゴールに入ったら中央へ戻す。それ以外は跳ね返る */
+  var cx = CONFIG.courtW / 2;
+  var inGoalX = Math.abs(puck.x - cx) < CONFIG.goalHalfW - 4;
+  if (puck.y < -CONFIG.puckR) { resetPuck(); return; }
+  if (puck.y > CONFIG.courtH + CONFIG.puckR) { resetPuck(); return; }
+  if (!inGoalX) {
+    if (puck.y < CONFIG.puckR && puck.vy < 0) { puck.y = CONFIG.puckR; puck.vy = Math.abs(puck.vy) * CONFIG.wallRestitution; }
+    if (puck.y > CONFIG.courtH - CONFIG.puckR && puck.vy > 0) { puck.y = CONFIG.courtH - CONFIG.puckR; puck.vy = -Math.abs(puck.vy) * CONFIG.wallRestitution; }
+  } else {
+    /* ゴールの角（ポスト）に当たったら押し戻す */
+    var posts = [
+      { x: cx - CONFIG.goalHalfW, y: 0 }, { x: cx + CONFIG.goalHalfW, y: 0 },
+      { x: cx - CONFIG.goalHalfW, y: CONFIG.courtH }, { x: cx + CONFIG.goalHalfW, y: CONFIG.courtH }
+    ];
+    for (var i = 0; i < posts.length; i++) {
+      var px = puck.x - posts[i].x, py = puck.y - posts[i].y;
+      var pd = Math.sqrt(px * px + py * py);
+      var minD = CONFIG.puckR + 4;
+      if (pd > 0 && pd < minD) {
+        puck.x = posts[i].x + px / pd * minD;
+        puck.y = posts[i].y + py / pd * minD;
+        var vn = puck.vx * (px / pd) + puck.vy * (py / pd);
+        if (vn < 0) {
+          puck.vx -= 2 * vn * (px / pd);
+          puck.vy -= 2 * vn * (py / pd);
+        }
+      }
+    }
+    /* ゴール枠の横壁（コート外に出た分は戻す） */
+    if (puck.y < 0 || puck.y > CONFIG.courtH) {
+      if (puck.x < cx - CONFIG.goalHalfW + CONFIG.puckR) puck.x = cx - CONFIG.goalHalfW + CONFIG.puckR;
+      if (puck.x > cx + CONFIG.goalHalfW - CONFIG.puckR) puck.x = cx + CONFIG.goalHalfW - CONFIG.puckR;
+    }
+  }
+
+  /* マレットとの当たり判定 */
+  var dx = puck.x - mallet.x, dy = puck.y - mallet.y;
+  var dist = Math.sqrt(dx * dx + dy * dy);
+  var minDist = CONFIG.puckR + CONFIG.malletR;
+  if (dist < minDist) {
+    var nx = dist > 0 ? dx / dist : 0, ny = dist > 0 ? dy / dist : -1;
+    puck.x = mallet.x + nx * minDist;
+    puck.y = mallet.y + ny * minDist;
+    var rvx = puck.vx - mallet.vx, rvy = puck.vy - mallet.vy;
+    var vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      rvx -= (1 + CONFIG.hitRestitution) * vn * nx;
+      rvy -= (1 + CONFIG.hitRestitution) * vn * ny;
+      puck.vx = rvx + mallet.vx;
+      puck.vy = rvy + mallet.vy;
+    }
+    /* 軽く当たっただけでも最低速度は保証する */
+    var sp = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+    if (sp < CONFIG.minHitSpeed) {
+      var base = sp > 1 ? sp : 1;
+      var bx = sp > 1 ? puck.vx / base : nx, by = sp > 1 ? puck.vy / base : ny;
+      puck.vx = bx * CONFIG.minHitSpeed;
+      puck.vy = by * CONFIG.minHitSpeed;
+    }
+  }
+
+  /* 最高速度の制限 */
+  var spd = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+  if (spd > CONFIG.maxPuckSpeed) {
+    puck.vx = puck.vx / spd * CONFIG.maxPuckSpeed;
+    puck.vy = puck.vy / spd * CONFIG.maxPuckSpeed;
+  }
+
+  /* 止まり対策：遅い状態が続いたら中央から出し直す */
+  if (spd < CONFIG.stallSpeed) {
+    stallTime += dt;
+    if (stallTime >= CONFIG.stallSec) resetPuck();
+  } else {
+    stallTime = 0;
+  }
+}
+
+/* ===== 描画 ===== */
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#10222b';
+  ctx.fillRect(0, 0, view.w, view.h);
+  var dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
+
+  var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
+  /* テーブル */
+  ctx.fillStyle = '#eef6f4';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#2b7a8c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(0, 0, W, H);
+  /* センターラインとセンターサークル */
+  ctx.strokeStyle = '#3f8fa8';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, H / 2, 52, 0, Math.PI * 2); ctx.stroke();
+  /* ゴール */
+  ctx.fillStyle = '#17323c';
+  ctx.fillRect(cx - CONFIG.goalHalfW, -8, CONFIG.goalHalfW * 2, 14);
+  ctx.fillRect(cx - CONFIG.goalHalfW, H - 6, CONFIG.goalHalfW * 2, 14);
+  ctx.fillStyle = '#d9534f';
+  ctx.beginPath(); ctx.arc(cx - CONFIG.goalHalfW, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + CONFIG.goalHalfW, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx - CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
+
+  /* パック（形は未決定のため仮の円盤） */
+  ctx.fillStyle = '#e23b3b';
+  ctx.beginPath(); ctx.arc(puck.x, puck.y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(puck.x - 4, puck.y - 4, 5, 0, Math.PI * 2); ctx.fill();
+
+  /* マレット */
+  ctx.fillStyle = '#2b7a8c';
+  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f2c14e';
+  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR * 0.52, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(23,50,60,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR, 0, Math.PI * 2); ctx.stroke();
+}
+
+/* ===== ループ ===== */
+var lastTs = null;
+function frame(ts) {
+  if (lastTs === null) lastTs = ts;
+  var dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  if (dt > 0.05) dt = 0.05;
+  if (dt > 0) step(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* テスト用ハンドル */
+window.__AH = { CONFIG: CONFIG, puck: puck, mallet: mallet, pointer: pointer, step: step, resetPuck: resetPuck };
+</script>
+</body>
+</html>
