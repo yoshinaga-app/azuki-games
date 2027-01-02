@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>あずき対戦エアホッケー（STEP2：得点・タイマー・サドンデス）</title>
+<title>あずき対戦エアホッケー（STEP3：オンライン対戦）</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%;
@@ -27,14 +27,55 @@
   #hudInfo #stateMsg { color: #f2c14e; font-size: 14px; margin-left: 10px; }
   #hudBottom { font-size: 13px; }
   #version { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); font-size: 10px; color: #7fa3b0; pointer-events: none; z-index: 2; }
+  #vsBtn {
+    position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 30px);
+    z-index: 3; font-size: 14px; padding: 8px 14px;
+    background: #2b7a8c; color: #fff; border: none; border-radius: 999px;
+  }
+  #lobby {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 4; width: min(84vw, 320px);
+    background: rgba(13, 30, 38, 0.97); color: #eaf6fa;
+    border: 1px solid #2b7a8c; border-radius: 14px;
+    padding: 18px 16px; text-align: center; box-sizing: border-box;
+  }
+  #lobby h2 { font-size: 17px; margin: 0 0 10px; }
+  #lobbyStatus { font-size: 13px; min-height: 34px; color: #cfe6ee; margin-bottom: 10px; }
+  #lobbyCode { font-size: 30px; font-weight: bold; letter-spacing: 6px; color: #f2c14e; margin: 4px 0 8px; }
+  #lobby button {
+    font-size: 15px; padding: 10px 12px; margin: 4px 2px;
+    background: #2b7a8c; color: #fff; border: none; border-radius: 10px;
+  }
+  #lobby button.sub { background: #41565f; }
+  #lobby button:disabled { opacity: 0.45; }
+  #codeInput {
+    font-size: 18px; width: 110px; padding: 9px; text-align: center;
+    border-radius: 10px; border: 1px solid #2b7a8c;
+    background: #0a1a21; color: #fff; letter-spacing: 4px;
+  }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
-<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP2</span></div>
+<div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP3</span></div>
 <div class="hud" id="hudInfo"><span id="youScore">あなた 0</span><span id="stateMsg"></span></div>
 <div class="hud" id="hudBottom">タップでスタート</div>
-<div id="version">v0.4-step2</div>
+<button id="vsBtn">対戦</button>
+<div id="lobby" hidden>
+  <h2>オンライン対戦</h2>
+  <div id="lobbyStatus">部屋を作るか、コードで入ってください</div>
+  <div id="lobbyCode" hidden></div>
+  <div id="lobbyMain">
+    <button id="btnCreate">部屋を作る</button>
+    <div style="margin-top:8px;">
+      <input id="codeInput" inputmode="numeric" maxlength="4" placeholder="4桁コード">
+      <button id="btnJoin">入る</button>
+    </div>
+  </div>
+  <button id="btnStart" hidden>スタート</button>
+  <button id="btnClose" class="sub">閉じる</button>
+</div>
+<div id="version">v0.5-step3</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -59,7 +100,10 @@ var CONFIG = {
   serveSpeed: 200,      // リセット後に中央から出す速さ
   serveWaitSec: 0.6,    // ゴール・開始後にパックが止まっている時間
   stallSpeed: 25,       // これより遅い状態が続いたら止まったとみなす
-  stallSec: 1.2         // 止まったとみなすまでの時間
+  stallSec: 1.2,        // 止まったとみなすまでの時間
+  maxPucks: 10,         // パックの最大数（フィーバー用。STEP4で増やす）
+  sendIntervalMs: 33,   // オンラインでマレット位置を送る間隔（約30回/秒）
+  snapDist: 90          // 予測とサーバー状態がこれ以上ずれたら即座に合わせる
 };
 
 var canvas = document.getElementById('game');
@@ -95,8 +139,10 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-/* ===== 状態 ===== */
-var puck = { x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0 };
+/* ===== 状態（1人用） ===== */
+/* パックは最初から配列で持つ（最大 maxPucks 個まで増やせる形） */
+var pucks = [{ x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, stall: 0 }];
+var puck = pucks[0]; // 従来コード互換の別名（同じオブジェクトを指す）
 var mallet = { x: CONFIG.courtW / 2, y: CONFIG.courtH - 110, vx: 0, vy: 0 };
 var pointer = { active: false, id: null, tx: mallet.x, ty: mallet.y };
 var serveTimer = CONFIG.serveWaitSec;
@@ -110,18 +156,20 @@ var scoreOpp = 0;
 var timeLeft = CONFIG.matchSec;
 var finishElapsed = 0; // 終了画面になってからの経過秒数
 
-function resetPuck(dir) {
-  puck.x = CONFIG.courtW / 2;
-  puck.y = CONFIG.courtH / 2;
-  puck.vx = 0; puck.vy = 0;
+function resetPuckP(p, dir) {
+  p.x = CONFIG.courtW / 2;
+  p.y = CONFIG.courtH / 2;
+  p.vx = 0; p.vy = 0; p.stall = 0;
   if (dir) nextServeDir = dir;
   serveTimer = CONFIG.serveWaitSec;
   stallTime = 0;
 }
-function serve() {
-  puck.vx = Math.sin(0.25) * CONFIG.serveSpeed * nextServeDir;
-  puck.vy = Math.cos(0.25) * CONFIG.serveSpeed * nextServeDir;
+function resetPuck(dir) { resetPuckP(pucks[0], dir); }
+function serveP(p) {
+  p.vx = Math.sin(0.25) * CONFIG.serveSpeed * nextServeDir;
+  p.vy = Math.cos(0.25) * CONFIG.serveSpeed * nextServeDir;
 }
+function serve() { serveP(pucks[0]); }
 function startMatch() {
   scoreYou = 0;
   scoreOpp = 0;
@@ -132,15 +180,16 @@ function startMatch() {
 function finishMatch() {
   state = 'finished';
   finishElapsed = 0;
-  puck.vx = 0; puck.vy = 0;
+  for (var i = 0; i < pucks.length; i++) { pucks[i].vx = 0; pucks[i].vy = 0; }
 }
 /* side: 'top'=奥のゴールに入った（あなたの得点）, 'bottom'=手前のゴールに入った（相手の得点） */
-function onGoal(side) {
+function onGoalP(p, side) {
   if (side === 'top') scoreYou++; else scoreOpp++;
   if (state === 'suddenDeath') { finishMatch(); return; }
   /* ゴールされた側へサーブする */
-  resetPuck(side === 'top' ? -1 : 1);
+  resetPuckP(p, side === 'top' ? -1 : 1);
 }
+function onGoal(side) { onGoalP(pucks[0], side); }
 
 /* ===== 入力 ===== */
 function toCourt(clientX, clientY) {
@@ -156,8 +205,12 @@ function setTarget(clientX, clientY) {
 }
 canvas.addEventListener('pointerdown', function (e) {
   e.preventDefault();
-  if (state === 'idle') startMatch();
-  else if (state === 'finished' && finishElapsed >= CONFIG.finishLockSec) startMatch();
+  if (mode === 'online') {
+    if (net.phase === 'finished' && finishElapsed >= CONFIG.finishLockSec) sendMsg({ type: 'rematch' });
+  } else {
+    if (state === 'idle') startMatch();
+    else if (state === 'finished' && finishElapsed >= CONFIG.finishLockSec) startMatch();
+  }
   pointer.active = true; pointer.id = e.pointerId;
   setTarget(e.clientX, e.clientY);
 }, { passive: false });
@@ -174,13 +227,17 @@ canvas.addEventListener('pointercancel', endPointer);
 document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 
-/* ===== 物理 ===== */
+/* ===== 物理（1人用） ===== */
 function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 /* すり抜け防止：1回の計算でマレットとパックが動く量が
    パックの半径を超えないよう、計算を細かく分割する */
 function step(dt) {
-  var puckSpeed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+  var puckSpeed = 0;
+  for (var i = 0; i < pucks.length; i++) {
+    var s = Math.sqrt(pucks[i].vx * pucks[i].vx + pucks[i].vy * pucks[i].vy);
+    if (s > puckSpeed) puckSpeed = s;
+  }
   var mtx = clamp(pointer.tx, CONFIG.malletR, CONFIG.courtW - CONFIG.malletR);
   var mty = clamp(pointer.ty, CONFIG.courtH / 2 + CONFIG.malletR, CONFIG.courtH - CONFIG.malletR);
   var mDist = Math.sqrt((mtx - mallet.x) * (mtx - mallet.x) + (mty - mallet.y) * (mty - mallet.y));
@@ -190,7 +247,7 @@ function step(dt) {
   if (n < 1) n = 1;
   if (n > CONFIG.maxSubsteps) n = CONFIG.maxSubsteps;
   var sub = dt / n;
-  for (var i = 0; i < n; i++) stepOnce(sub);
+  for (var j = 0; j < n; j++) stepOnce(sub);
 }
 
 function stepOnce(dt) {
@@ -216,24 +273,28 @@ function stepOnce(dt) {
     return;
   }
 
+  for (var i = 0; i < pucks.length; i++) stepPuckSolo(pucks[i], dt);
+}
+
+function stepPuckSolo(p, dt) {
   /* パック移動と摩擦 */
-  puck.x += puck.vx * dt;
-  puck.y += puck.vy * dt;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
   var fr = Math.exp(-CONFIG.puckFriction * dt);
-  puck.vx *= fr; puck.vy *= fr;
+  p.vx *= fr; p.vy *= fr;
 
   /* 左右の壁 */
-  if (puck.x < CONFIG.puckR) { puck.x = CONFIG.puckR; puck.vx = Math.abs(puck.vx) * CONFIG.wallRestitution; }
-  if (puck.x > CONFIG.courtW - CONFIG.puckR) { puck.x = CONFIG.courtW - CONFIG.puckR; puck.vx = -Math.abs(puck.vx) * CONFIG.wallRestitution; }
+  if (p.x < CONFIG.puckR) { p.x = CONFIG.puckR; p.vx = Math.abs(p.vx) * CONFIG.wallRestitution; }
+  if (p.x > CONFIG.courtW - CONFIG.puckR) { p.x = CONFIG.courtW - CONFIG.puckR; p.vx = -Math.abs(p.vx) * CONFIG.wallRestitution; }
 
   /* 上下：ゴールに入ったら中央へ戻す。それ以外は跳ね返る */
   var cx = CONFIG.courtW / 2;
-  var inGoalX = Math.abs(puck.x - cx) < CONFIG.goalHalfW - 4;
-  if (puck.y < -CONFIG.puckR) { onGoal('top'); return; }
-  if (puck.y > CONFIG.courtH + CONFIG.puckR) { onGoal('bottom'); return; }
+  var inGoalX = Math.abs(p.x - cx) < CONFIG.goalHalfW - 4;
+  if (p.y < -CONFIG.puckR) { onGoalP(p, 'top'); return; }
+  if (p.y > CONFIG.courtH + CONFIG.puckR) { onGoalP(p, 'bottom'); return; }
   if (!inGoalX) {
-    if (puck.y < CONFIG.puckR && puck.vy < 0) { puck.y = CONFIG.puckR; puck.vy = Math.abs(puck.vy) * CONFIG.wallRestitution; }
-    if (puck.y > CONFIG.courtH - CONFIG.puckR && puck.vy > 0) { puck.y = CONFIG.courtH - CONFIG.puckR; puck.vy = -Math.abs(puck.vy) * CONFIG.wallRestitution; }
+    if (p.y < CONFIG.puckR && p.vy < 0) { p.y = CONFIG.puckR; p.vy = Math.abs(p.vy) * CONFIG.wallRestitution; }
+    if (p.y > CONFIG.courtH - CONFIG.puckR && p.vy > 0) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = -Math.abs(p.vy) * CONFIG.wallRestitution; }
   } else {
     /* ゴールの角（ポスト）に当たったら押し戻す */
     var posts = [
@@ -241,69 +302,395 @@ function stepOnce(dt) {
       { x: cx - CONFIG.goalHalfW, y: CONFIG.courtH }, { x: cx + CONFIG.goalHalfW, y: CONFIG.courtH }
     ];
     for (var i = 0; i < posts.length; i++) {
-      var px = puck.x - posts[i].x, py = puck.y - posts[i].y;
+      var px = p.x - posts[i].x, py = p.y - posts[i].y;
       var pd = Math.sqrt(px * px + py * py);
       var minD = CONFIG.puckR + 4;
       if (pd > 0 && pd < minD) {
-        puck.x = posts[i].x + px / pd * minD;
-        puck.y = posts[i].y + py / pd * minD;
-        var vn = puck.vx * (px / pd) + puck.vy * (py / pd);
+        p.x = posts[i].x + px / pd * minD;
+        p.y = posts[i].y + py / pd * minD;
+        var vn = p.vx * (px / pd) + p.vy * (py / pd);
         if (vn < 0) {
-          puck.vx -= 2 * vn * (px / pd);
-          puck.vy -= 2 * vn * (py / pd);
+          p.vx -= 2 * vn * (px / pd);
+          p.vy -= 2 * vn * (py / pd);
         }
       }
     }
     /* ゴール枠の横壁（コート外に出た分は戻す） */
-    if (puck.y < 0 || puck.y > CONFIG.courtH) {
-      if (puck.x < cx - CONFIG.goalHalfW + CONFIG.puckR) puck.x = cx - CONFIG.goalHalfW + CONFIG.puckR;
-      if (puck.x > cx + CONFIG.goalHalfW - CONFIG.puckR) puck.x = cx + CONFIG.goalHalfW - CONFIG.puckR;
+    if (p.y < 0 || p.y > CONFIG.courtH) {
+      if (p.x < cx - CONFIG.goalHalfW + CONFIG.puckR) p.x = cx - CONFIG.goalHalfW + CONFIG.puckR;
+      if (p.x > cx + CONFIG.goalHalfW - CONFIG.puckR) p.x = cx + CONFIG.goalHalfW - CONFIG.puckR;
     }
   }
 
   /* マレットとの当たり判定 */
-  var dx = puck.x - mallet.x, dy = puck.y - mallet.y;
-  var dist = Math.sqrt(dx * dx + dy * dy);
-  var minDist = CONFIG.puckR + CONFIG.malletR;
-  if (dist < minDist) {
-    var nx = dist > 0 ? dx / dist : 0, ny = dist > 0 ? dy / dist : -1;
-    puck.x = mallet.x + nx * minDist;
-    puck.y = mallet.y + ny * minDist;
-    var rvx = puck.vx - mallet.vx, rvy = puck.vy - mallet.vy;
-    var vn = rvx * nx + rvy * ny;
-    if (vn < 0) {
-      rvx -= (1 + CONFIG.hitRestitution) * vn * nx;
-      rvy -= (1 + CONFIG.hitRestitution) * vn * ny;
-      puck.vx = rvx + mallet.vx;
-      puck.vy = rvy + mallet.vy;
-    }
-    /* 軽く当たっただけでも最低速度は保証する */
-    var sp = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
-    if (sp < CONFIG.minHitSpeed) {
-      var base = sp > 1 ? sp : 1;
-      var bx = sp > 1 ? puck.vx / base : nx, by = sp > 1 ? puck.vy / base : ny;
-      puck.vx = bx * CONFIG.minHitSpeed;
-      puck.vy = by * CONFIG.minHitSpeed;
-    }
-  }
+  collideMallet(p, mallet);
 
   /* 最高速度の制限 */
-  var spd = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+  var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
   if (spd > CONFIG.maxPuckSpeed) {
-    puck.vx = puck.vx / spd * CONFIG.maxPuckSpeed;
-    puck.vy = puck.vy / spd * CONFIG.maxPuckSpeed;
+    p.vx = p.vx / spd * CONFIG.maxPuckSpeed;
+    p.vy = p.vy / spd * CONFIG.maxPuckSpeed;
   }
 
   /* 止まり対策：遅い状態が続いたら中央から出し直す */
   if (spd < CONFIG.stallSpeed) {
-    stallTime += dt;
-    if (stallTime >= CONFIG.stallSec) resetPuck(1);
+    p.stall += dt;
+    if (p.stall >= CONFIG.stallSec) resetPuckP(p, 1);
   } else {
-    stallTime = 0;
+    p.stall = 0;
   }
 }
 
+/* パックとマレットの当たり判定（1人用・予測用で共用） */
+function collideMallet(p, m) {
+  var dx = p.x - m.x, dy = p.y - m.y;
+  var dist = Math.sqrt(dx * dx + dy * dy);
+  var minDist = CONFIG.puckR + CONFIG.malletR;
+  if (dist >= minDist) return;
+  var nx = dist > 0 ? dx / dist : 0, ny = dist > 0 ? dy / dist : -1;
+  p.x = m.x + nx * minDist;
+  p.y = m.y + ny * minDist;
+  var rvx = p.vx - m.vx, rvy = p.vy - m.vy;
+  var vn = rvx * nx + rvy * ny;
+  if (vn < 0) {
+    rvx -= (1 + CONFIG.hitRestitution) * vn * nx;
+    rvy -= (1 + CONFIG.hitRestitution) * vn * ny;
+    p.vx = rvx + m.vx;
+    p.vy = rvy + m.vy;
+  }
+  /* 軽く当たっただけでも最低速度は保証する */
+  var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (sp < CONFIG.minHitSpeed) {
+    var bx = sp > 1 ? p.vx / sp : nx, by = sp > 1 ? p.vy / sp : ny;
+    p.vx = bx * CONFIG.minHitSpeed;
+    p.vy = by * CONFIG.minHitSpeed;
+  }
+}
+
+/* ===== オンライン対戦 ===== */
+var mode = 'solo'; // 'solo' | 'online'
+var ws = null;
+var wsIntentionalClose = false;
+var myRole = null; // 'host' | 'guest'
+var roomCode = null;
+var net = {
+  phase: 'lobby', // lobby / countdown / playing / suddenDeath / finished
+  startAt: 0, clockOff: 0,
+  sh: 0, sg: 0, tl: CONFIG.matchSec,
+  players: []
+};
+var pred = []; // 予測パック（サーバー座標） {x,y,vx,vy,wait}
+var predMalletPrev = null; // 予測用マレットの前回位置（サーバー座標）
+var oppTargetView = { x: CONFIG.courtW / 2, y: 110 }; // 相手マレットの目標（自画面座標）
+var oppView = { x: CONFIG.courtW / 2, y: 110 };       // 相手マレットの表示位置（自画面座標）
+var lastSendAt = 0;
+var lastScoreKey = '';
+var noticeText = '';
+var noticeUntil = 0;
+
+var elLobby = document.getElementById('lobby');
+var elLobbyStatus = document.getElementById('lobbyStatus');
+var elLobbyCode = document.getElementById('lobbyCode');
+var elLobbyMain = document.getElementById('lobbyMain');
+var elBtnStart = document.getElementById('btnStart');
+var elCodeInput = document.getElementById('codeInput');
+var elVsBtn = document.getElementById('vsBtn');
+
+function setNotice(text, sec) {
+  noticeText = text;
+  noticeUntil = performance.now() + sec * 1000;
+}
+/* 座標変換：ホストはそのまま、ゲストは180度回転（上下左右反転） */
+function flipX(x) { return myRole === 'guest' ? CONFIG.courtW - x : x; }
+function flipY(y) { return myRole === 'guest' ? CONFIG.courtH - y : y; }
+
+function sendMsg(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function connectOnline(roomParam) {
+  wsIntentionalClose = false;
+  var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host + '/api/versus?game=airhockey&room=' + encodeURIComponent(roomParam));
+  elLobbyStatus.textContent = '接続中…';
+  ws.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    onNetMessage(msg);
+  };
+  ws.onclose = function () {
+    if (wsIntentionalClose) return;
+    if (mode === 'online') {
+      exitOnline();
+      setNotice('接続が切れました', 4);
+    }
+  };
+  ws.onerror = function () { /* onclose 側で処理する */ };
+}
+
+function exitOnline() {
+  wsIntentionalClose = true;
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  mode = 'solo';
+  myRole = null;
+  roomCode = null;
+  net.phase = 'lobby';
+  net.players = [];
+  elLobby.hidden = true;
+  elVsBtn.hidden = false;
+  state = 'idle';
+}
+
+function onNetMessage(msg) {
+  if (msg.type === 'created' || msg.type === 'joined') {
+    mode = 'online';
+    myRole = msg.role;
+    roomCode = msg.code;
+    elVsBtn.hidden = true;
+    elLobbyMain.hidden = true;
+    elLobbyCode.hidden = false;
+    elLobbyCode.textContent = msg.code;
+    elLobbyStatus.textContent = msg.type === 'created'
+      ? '部屋を作りました。相手にコードを伝えてください'
+      : '部屋に入りました';
+    pred = [{ x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, wait: 1 }];
+    return;
+  }
+  if (msg.type === 'lobby') {
+    net.players = msg.players || [];
+    net.phase = msg.phase || 'lobby';
+    if (mode === 'online' && (net.phase === 'lobby')) {
+      elLobby.hidden = false;
+      if (net.players.length >= 2) {
+        elLobbyStatus.textContent = '2人そろいました。スタートを押してください';
+        elBtnStart.hidden = false;
+      } else {
+        elLobbyStatus.textContent = myRole === 'host'
+          ? '相手を待っています…'
+          : 'ホストを待っています…';
+        elBtnStart.hidden = true;
+      }
+    }
+    return;
+  }
+  if (msg.type === 'start') {
+    net.phase = 'countdown';
+    net.startAt = msg.startAt;
+    net.clockOff = msg.t - Date.now();
+    net.sh = 0; net.sg = 0; net.tl = CONFIG.matchSec;
+    lastScoreKey = '0:0';
+    pred = [{ x: CONFIG.courtW / 2, y: CONFIG.courtH / 2, vx: 0, vy: 0, wait: 1 }];
+    predMalletPrev = null;
+    elLobby.hidden = true;
+    return;
+  }
+  if (msg.type === 's') {
+    var prevPhase = net.phase;
+    net.phase = msg.ph;
+    net.sh = msg.sh; net.sg = msg.sg; net.tl = msg.tl;
+    if (msg.ph === 'finished' && prevPhase !== 'finished') finishElapsed = 0;
+    reconcile(msg);
+    /* 相手マレットの目標位置（自画面座標へ変換） */
+    var om = myRole === 'host' ? msg.mg : msg.mh;
+    oppTargetView.x = flipX(om[0]);
+    oppTargetView.y = flipY(om[1]);
+    return;
+  }
+  if (msg.type === 'end') {
+    net.sh = msg.scoreHost; net.sg = msg.scoreGuest;
+    return;
+  }
+  if (msg.type === 'peerLeft') {
+    net.phase = 'lobby';
+    setNotice('相手が切れました', 4);
+    elLobby.hidden = false;
+    elLobbyStatus.textContent = '相手が切れました。新しい相手を待つか、閉じてください';
+    elBtnStart.hidden = true;
+    return;
+  }
+}
+
+/* サーバー状態に予測を合わせる。
+   得点・終了・パック数の変化があった時は即座に合わせ（スナップ）、
+   それ以外は少しずつ寄せて、自分の打った感触を消さないようにする */
+function reconcile(msg) {
+  var snapPucks = msg.pucks || [];
+  var key = msg.sh + ':' + msg.sg;
+  var snapAll = key !== lastScoreKey || snapPucks.length !== pred.length ||
+    msg.ph === 'finished' || net.phase === 'countdown';
+  lastScoreKey = key;
+  if (snapAll) {
+    pred = snapPucks.map(function (a) {
+      return { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: a[4] ? 0.3 : 0 };
+    });
+    return;
+  }
+  for (var i = 0; i < snapPucks.length; i++) {
+    var a = snapPucks[i], p = pred[i];
+    if (!p) { pred[i] = { x: a[0], y: a[1], vx: a[2], vy: a[3], wait: 0 }; continue; }
+    var dx = a[0] - p.x, dy = a[1] - p.y;
+    var err = Math.sqrt(dx * dx + dy * dy);
+    if (err > CONFIG.snapDist || (a[4] && !p.wait)) {
+      p.x = a[0]; p.y = a[1]; p.vx = a[2]; p.vy = a[3]; p.wait = a[4] ? 0.3 : 0;
+    } else {
+      p.x += dx * 0.4; p.y += dy * 0.4;
+      p.vx += (a[2] - p.vx) * 0.5; p.vy += (a[3] - p.vy) * 0.5;
+      if (a[4]) p.wait = Math.max(p.wait, 0.15);
+    }
+  }
+}
+
+/* 予測：自分のマレットで打った瞬間の跳ね返りを、サーバーの返事を
+   待たずに自分の画面で計算する。相手マレットとの当たりはサーバーに任せる */
+function predStep(dt) {
+  /* 自分マレットをサーバー座標で用意し、速度を求める */
+  var sm = {
+    x: flipX(mallet.x), y: flipY(mallet.y), vx: 0, vy: 0
+  };
+  if (predMalletPrev && dt > 0) {
+    sm.vx = (sm.x - predMalletPrev.x) / dt;
+    sm.vy = (sm.y - predMalletPrev.y) / dt;
+    var msp = Math.sqrt(sm.vx * sm.vx + sm.vy * sm.vy);
+    if (msp > CONFIG.malletMaxSpeed) {
+      sm.vx = sm.vx / msp * CONFIG.malletMaxSpeed;
+      sm.vy = sm.vy / msp * CONFIG.malletMaxSpeed;
+    }
+  }
+  predMalletPrev = { x: sm.x, y: sm.y };
+
+  /* 分割して計算（すり抜け防止は1人用と同じ考え方） */
+  var puckSpeed = 0;
+  for (var i = 0; i < pred.length; i++) {
+    var s = Math.sqrt(pred[i].vx * pred[i].vx + pred[i].vy * pred[i].vy);
+    if (s > puckSpeed) puckSpeed = s;
+  }
+  var mSpeed = Math.sqrt(sm.vx * sm.vx + sm.vy * sm.vy);
+  var n = Math.ceil(((puckSpeed + mSpeed) * dt) / CONFIG.puckR);
+  if (n < 1) n = 1;
+  if (n > CONFIG.maxSubsteps) n = CONFIG.maxSubsteps;
+  var sub = dt / n;
+  for (var j = 0; j < n; j++) {
+    var subMallet = {
+      x: sm.x, y: sm.y,
+      vx: sm.vx, vy: sm.vy
+    };
+    for (var k = 0; k < pred.length; k++) predPuck(pred[k], sub, subMallet);
+  }
+}
+
+function predPuck(p, dt, sm) {
+  if (p.wait > 0) { p.wait -= dt; return; }
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  var fr = Math.exp(-CONFIG.puckFriction * dt);
+  p.vx *= fr; p.vy *= fr;
+  if (p.x < CONFIG.puckR) { p.x = CONFIG.puckR; p.vx = Math.abs(p.vx) * CONFIG.wallRestitution; }
+  if (p.x > CONFIG.courtW - CONFIG.puckR) { p.x = CONFIG.courtW - CONFIG.puckR; p.vx = -Math.abs(p.vx) * CONFIG.wallRestitution; }
+  var cx = CONFIG.courtW / 2;
+  var inGoalX = Math.abs(p.x - cx) < CONFIG.goalHalfW - 4;
+  if (!inGoalX) {
+    if (p.y < CONFIG.puckR && p.vy < 0) { p.y = CONFIG.puckR; p.vy = Math.abs(p.vy) * CONFIG.wallRestitution; }
+    if (p.y > CONFIG.courtH - CONFIG.puckR && p.vy > 0) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = -Math.abs(p.vy) * CONFIG.wallRestitution; }
+  } else {
+    /* ゴールに入りそうになったら端で止めて、サーバーの判定を待つ */
+    if (p.y < CONFIG.puckR) { p.y = CONFIG.puckR; p.vy = 0; }
+    if (p.y > CONFIG.courtH - CONFIG.puckR) { p.y = CONFIG.courtH - CONFIG.puckR; p.vy = 0; }
+  }
+  collideMallet(p, sm);
+  var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (spd > CONFIG.maxPuckSpeed) {
+    p.vx = p.vx / spd * CONFIG.maxPuckSpeed;
+    p.vy = p.vy / spd * CONFIG.maxPuckSpeed;
+  }
+}
+
+function onlineFrame(dt, nowMs) {
+  /* 自分マレットは今まで通り指に即追従させる（通信を待たない） */
+  stepMalletOnly(dt);
+  if (net.phase === 'playing' || net.phase === 'suddenDeath') predStep(dt);
+  if (net.phase === 'finished') finishElapsed += dt;
+  /* 相手マレットは受け取った位置へ滑らかに寄せる */
+  var k = Math.min(1, dt * 16);
+  oppView.x += (oppTargetView.x - oppView.x) * k;
+  oppView.y += (oppTargetView.y - oppView.y) * k;
+  /* マレット位置の送信（約30回/秒、サーバー座標） */
+  if ((net.phase === 'countdown' || net.phase === 'playing' || net.phase === 'suddenDeath') &&
+      nowMs - lastSendAt >= CONFIG.sendIntervalMs) {
+    lastSendAt = nowMs;
+    var tx = clamp(pointer.tx, CONFIG.malletR, CONFIG.courtW - CONFIG.malletR);
+    var ty = clamp(pointer.ty, CONFIG.courtH / 2 + CONFIG.malletR, CONFIG.courtH - CONFIG.malletR);
+    sendMsg({ type: 'm', x: Math.round(flipX(tx)), y: Math.round(flipY(ty)) });
+  }
+}
+
+/* マレットだけを動かす（オンライン時：パックは予測側で動かす） */
+function stepMalletOnly(dt) {
+  var mtx = clamp(pointer.tx, CONFIG.malletR, CONFIG.courtW - CONFIG.malletR);
+  var mty = clamp(pointer.ty, CONFIG.courtH / 2 + CONFIG.malletR, CONFIG.courtH - CONFIG.malletR);
+  var mdx = mtx - mallet.x, mdy = mty - mallet.y;
+  var md = Math.sqrt(mdx * mdx + mdy * mdy);
+  var maxStep = CONFIG.malletMaxSpeed * dt;
+  var sx = md > 0 ? mdx / md * Math.min(md, maxStep) : 0;
+  var sy = md > 0 ? mdy / md * Math.min(md, maxStep) : 0;
+  mallet.vx = dt > 0 ? sx / dt : 0;
+  mallet.vy = dt > 0 ? sy / dt : 0;
+  mallet.x += sx; mallet.y += sy;
+}
+
+/* ロビーのボタン */
+elVsBtn.addEventListener('click', function () {
+  elLobby.hidden = false;
+  elLobbyMain.hidden = mode === 'online';
+});
+document.getElementById('btnClose').addEventListener('click', function () {
+  if (mode === 'online') exitOnline();
+  elLobby.hidden = true;
+});
+document.getElementById('btnCreate').addEventListener('click', function () {
+  connectOnline('new');
+});
+document.getElementById('btnJoin').addEventListener('click', function () {
+  var code = (elCodeInput.value || '').trim();
+  if (!/^\d{4}$/.test(code)) {
+    elLobbyStatus.textContent = '4桁の数字コードを入れてください';
+    return;
+  }
+  connectOnline(code);
+});
+elBtnStart.addEventListener('click', function () {
+  sendMsg({ type: 'start' });
+});
+
 /* ===== 描画 ===== */
+function drawPuckAt(x, y) {
+  ctx.fillStyle = '#e23b3b';
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(x - 4, y - 4, 5, 0, Math.PI * 2); ctx.fill();
+}
+function drawMalletAt(x, y, inner) {
+  ctx.fillStyle = '#2b7a8c';
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = inner;
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR * 0.52, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(23,50,60,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, CONFIG.malletR, 0, Math.PI * 2); ctx.stroke();
+}
+function drawResultBox(title, scoreLine, sub) {
+  var W = CONFIG.courtW, H = CONFIG.courtH, cx = W / 2;
+  ctx.fillStyle = 'rgba(16,34,43,0.78)';
+  ctx.fillRect(30, H / 2 - 90, W - 60, 180);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(title, cx, H / 2 - 28);
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText(scoreLine, cx, H / 2 + 22);
+  ctx.font = '15px sans-serif';
+  ctx.fillText(sub, cx, H / 2 + 62);
+}
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#10222b';
@@ -333,43 +720,74 @@ function draw() {
   ctx.beginPath(); ctx.arc(cx - CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx + CONFIG.goalHalfW, H, 5, 0, Math.PI * 2); ctx.fill();
 
+  if (mode === 'online') {
+    /* パック（予測を自画面座標に直して描く） */
+    for (var i = 0; i < pred.length; i++) {
+      drawPuckAt(flipX(pred[i].x), flipY(pred[i].y));
+    }
+    /* 相手マレット */
+    drawMalletAt(oppView.x, oppView.y, '#e2703a');
+    /* 自分マレット */
+    drawMalletAt(mallet.x, mallet.y, '#f2c14e');
+
+    if (net.phase === 'countdown') {
+      var remain = Math.ceil((net.startAt - (Date.now() + net.clockOff)) / 1000);
+      if (remain < 1) remain = 1;
+      if (remain > 3) remain = 3;
+      ctx.fillStyle = 'rgba(16,34,43,0.45)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 84px sans-serif';
+      ctx.fillText(String(remain), cx, H / 2 + 30);
+    }
+    if (net.phase === 'finished') {
+      var myS = myRole === 'host' ? net.sh : net.sg;
+      var opS = myRole === 'host' ? net.sg : net.sh;
+      drawResultBox(myS > opS ? 'あなたの勝ち！' : 'あいての勝ち',
+        'あなた ' + myS + ' - ' + opS + ' あいて', 'タップでもう1回');
+    }
+    return;
+  }
+
   /* パック（形は未決定のため仮の円盤） */
-  ctx.fillStyle = '#e23b3b';
-  ctx.beginPath(); ctx.arc(puck.x, puck.y, CONFIG.puckR, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath(); ctx.arc(puck.x - 4, puck.y - 4, 5, 0, Math.PI * 2); ctx.fill();
+  for (var j = 0; j < pucks.length; j++) drawPuckAt(pucks[j].x, pucks[j].y);
 
   /* マレット */
-  ctx.fillStyle = '#2b7a8c';
-  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f2c14e';
-  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR * 0.52, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(23,50,60,0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(mallet.x, mallet.y, CONFIG.malletR, 0, Math.PI * 2); ctx.stroke();
+  drawMalletAt(mallet.x, mallet.y, '#f2c14e');
 
   /* 結果表示（最小限。演出はSTEP5） */
   if (state === 'finished') {
-    ctx.fillStyle = 'rgba(16,34,43,0.78)';
-    ctx.fillRect(30, H / 2 - 90, W - 60, 180);
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(scoreYou > scoreOpp ? 'あなたの勝ち！' : 'あいての勝ち', cx, H / 2 - 28);
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('あなた ' + scoreYou + ' - ' + scoreOpp + ' あいて', cx, H / 2 + 22);
-    ctx.font = '15px sans-serif';
-    ctx.fillText('タップでもう1回', cx, H / 2 + 62);
+    drawResultBox(scoreYou > scoreOpp ? 'あなたの勝ち！' : 'あいての勝ち',
+      'あなた ' + scoreYou + ' - ' + scoreOpp + ' あいて', 'タップでもう1回');
   }
 }
 
 /* ===== HUD ===== */
 function updateHud() {
+  if (mode === 'online') {
+    var myS = myRole === 'host' ? net.sh : net.sg;
+    var opS = myRole === 'host' ? net.sg : net.sh;
+    elOppScore.textContent = 'あいて ' + opS;
+    elYouScore.textContent = 'あなた ' + myS;
+    elTimer.textContent = net.phase === 'suddenDeath' ? 'SD' : String(Math.max(0, Math.ceil(net.tl)));
+    if (performance.now() < noticeUntil) elStateMsg.textContent = noticeText;
+    else if (net.phase === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
+    else if (net.phase === 'finished') elStateMsg.textContent = myS > opS ? 'あなたの勝ち' : 'あいての勝ち';
+    else elStateMsg.textContent = '';
+    hudBottom.textContent =
+      net.phase === 'finished' ? 'タップでもう1回' :
+      net.phase === 'countdown' ? 'まもなくスタート' :
+      net.phase === 'lobby' ? 'ロビーで対戦の準備中' :
+      '指でドラッグして、パックを打ち返してみてください';
+    return;
+  }
   elOppScore.textContent = 'あいて ' + scoreOpp;
   elYouScore.textContent = 'あなた ' + scoreYou;
   if (state === 'suddenDeath') elTimer.textContent = 'SD';
   else elTimer.textContent = String(Math.max(0, Math.ceil(timeLeft)));
-  if (state === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
+  if (performance.now() < noticeUntil) elStateMsg.textContent = noticeText;
+  else if (state === 'suddenDeath') elStateMsg.textContent = 'サドンデス！次の1点で決まり';
   else if (state === 'finished') elStateMsg.textContent = scoreYou > scoreOpp ? 'あなたの勝ち' : 'あいての勝ち';
   else elStateMsg.textContent = '';
   hudBottom.textContent =
@@ -386,17 +804,21 @@ function frame(ts) {
   lastTs = ts;
   if (dt > 0.05) dt = 0.05;
   if (dt > 0) {
-    if (state === 'finished') finishElapsed += dt;
-    /* タイマー */
-    if (state === 'playing') {
-      timeLeft -= dt;
-      if (timeLeft <= 0) {
-        timeLeft = 0;
-        if (scoreYou === scoreOpp) state = 'suddenDeath';
-        else finishMatch();
+    if (mode === 'online') {
+      onlineFrame(dt, ts);
+    } else {
+      if (state === 'finished') finishElapsed += dt;
+      /* タイマー */
+      if (state === 'playing') {
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          if (scoreYou === scoreOpp) state = 'suddenDeath';
+          else finishMatch();
+        }
       }
+      step(dt);
     }
-    step(dt);
   }
   draw();
   updateHud();
@@ -406,9 +828,19 @@ requestAnimationFrame(frame);
 
 /* テスト用ハンドル */
 window.__AH = {
-  CONFIG: CONFIG, puck: puck, mallet: mallet, pointer: pointer, step: step,
+  CONFIG: CONFIG, puck: pucks[0], pucks: pucks, mallet: mallet, pointer: pointer, step: step,
   resetPuck: resetPuck, view: view, startMatch: startMatch,
-  getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft, finishElapsed: finishElapsed }; }
+  getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft, finishElapsed: finishElapsed }; },
+  net: {
+    connect: connectOnline, onMessage: onNetMessage, exit: exitOnline,
+    get: function () {
+      return {
+        mode: mode, role: myRole, code: roomCode, phase: net.phase,
+        sh: net.sh, sg: net.sg, tl: net.tl, pred: pred,
+        oppView: oppView, oppTargetView: oppTargetView
+      };
+    }
+  }
 };
 </script>
 </body>
