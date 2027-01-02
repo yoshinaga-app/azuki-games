@@ -34,7 +34,7 @@
 <div class="hud" id="hudTop"><span id="oppScore">あいて 0</span><span id="timer">60</span><span>STEP2</span></div>
 <div class="hud" id="hudInfo"><span id="youScore">あなた 0</span><span id="stateMsg"></span></div>
 <div class="hud" id="hudBottom">タップでスタート</div>
-<div id="version">v0.3-step2</div>
+<div id="version">v0.4-step2</div>
 <script>
 'use strict';
 /* ===== 設定（仮の数値はここ1か所に集約） ===== */
@@ -43,6 +43,7 @@ var CONFIG = {
   courtH: 650,          // コートの論理高さ
   topSpace: 52,         // コートの上に確保する余白（HUD用。コートと重ねない）
   matchSec: 60,         // 1試合の秒数
+  finishLockSec: 1.0,   // 終了画面でタップ再スタートを受け付けない時間（誤タップ防止）
   fingerSpace: 120,     // コートの下に確保する指置き余白（マレットを一番下まで下げるため）
   maxSubsteps: 48,      // 物理計算の分割数の上限（すり抜け防止）
   puckR: 15,            // パックの半径
@@ -107,6 +108,7 @@ var state = 'idle';
 var scoreYou = 0;
 var scoreOpp = 0;
 var timeLeft = CONFIG.matchSec;
+var finishElapsed = 0; // 終了画面になってからの経過秒数
 
 function resetPuck(dir) {
   puck.x = CONFIG.courtW / 2;
@@ -129,6 +131,7 @@ function startMatch() {
 }
 function finishMatch() {
   state = 'finished';
+  finishElapsed = 0;
   puck.vx = 0; puck.vy = 0;
 }
 /* side: 'top'=奥のゴールに入った（あなたの得点）, 'bottom'=手前のゴールに入った（相手の得点） */
@@ -153,7 +156,8 @@ function setTarget(clientX, clientY) {
 }
 canvas.addEventListener('pointerdown', function (e) {
   e.preventDefault();
-  if (state === 'idle' || state === 'finished') startMatch();
+  if (state === 'idle') startMatch();
+  else if (state === 'finished' && finishElapsed >= CONFIG.finishLockSec) startMatch();
   pointer.active = true; pointer.id = e.pointerId;
   setTarget(e.clientX, e.clientY);
 }, { passive: false });
@@ -382,6 +386,7 @@ function frame(ts) {
   lastTs = ts;
   if (dt > 0.05) dt = 0.05;
   if (dt > 0) {
+    if (state === 'finished') finishElapsed += dt;
     /* タイマー */
     if (state === 'playing') {
       timeLeft -= dt;
@@ -403,7 +408,7 @@ requestAnimationFrame(frame);
 window.__AH = {
   CONFIG: CONFIG, puck: puck, mallet: mallet, pointer: pointer, step: step,
   resetPuck: resetPuck, view: view, startMatch: startMatch,
-  getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft }; }
+  getState: function () { return { state: state, scoreYou: scoreYou, scoreOpp: scoreOpp, timeLeft: timeLeft, finishElapsed: finishElapsed }; }
 };
 </script>
 </body>
