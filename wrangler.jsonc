@@ -25,6 +25,10 @@
       {
         "class_name": "KartVersusRoom",
         "name": "KART_ROOM"
+      },
+      {
+        "class_name": "AirHockeyRoom",
+        "name": "AIRHOCKEY_ROOM"
       }
     ]
   },
@@ -47,6 +51,12 @@
         "KartVersusRoom"
       ],
       "tag": "v3"
+    },
+    {
+      "new_sqlite_classes": [
+        "AirHockeyRoom"
+      ],
+      "tag": "v4"
     }
   ],
   "name": "azuki-games",
